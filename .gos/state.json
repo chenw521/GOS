@@ -1,43 +1,34 @@
 {
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
-  "level": 2,
-  "current_stage": "DONE",
+  "level": 3,
+  "current_stage": "THINK",
   "completed_stages": [
-    "INTENT",
-    "THINK",
-    "BUILD",
-    "VERIFY"
+    "INTENT"
   ],
   "intent": {
-    "summary": "ci-tiering: PR CI runs affected sections plus gate audit for minutes-level feedback, main keeps the dual-node full suite; carries the profile-floors rider decision before any BUILD workspace write",
+    "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",
     "confirmed": true,
     "confirmation": {
       "mode": "headless-auto",
-      "ts": "2026-11-24T05:10:44.195Z"
+      "ts": "2026-11-25T08:01:30.813Z"
     }
   },
-  "approvals": {
-    "THINK": "2026-11-25T03:35:21.080Z"
-  },
-  "spec_path": ".gos/task/a40c5afc/spec.md",
-  "plan_path": ".gos/task/a40c5afc/plan.md",
+  "approvals": {},
+  "spec_path": ".gos/task/4e2d4799/spec.md",
+  "plan_path": ".gos/task/4e2d4799/plan.md",
   "project": false,
   "requirements": [
     {
       "id": "R-01",
-      "text": "ci-tiering: PR CI runs affected sections plus gate audit for minutes-level feedback, main keeps the dual-node full su...",
+      "text": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish l...",
       "phase": null,
-      "level": 2
+      "level": 3
     }
   ],
   "decisions": [],
   "observable_truths": [],
   "gaps": [],
   "activation_source": "headless",
-  "task_head": "a40c5afc4c775457ebaa8bc21eded36b618053cc",
-  "spec_gate_version": 3,
-  "spec_sha256": "fdbf930ea659fb95353feb78383df8043b77936f05e03ef78fd02973d95bcf77",
-  "dig_closure_frozen_at": "2026-11-25T03:32:59.405Z",
-  "changelog_user_summary": "Split section CI into a PR tier running affected sections plus invariants plus the unmarked map:none floor, and a main-push closeout running the map:none complement plus the merge-diff blast closure plus invariants, via the runner --tier rosters with gos-tier:main markers"
+  "task_head": "4e2d4799b4bd508bff15299d6cef819e651d4714"
 }
