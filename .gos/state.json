@@ -2,9 +2,10 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "THINK",
+  "current_stage": "PLAN",
   "completed_stages": [
-    "INTENT"
+    "INTENT",
+    "THINK"
   ],
   "intent": {
     "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",
@@ -14,7 +15,9 @@
       "ts": "2026-11-25T08:01:30.813Z"
     }
   },
-  "approvals": {},
+  "approvals": {
+    "THINK": "2026-11-27T06:50:50.032Z"
+  },
   "spec_path": ".gos/task/4e2d4799/spec.md",
   "plan_path": ".gos/task/4e2d4799/plan.md",
   "project": false,
@@ -24,11 +27,971 @@
       "text": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish l...",
       "phase": null,
       "level": 3
+    },
+    {
+      "id": "R-35",
+      "text": "next steps ship as structured data behind a JSON outlet; landing and closing hints are state-driven and asserted per branch",
+      "phase": null,
+      "status": "active"
     }
   ],
-  "decisions": [],
-  "observable_truths": [],
+  "decisions": [
+    {
+      "id": "D-115",
+      "title": "close loop = one close command plus the DONE landing watch and the start guard; the archive hint teaches the command",
+      "rationale": "19 of the last 20 merges ran on hand-named branches closed by hand; the archive happens before the merge, so the close must follow a confirmed landing rather than ride the publish leg.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T08:08:10.939Z",
+      "dig": {
+        "command": "gh pr list --state merged --limit 20 --json number,headRefName,mergedAt && git for-each-ref refs/reaped/",
+        "output_excerpt": "20 merged PRs: 19 hand-named heads (feat/, fix/, chore/, dogfood/, task/), 1 auto/ head (#81, Lv2); refs/reaped: 16 refs, newest 2026-11-09",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:1216",
+          "bin/lib/ops/auto/loop.cjs:1526",
+          "bin/lib/ops/branch-reap.cjs:123"
+        ]
+      },
+      "dug_at": "2026-11-25T08:08:10.939Z",
+      "dug_sha": "f9239582c51a25a8abae4db7b903ab9dee158cda1e5ddc4cda43ab233fd80f21",
+      "deepen": "closed - merged PR head names (20 rows), revive-ref dates (16 refs, newest 2026-11-09), loop end at DONE (auto-run report deliveryAdapter=false), publishLeg SHIP call site, reflog checkout footprint of the previous task"
+    },
+    {
+      "id": "D-116",
+      "title": "close verb: new subcommand gos branch close sweeps all landed branches, dry-run default, --base required",
+      "rationale": "reap only touches refs by contract, so the switching verb gets its own name. Amended: sweep only in the command (D-131), root HEAD judged by content (D-132), dry-run walks the apply path (D-138).",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T08:28:36.095Z",
+      "dig": {
+        "command": "git for-each-ref --format=%(creatordate:short) refs/reaped/ ; gh pr list --state merged --limit 14 (tip tree vs squash tree)",
+        "output_excerpt": "revive refs per day: 5 on 2026-10-30, 2 on 2026-11-06, 4 on 2026-11-09 (11 of 17 in three batches); 14/14 merged PRs have tip tree == squash tree",
+        "anchor": [
+          "bin/lib/nav/registry-consts.cjs:18",
+          "bin/lib/core/state.cjs:1470",
+          "bin/lib/ops/branch-reap.cjs:156"
+        ]
+      },
+      "dug_at": "2026-11-25T08:28:36.095Z",
+      "dug_sha": "6336fe806e111d722bbf830d6ab21b9b33f07e7dff8a202d752c44a81df08367",
+      "deepen": "closed - revive refs per day (3 multi-branch batches), 14 merged PRs tip-tree vs squash-tree, git 2.34.1 lacks merge-tree --write-tree, origin/HEAD not a symbolic ref, archive tail carried across switch today"
+    },
+    {
+      "id": "D-117",
+      "title": "close routine lives in branch-reap.cjs as an exported function API; CLI, landing watch and start guard reuse it",
+      "rationale": "ops/auto is not a module root, so the new requires are same-module free edges; a new module would force T46 scan set, fnTotal, fnDist and the T25 frozen set to move together.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T08:36:41.209Z",
+      "dig": {
+        "command": "node bin/gos.cjs map blast bin/lib/ops/branch-reap.cjs bin/lib/ops/auto/delivery-publish.cjs bin/lib/ops/auto/loop.cjs",
+        "output_excerpt": "impacted: bin/lib/core/state.cjs, CHANGELOG.md, T121-branch-reap.test.sh; must-run: T124-env-registry; moduleRoots has bin/lib/ops (no ops/auto root); sizes 223/446/2503 lines",
+        "anchor": [
+          ".gos/codebase/require-allowlist.json:11",
+          "bin/lib/ops/auto/delivery-publish.cjs:23",
+          "bin/lib/ops/auto/loop.cjs:1331"
+        ]
+      },
+      "dug_at": "2026-11-25T08:36:41.209Z",
+      "dug_sha": "2533214d4be67f889f1d45f9dcc5f7fa35c914bab0210ac5994af4a96ec0de71",
+      "deepen": "closed - map blast (3 impacted files, T124 must-run), require-allowlist moduleRoots, static and lazy requires of the three hosts, file sizes, push.cjs no-origin refusal and not-github-remote path for remote-less repos"
+    },
+    {
+      "id": "D-118",
+      "title": "start guard auto-closes a landed stale branch before creating the work branch, failing closed to a refusal",
+      "rationale": "a merged branch was reused for the next pull request; a refusal lands in a detached run report nobody reads; the guard heals itself and refuses only when landing is unproven.",
+      "birth_phase": "init",
+      "status": "superseded",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T09:41:26.006Z",
+      "dig": {
+        "command": "gh pr view 71 --json headRefOid ; git merge-base --is-ancestor 9d2b01a 3a2ec91 ; git log --oneline 9d2b01a..3a2ec91",
+        "output_excerpt": "71 head 9d2b01a is an ancestor of 78 head 3a2ec91; 25 commits between, first at 2026-11-18 13:32 +0800 (71 merged 05:32Z); 71 squash commit is in 78 head history (branch synced main)",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:1119",
+          "bin/lib/ops/auto/store.cjs:1306",
+          "bin/lib/ops/branch-reap.cjs:169"
+        ]
+      },
+      "dug_at": "2026-11-25T09:41:26.006Z",
+      "dug_sha": "9d9bbcd46271ef96f8652ed0de87486c4155cac5a84bcddf7e1c5a58093d70d5",
+      "deepen": "closed - PR 71/78 shared branch ancestry (25 continuation commits, main synced), run lock record fields, reaper apply refusal under a live lock, zero test references to ensureWorkBranch and TRUNK_BRANCHES, 19 guidance call sites"
+    },
+    {
+      "id": "D-119",
+      "title": "branch deletion is a human gate: the tool reminds and offers gos branch close, never deletes on its own",
+      "rationale": "pushes are already user-executed with a printed hint; the same rule covers branch deletion, so the loop and the publish leg only remind and the auto-close start guard is withdrawn.",
+      "birth_phase": "init",
+      "status": "superseded",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T10:00:59.035Z",
+      "dig": {
+        "ruling": "2026-11-25 user ruling in the THINK dialogue: pushes are human gates, so is branch deletion; the flow only needs to remind the human"
+      },
+      "dug_at": "2026-11-25T10:00:59.035Z",
+      "dug_sha": "57f6dff955b93b3216bcd64ce301764b99c9d62386962713061b76fb960412e5",
+      "supersedes": "D-118"
+    },
+    {
+      "id": "D-120",
+      "title": "automatic close restored: landing watch and start guard close landed branches; the command serves manual merges",
+      "rationale": "the user chose automatic closing; the manual merge path keeps the hint and the command. Amended: the DONE exit runs one verdict (D-135) and the start guard lives at gos commit intent (D-134).",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T10:03:13.882Z",
+      "dig": {
+        "ruling": "2026-11-25 user ruling in the THINK dialogue: after seeing the reminder options the user said to keep closing automatic"
+      },
+      "dug_at": "2026-11-25T10:03:13.882Z",
+      "dug_sha": "7605c8b45f573882e83590c915ad8ebbe6b8acfa095eaf878081d9cd08cbd4a1",
+      "supersedes": "D-119"
+    },
+    {
+      "id": "D-121",
+      "title": "sequence is archive, then merge, then close: the branch is retired only after the merge is confirmed",
+      "rationale": "keeps the archive-before-merge habit (6 of the last 7 tasks, all 5 Lv3); the close is a post-landing duty owned by the archive stage, not a loop-start sweep",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T10:13:48.163Z",
+      "dig": {
+        "ruling": "2026-11-25 user ruling in the THINK dialogue: archive first, then merge; delete the branch only after the merge is confirmed"
+      },
+      "dug_at": "2026-11-25T10:13:48.163Z",
+      "dug_sha": "863b8e4d500717b0ade876cf0d8e739ea5c33cd244c8d5e459e31dd08a3168bc"
+    },
+    {
+      "id": "D-122",
+      "title": "close triggers are layered: the human command, the DONE landing watch and the start guard backstop all ship",
+      "rationale": "the user asked for all three: the command serves repos without the loop, the watch closes right after a hand merge, and the guard catches a close that never ran.",
+      "birth_phase": "init",
+      "status": "superseded",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T10:18:03.736Z",
+      "dig": {
+        "command": "grep -n loopBranch bin/lib/ops/auto/loop.cjs",
+        "output_excerpt": "DONE early exit at loop.cjs:1213-1218 runs under the run lock taken at :931; loopBranch is used only for mutation checks (:1261, :1641) and never persisted",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:1213",
+          "bin/lib/ops/auto/loop.cjs:931",
+          "bin/lib/ops/auto/loop.cjs:1261"
+        ]
+      },
+      "dug_at": "2026-11-25T10:18:03.736Z",
+      "dug_sha": "4968856992e53d8092096b2e439924719e4c46e07e2489095a297d45f6ad2ce4",
+      "deepen": "closed - DONE early exit and lock order, loopBranch persistence, publish-leg watch defaults, landed verdict as the confirmation signal"
+    },
+    {
+      "id": "D-123",
+      "title": "base exemption is two-fold: the branch named by --base and every trunk name are never reaped; --base must name a branch",
+      "rationale": "dry-run on a task branch judged main as delete; the trunk list moves to core because nav (status) cannot require ops, so the reaper, the loop and status share one home.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T10:21:41.055Z",
+      "dig": {
+        "command": "node bin/gos.cjs branch reap --dry-run --base origin/main",
+        "output_excerpt": "on auto/a40c5afc with main not checked out: auto/a40c5afc keep/active-task, main delete/content-landed-in-base; after switching to main: main keep/worktree-checked-out",
+        "anchor": [
+          "bin/lib/ops/branch-reap.cjs:120",
+          "bin/lib/ops/auto/loop.cjs:67",
+          "bin/lib/ops/auto/store.cjs:17"
+        ]
+      },
+      "dug_at": "2026-11-25T10:21:41.055Z",
+      "dug_sha": "70a7725f4af7a1c055862fb9e09ce7319a7310670852c4fbe7de751bc436cf76",
+      "deepen": "closed - dry-run verdicts before and after switching to main, exemption table rows, single home of the trunk list, loop-to-reaper dependency direction, base spellings in the help hint and the publish leg"
+    },
+    {
+      "id": "D-124",
+      "title": "landing hints are state-driven with per-branch assertions, and next steps ship as structured data behind a JSON outlet",
+      "rationale": "no programmatic consumer exists today; the recorded stale-banner incident and D-04 call for self-referential data; 60 of 61 prose lines are unpinned, so the user chose to close the class now.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T11:20:57.733Z",
+      "dig": {
+        "command": "node bin/gos.cjs help --json ; grep -rn Task archived test/sections/ ; grep -c lines.push bin/lib/nav/status.cjs",
+        "output_excerpt": "registry next entries 67 with 0 real name errors; 37 locale command spellings with 0 real errors; status DONE hint strings pinned at 1 site (T26); structuredNextActions pushes 61 prose lines across 7 stages",
+        "anchor": [
+          "bin/lib/nav/status.cjs:103",
+          "bin/lib/ops/auto/cli.cjs:650",
+          "bin/lib/ops/push.cjs:263"
+        ]
+      },
+      "dug_at": "2026-11-25T11:20:57.733Z",
+      "dug_sha": "a6afe25f18547f2bfcc16196cac46ed5f49f00197b1d252d8bf6139fbedd9d05",
+      "deepen": "closed - registry next entries and locale command spellings (name-level), no-remote hint vs push no-origin refusal, doneHint archived branch dropping the ahead-of-main line, 61 prose lines across 7 stages, plugin hint channel shape"
+    },
+    {
+      "id": "D-125",
+      "title": "next-action model = {id, kind, what, why, fix, argv?, path?}; commands as argv arrays, reads as resolved paths",
+      "rationale": "90 locale guidance entries already speak what/why/fix; 8 of the 61 lines name a cwd-relative skills/ path that only resolves in the self repo, so read actions carry an install-resolved path.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-25T11:23:54.330Z",
+      "dig": {
+        "command": "grep -c what: bin/lib/core/locales/en.cjs ; grep -n revive bin/lib/ops/branch-reap.cjs",
+        "output_excerpt": "90 what/why/fix guidance entries in en and 90 in zh; branch-reap.cjs:192 emits revive as an argv array; of 61 prose lines 15 name a command or script, 9 name a file to read, 4 state a gate or rule",
+        "anchor": [
+          "bin/lib/core/locales/en.cjs:476",
+          "bin/lib/ops/branch-reap.cjs:192",
+          "bin/lib/nav/status.cjs:153"
+        ]
+      },
+      "dug_at": "2026-11-25T11:23:54.330Z",
+      "dug_sha": "b878abe18b6df08a935e8d838b8f501741e0735bc50331efbbd9c2adf9d7f010",
+      "deepen": "closed - what/why/fix counts in both locales, revive argv precedent, rough kind split of the 61 prose lines (command/read/gate/fact), plugin prompt telling agents to read gos status prose, loop hint channel shape"
+    },
+    {
+      "id": "D-126",
+      "title": "next actions exit through gos next --json; prose stays the default; both render from one data source",
+      "rationale": "gos next already answers what to do right now and four commands use a --json flag, so no new command name; status stays a human dashboard and context keeps a single producer.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T01:19:06.510Z",
+      "dig": {
+        "command": "node bin/gos.cjs help --json ; node bin/gos.cjs next ; node bin/gos.cjs branch reap --dry-run --base origin/main",
+        "output_excerpt": "next: class read, no flags, desc guided: what to do right now; --json flags exist on brownfield, map, track, help; location banner goes to stderr (reaper stdout starts with {); gos next prints its placement line via console.log",
+        "anchor": [
+          "bin/lib/nav/status.cjs:339",
+          "bin/lib/core/state.cjs:619",
+          "bin/lib/nav/status.cjs:103"
+        ]
+      },
+      "dug_at": "2026-11-26T01:19:06.510Z",
+      "dug_sha": "f3d2164afcd35ec550908d36e0715df7ba992d8a0a1e902aff1fd0273a855f50",
+      "deepen": "closed - registry entries for next/status/context, existing --json flags, stderr banner vs stdout JSON, gos next placement line on stdout, necessity dig (no programmatic consumer, one recorded guidance incident, D-04)"
+    },
+    {
+      "id": "D-127",
+      "title": "next-step text lives in locale keys, en and zh, rendered from one data source; no hard-coded guidance strings",
+      "rationale": "under zh, 17 of 18 next lines are English and 55 of 61 lines are hard-coded strings; the user chose full localization now: every action carries a locale key and both locales ship together.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T01:24:06.552Z",
+      "dig": {
+        "command": "GOS_LANG=zh node bin/gos.cjs next ; GOS_LANG=zh node bin/gos.cjs status ; grep -rl <prose phrase> test/sections/",
+        "output_excerpt": "zh next: 18 lines, 1 with Chinese, 17 pure ASCII; zh status: 18 lines, 3 with Chinese; only 4 prose fragments are pinned suite-wide; 8 lines name a cwd-relative skills/ path",
+        "anchor": [
+          "bin/lib/nav/status.cjs:125",
+          "bin/lib/nav/status.cjs:339",
+          "bin/lib/core/locales/en.cjs:476"
+        ]
+      },
+      "dug_at": "2026-11-26T01:24:06.552Z",
+      "dug_sha": "9feee34c73f66de175443f821c2c04efe90a3d977f88f47ef8e0617df0a05732",
+      "deepen": "closed - rendered zh output counted (next and status), suite-wide verbatim pins of 12 prose phrases, cwd-relative skills/ paths in 8 lines, install root for path resolution, locale-keyed vs hard-coded line counts"
+    },
+    {
+      "id": "D-128",
+      "title": "agents take next steps from gos next --json first; plugin and router first step name it; gates never auto-run",
+      "rationale": "Four outlets share one builder, so one migration covers them; the switch needs new assertions. The core shortlist stays untouched (D-139): the first-step rule and the plugin instruction carry it.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T01:30:48.762Z",
+      "dig": {
+        "command": "grep -n structuredNextActions bin/lib/nav/cmds.cjs ; grep -rl Before.test test/ ; grep -rl gos.next skills/",
+        "output_excerpt": "cmds.cjs:51 prints structuredNextActions for gos instructions after overriding the stage; no test file pins the plugin hard instruction; no skill file mentions gos next",
+        "anchor": [
+          "bin/lib/nav/cmds.cjs:51",
+          ".opencode/plugins/gos.js:62",
+          "bin/lib/task/commit.cjs:683"
+        ]
+      },
+      "dug_at": "2026-11-26T01:30:48.762Z",
+      "dug_sha": "b7651d5e4204e63f40d564656aca3194be08304aa22b9ccd33c5f7cc04db9cc8",
+      "deepen": "closed - plugin bootstrap (instruction injection only, no CLI calls), four outlets sharing one builder (next, status, instructions, commit/stage Next tail), zero skill mentions of gos next, zero tests pinning the plugin instruction"
+    },
+    {
+      "id": "D-129",
+      "title": "next-action JSON carries schema_version and gos_version; text in the active locale; additive-only within a version",
+      "rationale": "gos help --json already stamps both fields; --json is the sole legal machine mode, so an unversioned payload promises nothing; T74 guards en/zh parity, so the active locale is safe to resolve.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T01:33:25.214Z",
+      "dig": {
+        "command": "node bin/gos.cjs help --json ; node bin/gos.cjs context think ; grep -n sole.test .opencode/plugins/gos.js ; grep -rl zh.cjs test/sections/",
+        "output_excerpt": "help --json top-level keys: gos_version, schema_version, headless_mode, class_legend, commands; context and reap JSON carry no version field; plugin:59 states --json is the sole legal machine mode; T74 is the i18n section",
+        "anchor": [
+          ".opencode/plugins/gos.js:59",
+          "bin/lib/nav/help.cjs:22",
+          "test/sections/T74-i18n.test.sh:1"
+        ]
+      },
+      "dug_at": "2026-11-26T01:33:25.214Z",
+      "dug_sha": "35172131c2637e99862608c47d3250cc103de5cd0ad9b73b6b40037e770286d3",
+      "deepen": "closed - help --json version fields, context and reap payloads without versions, the sole-legal-machine-mode principle, locale source (GOS_LANG, setup --lang), T74 i18n section as the parity guard"
+    },
+    {
+      "id": "D-130",
+      "title": "loop network calls use a dedicated read-only fetch verified against a pin written by gos auto on",
+      "rationale": "The existing privileged path needs a baseline no command writes and reads a moved remote head as drift, so the merge it waits for trips the breaker.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T02:33:14.234Z",
+      "dig": {
+        "command": "grep pinBaseline runPrivilegedGit loadPinnedBaseline under bin and test; git credential approve probes in a throwaway repo",
+        "output_excerpt": "pinBaseline: only tests call it (T104:334, T105:481); runPrivilegedGit loads a pinned baseline or returns no-baseline (delivery.cjs:429-434); driftBetween compares remoteHead (delivery.cjs:335); probe: a planted local helper runs, is silenced by -c credential.helper=, and only the explicitly passed helper runs after the reset",
+        "anchor": [
+          "bin/lib/ops/auto/delivery.cjs:429",
+          "bin/lib/ops/auto/delivery.cjs:335",
+          "bin/lib/ops/auto/store.cjs:103",
+          "bin/lib/ops/auto/launcher.cjs:285"
+        ]
+      },
+      "dug_at": "2026-11-26T02:33:14.234Z",
+      "dug_sha": "f05438ff32c0ecd894e3cb7c771cb0e54317871083b0e84be3628174bb481103",
+      "deepen": "closed - pinBaseline test-only callers, no-baseline return, remoteHead drift into a 100-record breaker ring, extra ls-remote, hardcoded origin, sandbox .git bind, credential-helper probe on git 2.34.1"
+    },
+    {
+      "id": "D-131",
+      "title": "loop triggers retire only the branch underfoot; hand-named branches need one own commit to read landed",
+      "rationale": "A branch cut from the trunk shares its tree and reads delete with zero commits of its own; the loop cuts such a branch at every task start.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T02:55:12.446Z",
+      "dig": {
+        "command": "node bin/gos.cjs branch reap --dry-run --base main",
+        "output_excerpt": "main (zero commits outside base main) -> action delete, reason content-landed-in-base; auto/4e2d4799 -> keep active-task; summary delete=1, manual=0, keep=1",
+        "anchor": [
+          "bin/lib/ops/branch-reap.cjs:187",
+          "bin/lib/ops/auto/loop.cjs:1120",
+          "bin/lib/task/commit.cjs:644",
+          "test/sections/T121-branch-reap.test.sh:274"
+        ]
+      },
+      "dug_at": "2026-11-26T02:55:12.446Z",
+      "dug_sha": "8ceef2160b62fb6f2ba2ab8ab2463a86b51c9d29606b17b03ab1c9d0f6f3905c",
+      "deepen": "closed - live dry-run verdicts, tree-membership verdict lines, the work branch cut at every task start, the pass-through on non-trunk branches, the dirty-baseline exclusion in the advance commit, the three-value verdict set in T121"
+    },
+    {
+      "id": "D-132",
+      "title": "close judges the root HEAD branch by content; only linked worktrees keep the checkout exemption",
+      "rationale": "The loop retires the branch it stands on, so a checkout exemption that includes the root worktree voids both triggers; user deferred with continue, recommendation taken.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T03:09:38.996Z",
+      "dig": {
+        "command": "git update-ref -d probes on branches checked out in a linked worktree and in the root worktree",
+        "output_excerpt": "linked worktree: rc=0, ref gone; root HEAD branch: rc=0, ref gone, HEAD unresolvable; git branch -d alone refuses",
+        "anchor": [
+          "bin/lib/ops/branch-reap.cjs:124",
+          "bin/lib/ops/branch-reap.cjs:149",
+          "test/sections/T121-branch-reap.test.sh:195",
+          "bin/lib/ops/auto/workers.cjs:554"
+        ]
+      },
+      "dug_at": "2026-11-26T03:09:38.996Z",
+      "dug_sha": "acd81365023630ccaa048dd52937960f156b55f2cbb330d390b14efafcec177b",
+      "deepen": "closed - exemption table and worktree listing, the C5 and C7 pins in T121, update-ref probes on git 2.34.1, the detached pin worktrees, base argument resolution"
+    },
+    {
+      "id": "D-133",
+      "title": "the base line is read from the gos auto on pin: the trunk or a developer branch; all other branches are task lines",
+      "rationale": "Loop branches are one machine-named class of development branch; the loop treats every non-trunk branch as a task line today, so a long-lived develop takes task commits.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T05:03:49.626Z",
+      "dig": {
+        "command": "grep TRUNK_BRANCHES in bin/lib/ops/auto/loop.cjs",
+        "output_excerpt": "loop.cjs:67 TRUNK_BRANCHES = main, master; loop.cjs:1119 any other branch returns switched:false, so the loop commits on it; spec motivation: 19 of the last 20 merged pull requests ran on hand-named branches",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:67",
+          "bin/lib/ops/auto/loop.cjs:1119"
+        ]
+      },
+      "dug_at": "2026-11-26T05:03:49.626Z",
+      "dug_sha": "09f04d71c7bebcd007022ff79a54b7dd50c98e5e6c4803fe2b319e54850ec76d",
+      "deepen": "closed - the trunk constant and the pass-through line in the loop, the single-layer habit behind 19 of 20 merged pull requests, the base exemption of D-123, the pin record of D-130"
+    },
+    {
+      "id": "D-134",
+      "title": "the task-line ownership check runs at gos commit intent, the first commit landing spot, and refuses a leftover branch",
+      "rationale": "Branches are cut by hand after init and the intent commit lands before the loop runs, so an init-time guard sees the wrong branch; the first commit is the landing spot.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T05:41:25.529Z",
+      "dig": {
+        "command": "git reflog show main; git reflog --date=iso -n 400; grep commit intent in test/sections",
+        "output_excerpt": "main reflog 2026-11-18: intent 10:30:25, think 11:11:13, plan 11:17:12 committed on main, then branch: Reset to origin/main at 11:20:44; auto/4e2d4799 created 16:05:50, intent committed 16:05:52; 32 commit intent calls in 19 test files, none on a branch cut first",
+        "anchor": [
+          "bin/lib/task/init.cjs:84",
+          "bin/lib/core/lock.cjs:140",
+          "bin/lib/task/init.cjs:149"
+        ]
+      },
+      "dug_at": "2026-11-26T05:41:25.529Z",
+      "dug_sha": "1204194b523f718f5e6d3de605aa97c6a8def8f303b6cf84714a9dbb7a090626",
+      "deepen": "closed - branch creation and intent commit times in the reflog, the 2026-11-18 commits on main, the done-state init path, two leftover continuation chains, 32 intent commits in tests"
+    },
+    {
+      "id": "D-135",
+      "title": "the DONE exit runs one landing verdict and never waits; landed branches close, the rest end as done",
+      "rationale": "A watch would hold the repo lock and the run lock for up to 45 minutes while the heartbeat keeps the lock fresh, blocking every write-class command.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T06:05:06.656Z",
+      "dig": {
+        "command": "grep WRITE_CMDS and DEFAULT_POLL_MS; sed of loop.cjs heartbeat and detach constants",
+        "output_excerpt": "auto is in WRITE_CMDS; the heartbeat refreshes .gos/.lock every 60s (loop.cjs:1359-1368) against the 120s stale rule (lock.cjs:184); DETACH_SENTINEL_WAIT_MS 5000 (loop.cjs:390); DEFAULT_POLL_MS 30s and DEFAULT_WATCH_TIMEOUT_MS 45min (delivery-publish.cjs:35-36); the re-enable gate needs advanced stages and passed VERIFY steps (cli.cjs:108-131)",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:1359",
+          "bin/lib/core/lock.cjs:184",
+          "bin/lib/ops/auto/delivery-publish.cjs:35",
+          "bin/lib/ops/auto/cli.cjs:108"
+        ]
+      },
+      "dug_at": "2026-11-26T06:05:06.656Z",
+      "dug_sha": "2ad40f3c6ac3547f52e93a4df57c5fe7282465da33721c4d373bc095b4e76788",
+      "deepen": "closed - the write-class dispatch of auto, the heartbeat against the stale rule, the five-second detach return, the 30-second and 45-minute watch constants, the re-enable gate"
+    },
+    {
+      "id": "D-136",
+      "title": "gos next --json has three terminal shapes: active, no-task with exit 0, corrupt with an error payload and exit 1",
+      "rationale": "Only the active-task shape was defined: no task prints prose and a corrupt state leaves stdout empty, so an agent cannot tell idle from broken.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T06:09:56.226Z",
+      "dig": {
+        "command": "sed of status.cjs cmdNext, state.cjs readState and retireWrapperState, cmds.cjs cmdInstructions",
+        "output_excerpt": "cmdNext no-task branch prints three prose lines to stdout (status.cjs:333-336); readState dies on an unparsable state (state.cjs:348) and silently empties broken collections in read mode (state.cjs:361-362); retireWrapperState prints to stdout under GOS_RETIRE_WRAPPER=1 (state.cjs:396); cmdInstructions overrides current_stage temporarily (cmds.cjs:47)",
+        "anchor": [
+          "bin/lib/nav/status.cjs:335",
+          "bin/lib/core/state.cjs:361",
+          "bin/lib/core/state.cjs:396",
+          "bin/lib/nav/cmds.cjs:47"
+        ]
+      },
+      "dug_at": "2026-11-26T06:09:56.226Z",
+      "dug_sha": "cea68d27ee3243bba1ce7e2fb65b94af7e9b626d61e1ef2a131333e4ebfa2831",
+      "deepen": "closed - the three cmdNext paths, the die and the silent collection reset in readState, the retire line on stdout, the stage override in instructions"
+    },
+    {
+      "id": "D-137",
+      "title": "gate actions use a closed kind human with full argv and an ask line; executors dispatch by kind and run only command",
+      "rationale": "Gate verbs are run by the agent after the user agrees in the existing flow, so dropping argv breaks the flow; the human kind keeps the command and names what to ask.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-26T06:27:15.147Z",
+      "dig": {
+        "command": "grep humanGateGuard call sites and gate lines in the gos-think and gos-ship skills; env and tty inside the Bash tool; git check-ref-format probes",
+        "output_excerpt": "humanGateGuard is called at archive.cjs:181, push.cjs:161 and cmds.cjs:129 and blocks spawned sessions only; gos-think SKILL.md:44 and gos-ship SKILL.md:29 let the agent run approve after user acceptance; the Bash tool env carries OPENCODE, OPENCODE_INSTALL_DIR and OPENCODE_PID and tty reports not a tty; branch names with ; $(id) | and backticks pass check-ref-format; archive refuses without approvals.ARCHIVE (archive.cjs:371-376)",
+        "anchor": [
+          "bin/lib/nav/cmds.cjs:129",
+          "bin/lib/task/archive.cjs:181",
+          "skills/gos-ship/SKILL.md:29",
+          "bin/lib/core/state.cjs:1524"
+        ]
+      },
+      "dug_at": "2026-11-26T06:27:15.147Z",
+      "dug_sha": "51077c5e89fdc6b3924ec97ccac294c609449547ed4413289da4a6a4be278eff",
+      "deepen": "closed - the three guard call sites, the agent-run gate verbs in the gos-think and gos-ship skills, host markers and no tty in the Bash tool, the archive approval record, the recoverable revive ref in T121 C6"
+    },
+    {
+      "id": "D-138",
+      "title": "close runs one path for dry-run and apply, both fetch first; apply holds the repo lock, dry-run does not",
+      "rationale": "A preview judged on stale refs differs from the apply result; one path removes the gap, and switching a checkout needs the same lock the commit holds.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-27T02:04:11.181Z",
+      "dig": {
+        "command": "sed of branch-reap.cjs header and READ_CMDS, bin/gos.cjs dispatch, commit.cjs add-commit window, push.cjs convergeLocalMain",
+        "output_excerpt": "branch-reap.cjs:10-11 dry-run never mutates anything; branch is in READ_CMDS; dispatch consumes subclass overrides for lessons only (bin/gos.cjs:171); commit runs git add (commit.cjs:662) then git commit (commit.cjs:667), a checkout in between moves the commit; convergeLocalMain resets hard only on main with a clean tree and a chain backup branch (push.cjs:236)",
+        "anchor": [
+          "bin/lib/ops/branch-reap.cjs:10",
+          "bin/gos.cjs:171",
+          "bin/lib/task/commit.cjs:662",
+          "bin/lib/ops/push.cjs:236"
+        ]
+      },
+      "dug_at": "2026-11-27T02:04:11.181Z",
+      "dug_sha": "0a0825bb2f60fdb44394a2f51d51a9bfb843b74d9304b89a2de2bc7befae90be",
+      "deepen": "closed - the dry-run contract in the reaper header, the read-class dispatch and its one subclass consumer, the add-commit window, the guarded reset precedent in push, the archive tail as a tracked file"
+    },
+    {
+      "id": "D-139",
+      "title": "gos next stays out of the core shortlist; the router first-step rule and the plugin instruction name the JSON outlet",
+      "rationale": "The shortlist is ten entries pinned equal to the registry core set, and the bare gos row already covers the human entry; only agents need the JSON outlet.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-27T02:26:59.088Z",
+      "dig": {
+        "command": "sed of the router shortlist block, the T29 core set assertion and the T28 first-step pin; grep of the shortlist delimiters",
+        "output_excerpt": "the shortlist block is delimited in four documents (router SKILL.md:14, README.md:258, README.zh-CN.md:172, plugins/gos.js:46) and holds ten entries from gos (no args) to help; T29 asserts every delimited doc equals the registry core set and len(core) <= 10; T28 pins the FIRST STEP row before the New task row",
+        "anchor": [
+          "skills/gos-router/SKILL.md:14",
+          "test/sections/T29-command-registry.test.sh:269",
+          "test/sections/T28-router-state-first.test.sh:21"
+        ]
+      },
+      "dug_at": "2026-11-27T02:26:59.088Z",
+      "dug_sha": "482e285aef789b9545ac5294088f4609b34922d668d54bf882bcbf0528ee9fcf",
+      "deepen": "closed - the ten shortlist entries in four documents, the core set equality and cap in T29, the first-step position pin in T28"
+    },
+    {
+      "id": "D-140",
+      "title": "close triggers: the command, the intent-commit check, the loop-start backstop and one DONE verdict; no wait",
+      "rationale": "A watch holds both locks for up to 45 minutes and the loop start comes after the intent commit in hybrid mode, so the triggers moved earlier and stopped waiting.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-11-27T02:28:40.977Z",
+      "dig": {
+        "command": "sed of loop.cjs DONE exits, heartbeat and lock.cjs stale rule; git reflog show main",
+        "output_excerpt": "two DONE exits at loop.cjs:1213 and loop.cjs:1522; the heartbeat refreshes .gos/.lock every 60s against the 120s stale rule; main reflog 2026-11-18: intent, think and plan committed on main before a reset to origin/main",
+        "anchor": [
+          "bin/lib/ops/auto/loop.cjs:1213",
+          "bin/lib/core/lock.cjs:184",
+          "bin/lib/task/init.cjs:84"
+        ]
+      },
+      "dug_at": "2026-11-27T02:28:40.977Z",
+      "dug_sha": "cb8f08a2c5626371b144164ffc8a3fba38cbd85c7bf65afbd16986685df70b63",
+      "deepen": "closed - both DONE exits, the heartbeat against the stale rule, the watch constants, the intent commits that precede the loop in the reflog",
+      "supersedes": "D-122"
+    }
+  ],
+  "observable_truths": [
+    {
+      "id": "T1",
+      "description": "gos branch close --dry-run --base origin/main, run while standing on a landed task branch, marks that branch delete and the trunk keep, and mutates nothing",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T2",
+      "description": "gos branch close --apply --base origin/main on a landed branch switches to the trunk, deletes the branch, leaves refs/reaped/<branch> at the old tip and prunes stale remote-tracking refs",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T3",
+      "description": "gos branch reap --dry-run never returns delete for the branch named by --base or for any trunk name, checked out or not",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T4",
+      "description": "with a DONE and completed_at state, a landed auto/<id> branch is no longer exempt as the active task and reads delete",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T5",
+      "description": "--base naming something other than a branch (a tag or a commit id) is refused by reap and close with guidance",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T6",
+      "description": "gos auto run at stage DONE standing on a not-yet-landed branch waits, and once the branch lands it closes it and reports a closed run",
+      "verified": false,
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "superseded at design time by T18 (D-135): the DONE exit runs one verdict and never waits; this wording describes a watch that no longer exists",
+      "waived_at": "2026-11-27T03:02:32.860Z"
+    },
+    {
+      "id": "T7",
+      "description": "gos auto run with an active task standing on a landed non-task branch closes it and creates the work branch from the trunk; when landing cannot be proven it refuses with guidance and mutates nothing",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T8",
+      "description": "a run lock held by the calling process itself never blocks reap --apply, while a lock held by another live process still does",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T9",
+      "description": "gos next --json writes strict JSON to stdout carrying schema_version, gos_version and actions; every action has id and kind, every command action carries an argv array, and no banner line reaches stdout",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T10",
+      "description": "gos next, the Next block of gos status, gos instructions <stage> and the Next tail of gos commit render the same action data, asserted by one test on one state",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T11",
+      "description": "under GOS_LANG=zh every next-step line renders in Chinese, and every action key exists in both locales",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T12",
+      "description": "every read action carries a path that exists on disk, resolved from the install root rather than the working directory",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T13",
+      "description": "for an archived task on a branch ahead of the trunk, gos next names the landing step and gos branch close, in prose and in JSON",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T14",
+      "description": "the archive hint without a remote names a plain-git landing recipe and gos branch close --base main, and that command runs in a remote-less fixture; with a remote it names the pull request flow and gos branch close --base origin/main",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T15",
+      "description": "gos commit ship is refused on a branch already landed in the trunk, with guidance to run gos archive",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T16",
+      "description": "the trunk name list has one home in core; the loop, status and the reaper read it and no other literal copy remains under bin",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T17",
+      "description": "README in both languages states that the loop switches from the trunk to a work branch and documents gos branch close and gos next --json",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T18",
+      "description": "gos auto run at stage DONE standing on a task line runs one verdict and never waits: a landed branch is closed and the run reports closed with the reaped branch; a not-landed branch ends the run as done with the close command. Verify: T104 with an injected fetch result.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T19",
+      "description": "gos commit intent on a leftover branch is refused with the close command and no commit is created; with --keep-branch the claim is recorded and the commit lands; on a fresh hand-named branch the branch is claimed. Verify: a commit-chain test on three fixtures.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T20",
+      "description": "with the pin naming a developer branch as the base line, a task started on it gets auto/<task-id> cut from it and the verdict judges against it; without a pin the trunk names are used. Verify: T104 with a develop base fixture and a master-trunk fixture.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T21",
+      "description": "gos auto on writes the pin; the loop's fetch runs against a bare origin for real, with no injected result; a credential helper planted in the local config never runs. Verify: T105 with a bare origin and a planted helper.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T22",
+      "description": "a hand-named branch with no commit outside the base reads unused in reap and in close, and is neither deleted nor switched away from. Verify: T121 case.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T23",
+      "description": "standing on a landed branch in the root worktree, the dry-run marks it would_delete and apply switches then deletes it; the same branch checked out in a linked worktree stays keep. Verify: T121 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T24",
+      "description": "the set of human verbs equals the gate verb list and every command verb is in the frozen agent-runnable set; a branch name with a shell metacharacter, a path that climbs, and a title with a placeholder or an escape are all neutralized. Verify: T9 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T25",
+      "description": "gos next --json with no task exits 0 with status no-task and a start action; with a corrupt state it exits 1 with status corrupt and an error payload; --stage returns another stage's actions. Verify: T26 with four fixtures.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T26",
+      "description": "close --apply holds .gos/.lock while dry-run does not; an argv filter rejects reset, stash, clean, pull and branch -D; planted post-checkout and post-merge hooks never run. Verify: T121 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T27",
+      "description": "after this task merges, gos branch close --apply --base origin/main run from the pulled trunk retires auto/4e2d4799 and leaves refs/reaped/auto/4e2d4799. Verify: the command on this repository.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T28",
+      "description": "the router first-step row and the plugin instruction name gos next --json and the dispatch-by-kind rule; the core shortlist block of the four documents is unchanged. Verify: a T28 extension and a grep over the four documents.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T29",
+      "description": "a close interrupted after the switch or between deletions leaves an intent record at .gos/cache/branch-close-intent.json, and the next close run re-runs the verdict and deletes only branches that still read landed at the recorded sha. Verify: T121 kill-window cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T30",
+      "description": "every git call made by the loop and by the close routine carries -c core.hooksPath=/dev/null, and a network verb outside the fetch primitive is rejected by the argv choke point; planted post-checkout hooks in ensureWorkBranch and in close never run. Verify: T104 and T121 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T31",
+      "description": "an unknown verdict never mutates: the command prints its unknown rows and exits 2, the intent-commit check claims with a loud notice, the loop-start backstop passes with a stderr note, and the DONE verdict ends as done with the command. Verify: one case per trigger.",
+      "verified": false,
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "superseded at design time by T38 (red team R5-7): the intent-commit check refuses on an unknown verdict instead of claiming the branch",
+      "waived_at": "2026-11-27T04:44:54.666Z"
+    },
+    {
+      "id": "T32",
+      "description": "the DONE verdict and the sweep exemption key on DONE plus completed_at: an unarchived DONE task's recorded branch reads keep with reason active-task-unarchived, and gos stage back from DONE clears completed_at; every verdict row carries base_source, read from the remote-tracking ref after the fetch or from the local ref when no remote carries the base. Verify: T104 and T121 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T33",
+      "description": "gos branch reap --apply run while standing on a landed branch in the root worktree leaves the branch and HEAD intact: the checkout exemption is kept under reap and dropped only for close. Verify: T138 case.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T34",
+      "description": "a hand-named branch whose own commits cancel out (a change and its revert) reads not landed, and a real squash merge whose result tree equals the tree of an older base commit reads landed. Verify: T138 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T35",
+      "description": "close exits 0 when it completed, 1 when it refused before any mutation, and 2 when it completed with unknown or pending rows; a failed switch leaves the branch underfoot pending and never deletes it. Verify: T138 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T36",
+      "description": "after a green publish-leg closure the base fetch has run, so gos commit ship is refused on the merged branch; a landed-branch or ownership refusal inside the loop's stage-exit commit exits 4 and pauses the run uncounted with reason branch-landed. Verify: T105 and T104 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T37",
+      "description": "run from a subdirectory of the repository, gos branch close and gos next --json read the root state: the exemptions hold and the JSON reports the active task; close --apply refuses from a linked worktree. Verify: T26 and T138 cases from a subdirectory.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T38",
+      "description": "an unknown verdict never mutates: the command prints its unknown rows and exits 2, the intent-commit check refuses with guidance and --keep-branch proceeds, the loop-start backstop passes with a stderr note, and the DONE verdict ends as done with the command. Verify: one case per trigger in T138 and T104.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T39",
+      "description": "a failed or drifted fetch in the intent-commit check reads unknown and the check refuses; a recorded work branch whose claim-time tip is contained in the base while its current tip differs is refused with the close command by the backstop and the DONE verdict. Verify: T138 and T104 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T40",
+      "description": "a failed or unreadable git worktree list makes the whole close read unknown with exit 1 before any mutation; the argv choke point rejects fetch with a leading plus, with any option, and a bare remote fetch. Verify: T138 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T41",
+      "description": "the carry helper keeps ownership across a replaced task at any stage and across two consecutive init --force calls; a branch name is stored with encodeURIComponent and read back with decodeURIComponent, a decode failure reading corrupt. Verify: T138 cases, including a raw percent-bearing name.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T42",
+      "description": "in a repository without a remote the fetch is skipped, every row carries fetch skipped and base_source local, and gos branch close --base main runs; a missing local base is created by the ref-only fast-forward with a base_created row. Verify: T138 and T76 cases.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T43",
+      "description": "C1 resolves its base from the base name recorded with the work_branch claim and from the pin, so a trunk named develop without a symbolic remote HEAD is still guarded. Verify: a T138 commit-chain fixture.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T44",
+      "description": "a config key that names a program (core.askPass, remote.<pinned>.uploadpack and the rest of the fixed key set) planted in the local config never runs during the pinned fetch, which reads unknown. Verify: T105 with a planted uploadpack and askPass.",
+      "verified": false,
+      "evidence": null
+    }
+  ],
   "gaps": [],
   "activation_source": "headless",
-  "task_head": "4e2d4799b4bd508bff15299d6cef819e651d4714"
+  "task_head": "4e2d4799b4bd508bff15299d6cef819e651d4714",
+  "checkpoints": [
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "3",
+      "remaining": "1",
+      "at": "2026-11-26T02:08:59.172Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1",
+      "remaining": "cluster2,cluster3,cluster4,cluster5,cluster6-10,record,converge",
+      "at": "2026-11-26T02:33:14.366Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2",
+      "remaining": "cluster3,cluster4,cluster5,cluster6-10,record,converge",
+      "at": "2026-11-26T02:55:12.589Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3",
+      "remaining": "cluster4,cluster5,cluster6-10,record,converge",
+      "at": "2026-11-26T03:09:39.132Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4-base-line",
+      "remaining": "cluster4-guard-placement,cluster5,cluster6-10,record,converge",
+      "at": "2026-11-26T05:03:49.771Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4-base-line,cluster4-guard-placement",
+      "remaining": "cluster5,cluster6-10,record,converge",
+      "at": "2026-11-26T05:40:56.177Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4-base-line,cluster4-guard-placement,cluster5",
+      "remaining": "cluster6,cluster7,cluster8,cluster9-10,record,converge",
+      "at": "2026-11-26T06:05:06.800Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6",
+      "remaining": "cluster7,cluster8,cluster9-10,record,converge",
+      "at": "2026-11-26T06:09:56.354Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7",
+      "remaining": "cluster8,cluster9-10,record,converge",
+      "at": "2026-11-26T06:27:15.280Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7,cluster8",
+      "remaining": "cluster9-10,record,converge",
+      "at": "2026-11-27T02:04:11.403Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7,cluster8,cluster9-10",
+      "remaining": "record,spec-amend,converge",
+      "at": "2026-11-27T02:28:19.696Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "rounds1-4 dispositioned, spec amended",
+      "remaining": "round5 converge, user approval",
+      "at": "2026-11-27T03:33:45.750Z"
+    },
+    {
+      "stage": "THINK",
+      "unit": "redteam",
+      "done": "rounds1-5 dispositioned, spec amended",
+      "remaining": "round6 converge, user approval",
+      "at": "2026-11-27T04:46:18.505Z"
+    }
+  ],
+  "spec_gate_version": 3,
+  "spec_sha256": "5db396fa11cc15031df84b955a9bc74d550d001d08daa896ea116c87f62c9974",
+  "dig_closure_frozen_at": "2026-11-27T06:51:16.982Z"
 }
