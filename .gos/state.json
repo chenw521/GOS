@@ -16,7 +16,7 @@
     }
   },
   "approvals": {
-    "THINK": "2026-11-27T06:50:50.032Z"
+    "THINK": "2026-11-30T07:21:08.805Z"
   },
   "spec_path": ".gos/task/4e2d4799/spec.md",
   "plan_path": ".gos/task/4e2d4799/plan.md",
@@ -32,7 +32,7 @@
       "id": "R-35",
       "text": "next steps ship as structured data behind a JSON outlet; landing and closing hints are state-driven and asserted per branch",
       "phase": null,
-      "status": "active"
+      "status": "dropped"
     }
   ],
   "decisions": [
@@ -226,8 +226,8 @@
     },
     {
       "id": "D-124",
-      "title": "landing hints are state-driven with per-branch assertions, and next steps ship as structured data behind a JSON outlet",
-      "rationale": "no programmatic consumer exists today; the recorded stale-banner incident and D-04 call for self-referential data; 60 of 61 prose lines are unpinned, so the user chose to close the class now.",
+      "title": "landing hints are state-driven with per-branch assertions",
+      "rationale": "user choice after a necessity dig; at the split the structured-data half of the card moves to the follow-up task (DI-12) and the state-driven half stays here",
       "birth_phase": "init",
       "status": "open",
       "anchor": null,
@@ -246,121 +246,6 @@
       "dug_at": "2026-11-25T11:20:57.733Z",
       "dug_sha": "a6afe25f18547f2bfcc16196cac46ed5f49f00197b1d252d8bf6139fbedd9d05",
       "deepen": "closed - registry next entries and locale command spellings (name-level), no-remote hint vs push no-origin refusal, doneHint archived branch dropping the ahead-of-main line, 61 prose lines across 7 stages, plugin hint channel shape"
-    },
-    {
-      "id": "D-125",
-      "title": "next-action model = {id, kind, what, why, fix, argv?, path?}; commands as argv arrays, reads as resolved paths",
-      "rationale": "90 locale guidance entries already speak what/why/fix; 8 of the 61 lines name a cwd-relative skills/ path that only resolves in the self repo, so read actions carry an install-resolved path.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-25T11:23:54.330Z",
-      "dig": {
-        "command": "grep -c what: bin/lib/core/locales/en.cjs ; grep -n revive bin/lib/ops/branch-reap.cjs",
-        "output_excerpt": "90 what/why/fix guidance entries in en and 90 in zh; branch-reap.cjs:192 emits revive as an argv array; of 61 prose lines 15 name a command or script, 9 name a file to read, 4 state a gate or rule",
-        "anchor": [
-          "bin/lib/core/locales/en.cjs:476",
-          "bin/lib/ops/branch-reap.cjs:192",
-          "bin/lib/nav/status.cjs:153"
-        ]
-      },
-      "dug_at": "2026-11-25T11:23:54.330Z",
-      "dug_sha": "b878abe18b6df08a935e8d838b8f501741e0735bc50331efbbd9c2adf9d7f010",
-      "deepen": "closed - what/why/fix counts in both locales, revive argv precedent, rough kind split of the 61 prose lines (command/read/gate/fact), plugin prompt telling agents to read gos status prose, loop hint channel shape"
-    },
-    {
-      "id": "D-126",
-      "title": "next actions exit through gos next --json; prose stays the default; both render from one data source",
-      "rationale": "gos next already answers what to do right now and four commands use a --json flag, so no new command name; status stays a human dashboard and context keeps a single producer.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T01:19:06.510Z",
-      "dig": {
-        "command": "node bin/gos.cjs help --json ; node bin/gos.cjs next ; node bin/gos.cjs branch reap --dry-run --base origin/main",
-        "output_excerpt": "next: class read, no flags, desc guided: what to do right now; --json flags exist on brownfield, map, track, help; location banner goes to stderr (reaper stdout starts with {); gos next prints its placement line via console.log",
-        "anchor": [
-          "bin/lib/nav/status.cjs:339",
-          "bin/lib/core/state.cjs:619",
-          "bin/lib/nav/status.cjs:103"
-        ]
-      },
-      "dug_at": "2026-11-26T01:19:06.510Z",
-      "dug_sha": "f3d2164afcd35ec550908d36e0715df7ba992d8a0a1e902aff1fd0273a855f50",
-      "deepen": "closed - registry entries for next/status/context, existing --json flags, stderr banner vs stdout JSON, gos next placement line on stdout, necessity dig (no programmatic consumer, one recorded guidance incident, D-04)"
-    },
-    {
-      "id": "D-127",
-      "title": "next-step text lives in locale keys, en and zh, rendered from one data source; no hard-coded guidance strings",
-      "rationale": "under zh, 17 of 18 next lines are English and 55 of 61 lines are hard-coded strings; the user chose full localization now: every action carries a locale key and both locales ship together.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T01:24:06.552Z",
-      "dig": {
-        "command": "GOS_LANG=zh node bin/gos.cjs next ; GOS_LANG=zh node bin/gos.cjs status ; grep -rl <prose phrase> test/sections/",
-        "output_excerpt": "zh next: 18 lines, 1 with Chinese, 17 pure ASCII; zh status: 18 lines, 3 with Chinese; only 4 prose fragments are pinned suite-wide; 8 lines name a cwd-relative skills/ path",
-        "anchor": [
-          "bin/lib/nav/status.cjs:125",
-          "bin/lib/nav/status.cjs:339",
-          "bin/lib/core/locales/en.cjs:476"
-        ]
-      },
-      "dug_at": "2026-11-26T01:24:06.552Z",
-      "dug_sha": "9feee34c73f66de175443f821c2c04efe90a3d977f88f47ef8e0617df0a05732",
-      "deepen": "closed - rendered zh output counted (next and status), suite-wide verbatim pins of 12 prose phrases, cwd-relative skills/ paths in 8 lines, install root for path resolution, locale-keyed vs hard-coded line counts"
-    },
-    {
-      "id": "D-128",
-      "title": "agents take next steps from gos next --json first; plugin and router first step name it; gates never auto-run",
-      "rationale": "Four outlets share one builder, so one migration covers them; the switch needs new assertions. The core shortlist stays untouched (D-139): the first-step rule and the plugin instruction carry it.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T01:30:48.762Z",
-      "dig": {
-        "command": "grep -n structuredNextActions bin/lib/nav/cmds.cjs ; grep -rl Before.test test/ ; grep -rl gos.next skills/",
-        "output_excerpt": "cmds.cjs:51 prints structuredNextActions for gos instructions after overriding the stage; no test file pins the plugin hard instruction; no skill file mentions gos next",
-        "anchor": [
-          "bin/lib/nav/cmds.cjs:51",
-          ".opencode/plugins/gos.js:62",
-          "bin/lib/task/commit.cjs:683"
-        ]
-      },
-      "dug_at": "2026-11-26T01:30:48.762Z",
-      "dug_sha": "b7651d5e4204e63f40d564656aca3194be08304aa22b9ccd33c5f7cc04db9cc8",
-      "deepen": "closed - plugin bootstrap (instruction injection only, no CLI calls), four outlets sharing one builder (next, status, instructions, commit/stage Next tail), zero skill mentions of gos next, zero tests pinning the plugin instruction"
-    },
-    {
-      "id": "D-129",
-      "title": "next-action JSON carries schema_version and gos_version; text in the active locale; additive-only within a version",
-      "rationale": "gos help --json already stamps both fields; --json is the sole legal machine mode, so an unversioned payload promises nothing; T74 guards en/zh parity, so the active locale is safe to resolve.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T01:33:25.214Z",
-      "dig": {
-        "command": "node bin/gos.cjs help --json ; node bin/gos.cjs context think ; grep -n sole.test .opencode/plugins/gos.js ; grep -rl zh.cjs test/sections/",
-        "output_excerpt": "help --json top-level keys: gos_version, schema_version, headless_mode, class_legend, commands; context and reap JSON carry no version field; plugin:59 states --json is the sole legal machine mode; T74 is the i18n section",
-        "anchor": [
-          ".opencode/plugins/gos.js:59",
-          "bin/lib/nav/help.cjs:22",
-          "test/sections/T74-i18n.test.sh:1"
-        ]
-      },
-      "dug_at": "2026-11-26T01:33:25.214Z",
-      "dug_sha": "35172131c2637e99862608c47d3250cc103de5cd0ad9b73b6b40037e770286d3",
-      "deepen": "closed - help --json version fields, context and reap payloads without versions, the sole-legal-machine-mode principle, locale source (GOS_LANG, setup --lang), T74 i18n section as the parity guard"
     },
     {
       "id": "D-130",
@@ -504,54 +389,6 @@
       "deepen": "closed - the write-class dispatch of auto, the heartbeat against the stale rule, the five-second detach return, the 30-second and 45-minute watch constants, the re-enable gate"
     },
     {
-      "id": "D-136",
-      "title": "gos next --json has three terminal shapes: active, no-task with exit 0, corrupt with an error payload and exit 1",
-      "rationale": "Only the active-task shape was defined: no task prints prose and a corrupt state leaves stdout empty, so an agent cannot tell idle from broken.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T06:09:56.226Z",
-      "dig": {
-        "command": "sed of status.cjs cmdNext, state.cjs readState and retireWrapperState, cmds.cjs cmdInstructions",
-        "output_excerpt": "cmdNext no-task branch prints three prose lines to stdout (status.cjs:333-336); readState dies on an unparsable state (state.cjs:348) and silently empties broken collections in read mode (state.cjs:361-362); retireWrapperState prints to stdout under GOS_RETIRE_WRAPPER=1 (state.cjs:396); cmdInstructions overrides current_stage temporarily (cmds.cjs:47)",
-        "anchor": [
-          "bin/lib/nav/status.cjs:335",
-          "bin/lib/core/state.cjs:361",
-          "bin/lib/core/state.cjs:396",
-          "bin/lib/nav/cmds.cjs:47"
-        ]
-      },
-      "dug_at": "2026-11-26T06:09:56.226Z",
-      "dug_sha": "cea68d27ee3243bba1ce7e2fb65b94af7e9b626d61e1ef2a131333e4ebfa2831",
-      "deepen": "closed - the three cmdNext paths, the die and the silent collection reset in readState, the retire line on stdout, the stage override in instructions"
-    },
-    {
-      "id": "D-137",
-      "title": "gate actions use a closed kind human with full argv and an ask line; executors dispatch by kind and run only command",
-      "rationale": "Gate verbs are run by the agent after the user agrees in the existing flow, so dropping argv breaks the flow; the human kind keeps the command and names what to ask.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-26T06:27:15.147Z",
-      "dig": {
-        "command": "grep humanGateGuard call sites and gate lines in the gos-think and gos-ship skills; env and tty inside the Bash tool; git check-ref-format probes",
-        "output_excerpt": "humanGateGuard is called at archive.cjs:181, push.cjs:161 and cmds.cjs:129 and blocks spawned sessions only; gos-think SKILL.md:44 and gos-ship SKILL.md:29 let the agent run approve after user acceptance; the Bash tool env carries OPENCODE, OPENCODE_INSTALL_DIR and OPENCODE_PID and tty reports not a tty; branch names with ; $(id) | and backticks pass check-ref-format; archive refuses without approvals.ARCHIVE (archive.cjs:371-376)",
-        "anchor": [
-          "bin/lib/nav/cmds.cjs:129",
-          "bin/lib/task/archive.cjs:181",
-          "skills/gos-ship/SKILL.md:29",
-          "bin/lib/core/state.cjs:1524"
-        ]
-      },
-      "dug_at": "2026-11-26T06:27:15.147Z",
-      "dug_sha": "51077c5e89fdc6b3924ec97ccac294c609449547ed4413289da4a6a4be278eff",
-      "deepen": "closed - the three guard call sites, the agent-run gate verbs in the gos-think and gos-ship skills, host markers and no tty in the Bash tool, the archive approval record, the recoverable revive ref in T121 C6"
-    },
-    {
       "id": "D-138",
       "title": "close runs one path for dry-run and apply, both fetch first; apply holds the repo lock, dry-run does not",
       "rationale": "A preview judged on stale refs differs from the apply result; one path removes the gap, and switching a checkout needs the same lock the commit holds.",
@@ -574,29 +411,6 @@
       "dug_at": "2026-11-27T02:04:11.181Z",
       "dug_sha": "0a0825bb2f60fdb44394a2f51d51a9bfb843b74d9304b89a2de2bc7befae90be",
       "deepen": "closed - the dry-run contract in the reaper header, the read-class dispatch and its one subclass consumer, the add-commit window, the guarded reset precedent in push, the archive tail as a tracked file"
-    },
-    {
-      "id": "D-139",
-      "title": "gos next stays out of the core shortlist; the router first-step rule and the plugin instruction name the JSON outlet",
-      "rationale": "The shortlist is ten entries pinned equal to the registry core set, and the bare gos row already covers the human entry; only agents need the JSON outlet.",
-      "birth_phase": "init",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-11-27T02:26:59.088Z",
-      "dig": {
-        "command": "sed of the router shortlist block, the T29 core set assertion and the T28 first-step pin; grep of the shortlist delimiters",
-        "output_excerpt": "the shortlist block is delimited in four documents (router SKILL.md:14, README.md:258, README.zh-CN.md:172, plugins/gos.js:46) and holds ten entries from gos (no args) to help; T29 asserts every delimited doc equals the registry core set and len(core) <= 10; T28 pins the FIRST STEP row before the New task row",
-        "anchor": [
-          "skills/gos-router/SKILL.md:14",
-          "test/sections/T29-command-registry.test.sh:269",
-          "test/sections/T28-router-state-first.test.sh:21"
-        ]
-      },
-      "dug_at": "2026-11-27T02:26:59.088Z",
-      "dug_sha": "482e285aef789b9545ac5294088f4609b34922d668d54bf882bcbf0528ee9fcf",
-      "deepen": "closed - the ten shortlist entries in four documents, the core set equality and cap in T29, the first-step position pin in T28"
     },
     {
       "id": "D-140",
@@ -679,31 +493,46 @@
       "id": "T9",
       "description": "gos next --json writes strict JSON to stdout carrying schema_version, gos_version and actions; every action has id and kind, every command action carries an argv array, and no banner line reaches stdout",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the JSON outlet ships there",
+      "waived_at": "2026-11-30T07:10:02.203Z"
     },
     {
       "id": "T10",
       "description": "gos next, the Next block of gos status, gos instructions <stage> and the Next tail of gos commit render the same action data, asserted by one test on one state",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the shared action builder ships there",
+      "waived_at": "2026-11-30T07:10:02.329Z"
     },
     {
       "id": "T11",
       "description": "under GOS_LANG=zh every next-step line renders in Chinese, and every action key exists in both locales",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the locale migration of next-step lines ships there",
+      "waived_at": "2026-11-30T07:10:02.454Z"
     },
     {
       "id": "T12",
       "description": "every read action carries a path that exists on disk, resolved from the install root rather than the working directory",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): read actions ship there",
+      "waived_at": "2026-11-30T07:10:02.582Z"
     },
     {
       "id": "T13",
       "description": "for an archived task on a branch ahead of the trunk, gos next names the landing step and gos branch close, in prose and in JSON",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "JSON half moved to the follow-up task at the split (DI-12); the prose half is T46",
+      "waived_at": "2026-11-30T07:10:02.705Z"
     },
     {
       "id": "T14",
@@ -727,7 +556,10 @@
       "id": "T17",
       "description": "README in both languages states that the loop switches from the trunk to a work branch and documents gos branch close and gos next --json",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "gos next --json half moved to the follow-up task at the split (DI-12); the branch close half is T47",
+      "waived_at": "2026-11-30T07:10:02.857Z"
     },
     {
       "id": "T18",
@@ -769,13 +601,19 @@
       "id": "T24",
       "description": "the set of human verbs equals the gate verb list and every command verb is in the frozen agent-runnable set; a branch name with a shell metacharacter, a path that climbs, and a title with a placeholder or an escape are all neutralized. Verify: T9 cases.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the action table ships there",
+      "waived_at": "2026-11-30T07:10:02.987Z"
     },
     {
       "id": "T25",
       "description": "gos next --json with no task exits 0 with status no-task and a start action; with a corrupt state it exits 1 with status corrupt and an error payload; --stage returns another stage's actions. Verify: T26 with four fixtures.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the gos next --json shapes ship there",
+      "waived_at": "2026-11-30T07:10:03.119Z"
     },
     {
       "id": "T26",
@@ -793,7 +631,10 @@
       "id": "T28",
       "description": "the router first-step row and the plugin instruction name gos next --json and the dispatch-by-kind rule; the core shortlist block of the four documents is unchanged. Verify: a T28 extension and a grep over the four documents.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "moved to the follow-up task at the split (DI-12): the router and plugin instruction ships there",
+      "waived_at": "2026-11-30T07:10:03.277Z"
     },
     {
       "id": "T29",
@@ -850,7 +691,10 @@
       "id": "T37",
       "description": "run from a subdirectory of the repository, gos branch close and gos next --json read the root state: the exemptions hold and the JSON reports the active task; close --apply refuses from a linked worktree. Verify: T26 and T138 cases from a subdirectory.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "JSON half moved to the follow-up task at the split (DI-12); the branch close half is T45",
+      "waived_at": "2026-11-30T07:10:03.409Z"
     },
     {
       "id": "T38",
@@ -893,9 +737,36 @@
       "description": "a config key that names a program (core.askPass, remote.<pinned>.uploadpack and the rest of the fixed key set) planted in the local config never runs during the pinned fetch, which reads unknown. Verify: T105 with a planted uploadpack and askPass.",
       "verified": false,
       "evidence": null
+    },
+    {
+      "id": "T45",
+      "description": "run from a subdirectory of the repository, gos branch close reads the root state and its exemptions hold; --apply refuses from a linked worktree. Verify: T138 cases from a subdirectory.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T46",
+      "description": "for an archived task on a branch with commits not contained in the base, the DONE hint of gos status and gos next names landing and then gos branch close --apply --base <base>, and the close is named whenever the recorded or derived branch still exists. Verify: T26.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T47",
+      "description": "README in both languages states that the loop switches from the base line to a work branch, corrects the statement at README.md:147-149, and documents gos branch close. Verify: grep both files.",
+      "verified": false,
+      "evidence": null
     }
   ],
-  "gaps": [],
+  "gaps": [
+    {
+      "id": "G-1796022147471",
+      "type": "major",
+      "description": "Fluid back to THINK: split scope: the structured next-step outlet moves to a follow-up task; this task keeps the branch close loop",
+      "status": "fixed",
+      "resolution": "spec re-scoped to the branch close loop; the structured next-step outlet is parked as DI-12 with its decisions kept in the project store",
+      "resolved_at": "2026-11-30T07:10:36.630Z"
+    }
+  ],
   "activation_source": "headless",
   "task_head": "4e2d4799b4bd508bff15299d6cef819e651d4714",
   "checkpoints": [
@@ -989,9 +860,16 @@
       "done": "rounds1-5 dispositioned, spec amended",
       "remaining": "round6 converge, user approval",
       "at": "2026-11-27T04:46:18.505Z"
+    },
+    {
+      "stage": "PLAN",
+      "unit": "plan",
+      "done": "THINK approved and committed 7f6c135",
+      "remaining": "recap, split question, plan.md, plan-attack, user approval",
+      "at": "2026-11-27T06:52:51.118Z"
     }
   ],
   "spec_gate_version": 3,
-  "spec_sha256": "5db396fa11cc15031df84b955a9bc74d550d001d08daa896ea116c87f62c9974",
-  "dig_closure_frozen_at": "2026-11-27T06:51:16.982Z"
+  "spec_sha256": "c515d01f00d16a808ac7692396dc7a64ae9f6948e8f8979dbc43282c379f59eb",
+  "dig_closure_frozen_at": "2026-11-30T07:21:08.965Z"
 }

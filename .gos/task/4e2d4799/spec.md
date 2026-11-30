@@ -1,15 +1,16 @@
-# Spec: Branch close loop and structured next actions
+# Spec: Branch close loop
 
 > **Date**: 2026-11-27 | **Level**: Lv3 | **Status**: Draft
 
 ## Goal
 
-Two outcomes. First, a task branch is retired by the tool once its landing is
-confirmed: one close command for a human, an ownership check at the first
-commit of a task, a backstop at loop start and one verdict at the DONE exit.
-Second, next-step guidance becomes structured data behind a JSON outlet,
-decided by real state, rendered in both locales and pinned by tests, so a
-wrong or missing hint turns a test red instead of reaching a reader.
+One outcome: a task branch is retired by the tool once its landing is
+confirmed. One close command serves a human, an ownership check runs at the
+first commit of a task, a backstop guards the loop start and one verdict runs
+at the DONE exit. Landing and close guidance at the archive hint, the DONE
+hint and the loop end is decided by real state and asserted per branch. The
+structured next-step outlet that this spec carried until the split is the
+follow-up task named in DI-12.
 
 ## Motivation
 
@@ -39,6 +40,10 @@ Evidence collected in this repository before the design:
   one branch between 2026-11-04 and 2026-11-05, and a task started on
   `feat/f1-task-anchor` two days after that branch had served pull request 71.
 
+The guidance evidence in the third bullet belongs to the follow-up task
+(DI-12); this task delivers its state-driven half at the landing and close
+outlets only.
+
 ## Requirements (R-NN)
 
 - **R-01**: branch close loop: retire landed task branches at task end through
@@ -47,8 +52,6 @@ Evidence collected in this repository before the design:
   exempting archived tasks (intent recorded at init; the sequencing decisions
   below replace the publish-leg trigger with the intent-commit check, the
   loop-start backstop and the DONE verdict, D-140).
-- **R-35**: next steps ship as structured data behind a JSON outlet; landing
-  and closing hints are state-driven and asserted per branch.
 
 ## Approach
 
@@ -187,76 +190,20 @@ fails. A failed or drifted pre-flight reads `unknown`, with at most one audit
 record per run and no failure counter. The publish leg's green closure runs
 the same fetch before it returns, so C1 sees the merge.
 
-Next-step guidance is rebuilt as data. One builder produces an ordered list of
-actions; each outlet renders a projection of that list:
+Landing and close guidance is decided by state, in prose, at three outlets,
+and every branch of every outlet has an assertion in its matching fixture:
 
-| Outlet | Projection | Test |
+| Outlet | What it names | Test |
 |:--|:--|:--|
-| `gos next` | the full list plus the handoff block | T10 |
-| `gos next --json` | the full list as data, with `params` | T9, T25 |
-| The Next block of `gos status` | the full list | T10 |
-| `gos instructions <stage>` | the full list of the named stage, no handoff block | T10 |
-| The Next tail of `gos commit` and of `gos stage` | the short projection: ids and the first runnable action | T10 |
-| `gos resume` | the short projection plus the handoff block | T10 |
+| The archive hint | without a remote: a plain-git landing recipe and `gos branch close --base main`; with a remote: the pull request flow and `gos branch close --base origin/main` | T76 |
+| The DONE hint of `gos status` and `gos next` | for an archived task: landing while commits are not contained in the base, then `gos branch close --apply --base <base>` whenever the recorded or derived branch still exists | T26 |
+| The loop-end guidance | the close command after a delivery, the landing recipe before it | T104 |
 
 The auto hints of the auto family keep their own producer and are out of
-scope. `gos next --json` returns the list as strict JSON with three terminal
-shapes. Agents read the JSON first and dispatch by kind; a truth-table test
-walks stage and state fixtures and asserts the action ids, so a missing step
-fails a test.
-
-**Action table (frozen, D-137).** Kinds form a closed enum: `command`,
-`human`, `read`, `fact`, `warn`, `rule`; `gate` is retired, a gate command is a
-`command`. `<cli>` is the running CLI entry pair. The Level column names the
-levels that emit the row. The Verb column names the gate verb a `human` row
-carries; a row without argv carries `ask` only. A gate named in the last
-column is the record that must exist before the row is emitted; its own
-`human` approval row comes first. Stage-work verbs the agent runs as it works
-(`decision`, `truth`, `lessons add`, `checkpoint`) are not next steps and
-have no row; they are in the frozen agent-runnable set.
-
-| Stage | Level | Action id | Kind | Verb | argv template, content or gate |
-|:--|:--|:--|:--|:--|:--|
-| INTENT | all | `intent.confirm` | human | init | `<cli> init --confirm` |
-| INTENT | all | `intent.commit` | command | commit | `<cli> commit intent`, after the intent is confirmed |
-| THINK | Lv2+ | `think.read-exemplars` | read | none | install: `skills/gos-think/examples/deep-dig-cases.md` |
-| THINK | Lv4 | `think.read-decisions` | read | none | repo: `.gos/project/DECISIONS.md` |
-| THINK | Lv2+ | `think.decisions` | fact | none | items: the uncovered decision ids |
-| THINK | Lv2+ | `think.approve` | human | approve | `<cli> approve think` |
-| THINK | Lv2+ | `think.commit` | command | commit | `<cli> commit think`, after the THINK approval |
-| PLAN | Lv3+ | `plan.read-spec` | read | none | repo: `.gos/task/<task-id>/spec.md` |
-| PLAN | Lv3+ | `plan.gate-coverage` | command | gate | `<cli> gate coverage` |
-| PLAN | Lv3+ | `plan.approve` | human | approve | `<cli> approve plan` |
-| PLAN | Lv3+ | `plan.commit` | command | commit | `<cli> commit plan`, after the PLAN approval |
-| BUILD | Lv1+ | `build.read-plan` | read | none | repo: `.gos/task/<task-id>/plan.md` |
-| BUILD | Lv1+ | `build.tasks` | fact | none | items: task ids, waves, files |
-| BUILD | Lv1+ | `build.changelog` | human | none | no argv, when a user-facing change landed: `gos changelog add` needs the sentence |
-| BUILD | Lv1+ | `build.commit` | command | commit | `<cli> commit build` |
-| REVIEW | Lv3+ | `review.audit` | fact | none | items: decision and requirement counts |
-| REVIEW | Lv3+ | `review.commit` | command | commit | `<cli> commit review` |
-| VERIFY | all | `verify.truths` | fact | none | items: the pending truth ids |
-| VERIFY | Lv3+ | `verify.coldstart` | read | none | install: `skills/gos-verify/scripts/detect-coldstart.sh` |
-| VERIFY | all | `verify.gate-all` | command | gate | `<cli> gate all` |
-| VERIFY | Lv0-2 | `verify.approve-archive` | human | approve | `<cli> approve archive`, before the VERIFY commit |
-| VERIFY | all | `verify.lessons` | human | none | no argv, when the lessons gate is open: `gos lessons add` needs the lesson text, or a recorded skip |
-| VERIFY | all | `verify.commit` | command | commit | `<cli> commit verify`, after the ARCHIVE approval on Lv0-2 |
-| SHIP | Lv3+ | `ship.changelog` | human | none | no argv: `gos changelog add` needs a sentence from the user |
-| SHIP | Lv3+ | `ship.cleanup-scan` | read | none | install: `skills/gos-ship/scripts/cleanup-scan.sh` |
-| SHIP | Lv3+ | `ship.lessons` | human | none | no argv, when the lessons gate is open |
-| SHIP | Lv3+ | `ship.approve-archive` | human | approve | `<cli> approve archive` |
-| SHIP | Lv3+ | `ship.archive` | human | archive | `<cli> archive`, after the ARCHIVE approval |
-| SHIP | Lv3+ | `ship.push` | human | push | no argv: the push message comes from the changelog; a fact with a plain-git recipe when there is no remote |
-| DONE | all | `done.approve-archive` | human | approve | `<cli> approve archive`, DONE without `completed_at`, before the approval exists |
-| DONE | all | `done.land` | human | push | no argv: the pull request, or a plain-git recipe without a remote; before `done.close-branch` when the branch has commits not contained in the base |
-| DONE | all | `done.close-branch` | human | close | `<cli> branch close --apply --base <base>`, whenever the task is archived and its recorded or derived branch still exists |
-| DONE | all | `done.archive` | human | archive | `<cli> archive`, DONE without `completed_at`, after the ARCHIVE approval |
-| DONE | Lv4 | `done.claim-phase` | command | phase | `<cli> phase claim <index>`, task archived, when a phase is pending and its predecessor is closed |
-| DONE | Lv4 | `done.phase-undone-park` | command | phase | `<cli> phase park <index> --undo`, task archived, when a phase is parked |
-| DONE | Lv4 | `done.phase-mark-done` | human | phase | `<cli> phase mark-done <index>`, task archived |
-| DONE | all | `done.init-next` | human | init | no argv: the next task needs the user's intent |
-| no task | Lv4 | `start.claim-phase` | command | phase | `<cli> phase claim <index>`, when `project.json` has a pending phase |
-| no task | all | `start.init` | human | init | no argv |
-| corrupt | all | `repair.state` | fact | none | how to repair or re-initialize |
+scope. Every sentence is a locale key in both locales (C6) and no hint names
+a path relative to the working directory. The `closed` branches of a run are
+shown by `gos resume`, `gos status` and the auto hints without a cross on an
+ok run (D-135).
 
 ### Alternatives (Rejected)
 
@@ -275,10 +222,8 @@ have no row; they are in the frozen agent-runnable set.
 - ~~The tool cutting the task line at the intent commit~~: 32 test calls commit
   on the base line and the cut-it-first habit would be taken away (D-134,
   deferred idea DI-7).
-- ~~JSON without argv for gate actions~~: the agent runs the gate verb after
-  the user agrees, so the flow needs the argv (D-137).
 - ~~An interactive-terminal confirmation on gates~~: changes the gos-ship flow
-  out of proportion to this task (D-137, deferred idea DI-6).
+  out of proportion to this task (deferred idea DI-6).
 
 ## Constraints
 
@@ -320,22 +265,10 @@ These are invariants of the design, not options.
 - C5. New function names are globally unique, requires are not destructured,
   and the function-count pins move once at aggregation.
 - C6. Every new user-facing string is a locale key present in both locales.
-- C7. The stdout of `gos next --json` is one strict JSON document. In JSON
-  mode `console.log` is redirected to stderr for the command's lifetime, so no
-  uncovered print can leak. `status` is `active`, `no-task` or `corrupt`; no
-  task exits 0, corrupt exits 1. Corrupt means a failed parse, a non-object
-  root, a missing required key (`intent`, `current_stage`, the four
-  collections), an emptied collection or a schema from a newer CLI, each with
-  an `error.code`.
-- C8. Gate actions never auto-run. `human` is a closed kind whose verb set
-  equals the gate verb list (approve, archive, push, `close --apply`,
-  `phase mark-done`, `init`); executors run only `command`. Kinds form the
-  closed enum of the action table. Every `command` verb is in the frozen
-  agent-runnable set. argv comes from frozen templates; every slot is
-  literal-runnable; a `human` action whose slots are not literal carries no
-  argv. The verb of a `human` row is its Verb column; a row without argv
-  carries `ask` only. An action whose verb needs a recorded approval is
-  emitted only after the approval exists.
+- C7. Moved to the follow-up task (DI-12) with the structured outlet: the
+  `gos next --json` document contract binds nothing in this task.
+- C8. Moved to the follow-up task (DI-12) with the action table: gate-action
+  kinds and argv templates bind nothing in this task.
 - C9. Every git call made by the loop and by the close routine goes through
   one argv choke point that prefixes `-c core.hooksPath=/dev/null`: the fetch,
   the fast-forward, the checkout of `ensureWorkBranch` and of close, and the
@@ -346,10 +279,12 @@ These are invariants of the design, not options.
   per-trigger fallback of the Approach. The command exits 0 when it
   completed, 1 when it refused before any mutation, and 2 when it completed
   with `unknown` or `pending` rows.
-- C11. One render choke point sanitizes every text field (control characters,
-  newlines, terminal escapes, bidi marks stripped, 200 codepoints) with
-  single-pass interpolation. Interpolated values ride in a separate `params`
-  object.
+- C11. One text choke point sanitizes every branch name, path and reason
+  printed by close, by the `closed` field of a run and by the landing and
+  close hints (control characters, newlines, terminal escapes and bidi marks
+  stripped, 200 codepoints), with single-pass interpolation of hint
+  parameters. The action-renderer half of this constraint moves to the
+  follow-up task.
 
 ## Design Decisions (D-NN)
 
@@ -512,101 +447,23 @@ deepen: closed - dry-run verdicts before and after switching to main, exemption 
   resolves only to `refs/heads/X` or `refs/remotes/<remote>/<X>`. The trunk
   list moves to core; `loop.cjs` and `status.cjs` read it there.
 
-### D-124: Landing hints are state-driven with per-branch assertions, and next steps ship as structured data behind a JSON outlet
+### D-124: Landing hints are state-driven with per-branch assertions
 
 | Option | Premise | Pros | Cons | Activates |
 |:--|:--|:--|:--|:--|
 | A | fixing the one known false sentence is enough | smallest change | three wrong hints and one missing one remain | one sentence in `archivePushHint`, one T76 assertion |
-| B | a hint must be decided by real state, and every branch needs an assertion that runs in the matching fixture | both archive-hint branches are asserted and executable in their fixtures; `gos status` names landing and close after archive; the loop-end guidance splits by delivery | the change grows from one sentence to five outlets, and each assertion needs its fixture | `archivePushHint` both branches, `doneHint`, `auto.loop.taskAtEnd` in both locales, the gos-ship skill, README, T76 and status tests |
-| C | agents and plugins should not parse prose, and 60 of 61 lines have no test | every next step becomes data, so a wrong or missing one turns a test red | a new output contract and its consumers; about doubles the task; no programmatic consumer exists today | the action model, `gos next --json`, plugin and skill consumers, a truth-table test per stage and state |
+| B | a hint must be decided by real state, and every branch needs an assertion that runs in the matching fixture | both archive-hint branches are asserted and executable in their fixtures; `gos status` names landing and close after archive; the loop-end guidance splits by delivery | the change grows from one sentence to three outlets, and each assertion needs its fixture | `archivePushHint` both branches, `doneHint`, `auto.loop.taskAtEnd` in both locales, the gos-ship skill, README, T76, T26 and T104 |
 
-why-not: A — three wrong hints and one missing one stay; C without B — a data model over guessed state only launders the errors.
-recommendation: B and C together — unconditional: user choice after a necessity dig.
+why-not: A — three wrong hints and one missing one stay.
+recommendation: B — unconditional: user choice after a necessity dig.
 deepen: closed - registry next entries and locale command spellings at name level, the no-remote hint against the push no-origin refusal, the archived branch of doneHint dropping its ahead-of-main line, 61 prose lines across 7 stages, the plugin hint channel shape, no programmatic consumer, one recorded guidance incident.
 
-- **Rationale for keeping C**: name-level checks cannot catch a hint whose
-  command refuses in that situation; the only recorded guidance incident (a
-  stale banner driving a wrong `mark-done` suggestion) is the class that
-  self-referential live-state data prevents; D-04 already calls fix-hints a
-  dead end. The dig also showed no programmatic consumer exists today, so the
-  value of C is testability of all 61 lines, not consumption.
-
-### D-125: Next-action model = id, kind, what, why, fix, optional argv and path; commands as argv arrays, reads as resolved paths
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | a machine needs only what to do and how to run it | fewest fields, simplest rendering; all 61 lines fit | one text field mixes what, why and how, so none can be asserted or localized on its own | the JSON outlet's output shape, the renderer |
-| B | 90 locale guidance entries already speak what, why, fix | one vocabulary across the guidance table; fix is the executable step; argv is an array, as the reaper's JSON already emits; id lets a truth table assert that no state lacks a next step | three more fields than A; all 61 lines split into three parts | everything in A, plus a consistency test between the guidance table and the model |
-| C | conditions and sources written as data are more testable | condition, severity, version and source are all machine-assertable | four more fields per line for 61 lines; tests cover conditions by building states, and kind expresses severity | everything in B, plus validation of four fields |
-
-why-not: A — a single mixed sentence can be neither asserted nor localized; C — four extra fields per line that tests can cover without them.
-recommendation: B — conditional: a blocking flag can be added if the plugin needs to filter; kind values follow the real lines: command, read, gate, fact, warn, rule.
-deepen: closed - what/why/fix counts in both locales, the revive argv precedent, the kind split of the 61 lines, the plugin prompt telling agents to read status prose, the loop hint channel shape; second round: rendered zh output, suite-wide verbatim pins, cwd-relative skill paths.
-
-- **Decision**: stored form carries an id, a kind and a locale key per text
-  field; what, why and fix are resolved at render time. Command actions carry
-  `argv`, read actions carry `path` resolved against the install root, never
-  the working directory. Amended after the red team: `fact` actions carry a
-  non-localized `items` list for dynamic rows (decision titles, truth
-  descriptions, plan fields), `human` joins the kinds (D-137), and the
-  interpolated values ride in `params` (C11).
-
-### D-126: Next actions exit through gos next --json; prose stays the default; both render from one data source
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | gos next already answers what to do right now and only lacks a machine-readable form | follows the dominant convention, four commands take a json flag; no new command name; prose and JSON share a source | the placement line now printed to stdout must move to stderr; the registry gains the flag | the json branch of `cmdNext`, the registry flag, T26 assertions |
-| B | one call returns state and actions | one outlet for everything | it binds the human dashboard to the machine contract, so any display change can break the schema, and action-only callers parse the whole block | a JSON form of `printStatus`, a larger schema and test surface |
-| C | stage workers already read the always-JSON context command | one call for everything; no new flag | actions gain a second producer, needing a consistency test against drift | a new field in `cmdContext`, two consistency tests |
-
-why-not: B — a machine contract must not ride on the human dashboard; C — two producers for one thing is one more drift to guard.
-recommendation: A — conditional: if stage workers turn out to need everything in one call, embed the same array in `gos context` with A as the single producer.
-deepen: closed - registry entries for next, status and context, existing json flags, the stderr banner against stdout JSON, the gos next placement line on stdout, the necessity dig.
-
-- **Decision**: each outlet renders a projection of one action list, as the
-  outlet table in the Approach states; the handoff block is a projection of
-  the same list, and the auto hints stay with their own producer.
-
-### D-127: Next-step text lives in locale keys, en and zh, rendered from one data source; no hard-coded guidance strings
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | moving and correcting is the goal, and localization is not | changes concentrate on the move; the four pinned fragments stay verbatim; new landing and close guidance is bilingual by the existing key pattern | the mixed-language status quo stays: under zh 17 of 18 lines are English | the renderer, the data migration, a truth-table test, install-resolved paths for 8 lines |
-| B | once data-driven, localization is one more layer of keys | every next step has Chinese; fixes the 17 English lines under zh | about 61 actions times three fields times two locales, roughly 360 strings to write and maintain | about 180 new locale keys in each language, parity tests |
-| C | cheapest move | lowest cost | two truths that will drift, the very class this task closes | a consistency test that is bound to be needed |
-
-why-not: A — leaves 17 of 18 lines in English for zh users, which the user chose to fix now; C — two truths drift.
-recommendation: B — unconditional: user choice after seeing the zh counts.
-deepen: closed - rendered zh output counted for next and status, suite-wide verbatim pins of 12 prose phrases, cwd-relative skills paths in 8 lines, the install root for path resolution, locale-keyed against hard-coded line counts.
-
-### D-128: Agents take next steps from gos next --json first; plugin and router first step name it; gates never auto-run
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | agents work today on prose, so one more outlet is enough | smallest change | agents stay on prose and the structured outlet idles, the state the necessity dig found | one line in the command shortlist |
-| B | the goal is that agents stop parsing prose, so the instruction itself must change | agents get structured actions from the first step; command actions carry argv, so no command is picked out of a sentence; four outlets already share one builder, so one migration covers them | the plugin's hard instruction and the router's first-step rule change, and assertions missing today must be added; human prose still renders from the same data | the plugin instruction, the router first step, the shared builder behind next, status, instructions and the commit Next tail |
-| C | turn the next step from advice into one executed action | saves the hop from reading to running | state-changing commands run without a human act and human gates become decorative | an executor, gate classification, an approval bypass surface |
-
-why-not: A — an outlet nobody is told to use; C — turns advice into execution and bypasses the human gates.
-recommendation: B — conditional: gate actions only ever render; command argv exists so an agent can run it verbatim.
-deepen: closed - plugin bootstrap (instruction injection only), four outlets sharing one builder, zero skill mentions of gos next, zero tests pinning the plugin instruction.
-
-- **Decision**: agents read the JSON first and dispatch by kind; the router
-  first-step rule and the plugin instruction name the outlet. Amended after
-  the red team: the core shortlist stays untouched (D-139), and `human`
-  actions ask first and run their argv only after consent (D-137).
-
-### D-129: Next-action JSON carries schema_version and gos_version; text in the active locale; additive-only within a version
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | gos help with the json flag already stamps both fields, and T74 guards en and zh parity | matches the existing machine outlet; small payload; parity assertions extend from T74 | the same action reads differently per language environment; a caller wanting English sets the language variable | top-level fields of `gos next --json`, parity assertions in T74, a stated version policy |
-| B | machine consumers should not depend on the environment language | self-contained payload, stable across locales | every action's three text fields double, and it diverges from the existing help outlet | a nested text structure, a larger shape test |
-| C | simplest | fewest fields | an unversioned machine contract promises nothing, against the recorded rule that json is the only legal machine mode; zh agents get English | nothing new |
-
-why-not: B — doubles the payload and diverges from the existing machine outlet; C — an unversioned contract promises nothing.
-recommendation: A — conditional: the policy states that a version only adds fields, never renames or removes them, and that breaking changes bump the number.
-deepen: closed - help json version fields, context and reap payloads without versions, the sole-legal-machine-mode principle, the locale source, T74 as the parity guard.
+- **Decision**: every landing and close hint is decided by real state and
+  asserted in the fixture that matches its branch. The structured-data
+  option weighed in this card moves to the follow-up task (DI-12).
+- **Rationale**: the dig behind this card found three wrong hints and one
+  missing one. The split keeps the state-driven half in this task and carries
+  the data half forward on the same evidence.
 
 ### D-130: Loop network calls use a dedicated read-only fetch verified against a pin written by gos auto on
 
@@ -746,57 +603,6 @@ deepen: closed - the write-class dispatch of auto, the heartbeat against the sta
   early exit; a partial close ends the run as `closed` with `pending`
   non-empty.
 
-### D-136: gos next --json has three terminal shapes: active, no-task with exit 0, corrupt with an error payload and exit 1
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | no task is a normal state, only a broken state is an error | one outlet answers every case; `status` is `active`, `no-task` or `corrupt`; no task carries a start action and exit 0; corrupt carries a repair action and an error payload with exit 1; emptied collections count as corrupt | T9 grows from one fixture to four; the silent emptying in `readState` must become detectable | the three branches of `cmdNext`, the exit codes, the T9 fixtures |
-| B | scripts that read only the exit code are simplest: every non-active state exits non-zero | the exit code is the verdict | no task is the normal state at session start, so every new session opens with a failure; the two errors still need parsing to tell apart | everything in A plus two distinct non-zero codes |
-| C | one shape always: both print an empty list with exit 0 | simplest to parse | an agent cannot tell nothing-to-do from a broken state; against the fail-closed house style | `actions: []` only |
-
-why-not: B — treats the normal state as an error, so every new session opens with a failure; C — returns an empty list on a broken state and the agent reads it as nothing to do.
-recommendation: A — unconditional: user ruling.
-deepen: closed - the three cmdNext paths, the die and the silent collection reset in readState, the retire line on stdout, the stage override in instructions.
-
-- **Decision**: top-level fields are `schema_version` (pinned to 1),
-  `gos_version`, `status`, `stage`, `task_id`, `locale`, `repo_root` and
-  `install_root` (both tilde-folded; a leading `~` expands to the home
-  directory) and `actions`; a read action's `path` is an object
-  `{base: repo or install, rel}`; a version only adds fields.
-  `gos next --stage <stage>` asks for any stage. Stdout carries the document
-  only: in JSON mode `console.log` is redirected to stderr for the command's
-  lifetime. Corrupt is a structural check: a failed parse, a non-object root,
-  a missing required key, an emptied collection or a newer schema, each with
-  an `error.code`. The builder reads the root state through
-  `currentRootRealpath()`, so a subdirectory of the repository reports the
-  same as the root.
-
-### D-137: Gate actions use a closed kind human with full argv and an ask line; executors dispatch by kind and run only command
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | a gate means a human decision first, and the agent runs the verb after the user agrees | the human outlet stays copyable; the agent uses the argv after consent; `kind` is a closed enum and `ask` turns what to ask the user into data; executors dispatch by kind and run only `command` | a strong signal and a structural constraint for an agent, not a physical bar; a weak model may still ignore `human` | the frozen action table, the `human` kind and the `ask` field, one rule in the plugin instruction, T9 cases |
-| B | script consumers must get zero executable data: kind `human`, JSON without argv, the prose outlet alone carries the command | a script that honors only `argv` can never run a gate | after consent the agent must pick the command out of prose, one detour more than today; a JSON consumer has no command after consent; it fights the flow that lets the agent run the verb | the JSON projection, the prose projection, a projection parity test |
-| C | a physical bar can only come from a human-present channel: everything in A plus an interactive-terminal confirmation on the irreversible gates | the agent's shell has no tty, so `approve archive` and `close --apply` truly cannot run | changes the gos-ship flow, the user types the approval; fixtures have no tty and need an escape switch; relies on a host trait; CI scripts are blocked too | everything in A plus the tty guard, skill text changes, a test escape switch |
-
-why-not: B — after consent the agent still picks the command out of prose, which neither helps the flow nor makes anyone safer; C — changes the gos-ship flow for a physical bar out of proportion to this task.
-recommendation: A — unconditional: user ruling after one deepen round. C is recorded as deferred idea DI-6.
-deepen: closed - the three guard call sites, the agent-run gate verbs in the gos-think and gos-ship skills, host markers and no tty in the Bash tool, the archive approval record, the recoverable revive ref in T121 C6.
-
-- **Decision**: `human` actions carry `ask` and, unless their slots are not
-  literal, `argv`; the prose outlet
-  renders them as needing confirmation. Two tests hold the line: the `human`
-  verb set equals the gate verb list, and every `command` verb is in the
-  frozen agent-runnable set. Sanitization rules: one render choke point
-  (C11); `path` from one resolver that accepts repo-relative or
-  install-root-relative only and otherwise drops the path and degrades the
-  action to `fact`; argv slots never start with a dash and carry no whitespace,
-  shell metacharacter or placeholder; argv[0..1] is the running CLI entry,
-  exempt from the slot rule and validated as an existing absolute path.
-  Kinds are the closed enum and the human verb list of the action table in the
-  Approach; a `human` action whose slots are not literal carries no argv; an
-  action that needs a recorded approval is emitted only after it exists.
-
 ### D-138: Close runs one path for dry-run and apply, both fetch first; apply holds the repo lock, dry-run does not
 
 | Option | Premise | Pros | Cons | Activates |
@@ -851,18 +657,6 @@ deepen: closed - the dry-run contract in the reaper header, the read-class dispa
   `--base` resolves only to a full ref name and a value starting with a dash
   is refused.
 
-### D-139: gos next stays out of the core shortlist; the router first-step rule and the plugin instruction name the JSON outlet
-
-| Option | Premise | Pros | Cons | Activates |
-|:--|:--|:--|:--|:--|
-| A | the bare `gos` row already covers the human entry and `--json` is the agent's call form | four documents, the T29 cap and T28 stay untouched; the smallest change | the shortlist alone does not show the machine outlet | the first-step row of the router skill, the plugin instruction, the grep of T28 |
-| B | the shortlist should list every entry an agent uses: `next` joins and the cap rises to 11 | visible at a glance | one line in four documents, a changed cap number in T29, a core flag in the registry | four documents, T29, the registry |
-| C | the count stays: `next` replaces one shortlist entry | the cap stays | displaces an existing human entry, the widest blast radius | everything in B plus migration notes for the displaced entry |
-
-why-not: B — touches four documents and a cap for a command whose entry already exists; C — sacrifices an existing human entry to make room.
-recommendation: A — unconditional: user ruling.
-deepen: closed - the ten shortlist entries in four documents, the core set equality and cap in T29, the first-step position pin in T28.
-
 ### D-140: Close triggers: the command, the intent-commit check, the loop-start backstop and one DONE verdict; no wait
 
 This decision supersedes D-122.
@@ -903,23 +697,17 @@ deepen: closed - both DONE exits, the heartbeat against the stale rule, the watc
 - `gos auto on --base <branch>`; the core carry helper that `gos init --force`
   and `gos phase claim` share; exit code 4 on the intent-commit refusals and
   its uncounted pause in the loop; `branch` in the human-gate list; root
-  resolution for `branch close` and the JSON builder; the base fetch at the
-  end of a green publish-leg closure.
-- The action model, the single builder with per-outlet projections,
-  `gos next --json` with three terminal shapes and `--stage`.
-- Migration of all next-step lines to locale keys in both locales, with
-  install-resolved paths for read actions; the `human` kind, the frozen
-  action table and the sanitization choke point.
-- The plugin instruction and the router first step naming the JSON outlet;
-  the core shortlist stays untouched.
+  resolution for `branch close`; the base fetch at the end of a green
+  publish-leg closure; the `closed` field of a run record on `gos resume`,
+  `gos status` and the auto hints.
 - State-driven landing and close guidance at the archive hint, the status
-  DONE hint and the loop end; both archive-hint branches asserted in matching
-  fixtures.
+  DONE hint and the loop end; every branch of every outlet asserted in its
+  matching fixture (T76, T26, T104).
 - The gos-ship skill, the pull request template, the trace template and the
-  slash commands that mention next steps.
-- Truth-table tests over stage and state fixtures; new cases in a PR-tier
-  section, `test/sections/T138-branch-close.test.sh`, which carries no
-  `gos-tier:main` marker; README in both languages.
+  slash commands that mention landing or closing a branch.
+- New cases in a PR-tier section, `test/sections/T138-branch-close.test.sh`,
+  which carries no `gos-tier:main` marker; README in both languages documents
+  `gos branch close`.
 
 ### Out of Scope
 
@@ -929,19 +717,21 @@ deepen: closed - both DONE exits, the heartbeat against the stale rule, the watc
   late, through the next task's first commit.
 - A landing verdict that tolerates a squash merge whose base moved.
 - Local aggregation for repos without a remote.
-- Embedding the actions array in `gos context`.
 - Cleaning `branch.<name>.*` entries from the git config after a reap.
 - A verdict scan inside `gos status`.
 - Auto-execution of any action.
-- Localization of surfaces other than next-step guidance.
+- Localization of surfaces other than the landing and close hints.
+- The structured next-step outlet: the action model, the single builder,
+  `gos next --json`, the locale migration of the next-step lines, the plugin
+  and router instruction, and the about 45 registry `next` arrays (DI-12,
+  follow-up task).
 - The complexity matrix recalibration, tracked as issue 82.
 - Cutting the task line automatically at the intent commit (DI-7).
 - An interactive-terminal confirmation on gate verbs (DI-6).
 - An opt-in landing watch (DI-8).
 - Wiring the pin for the publish leg push (DI-9).
 - An ownership ledger reaching further back than one task (DI-10).
-- About 45 registry `next` arrays and the "Next:" literals in init, checkpoint
-  and approve; the auto family's own guidance table stays its own producer.
+- The auto family's own guidance table stays its own producer.
 
 ## Deferred Ideas
 
@@ -950,8 +740,8 @@ deepen: closed - both DONE exits, the heartbeat against the stale rule, the watc
   comparison of the branch diff against recent base commits is a candidate.
 - DI-2: `gos push` for repos without a remote, which would turn the no-remote
   hint into a GOS command; to be tracked as an issue.
-- DI-3: embed the actions array in `gos context <stage>`, with
-  `gos next --json` remaining the single producer.
+- DI-3 (follow-up task): embed the actions array in `gos context <stage>`,
+  with `gos next --json` remaining the single producer.
 - DI-4: remove `branch.<name>.*` config entries when a branch is reaped.
 - DI-5: register the working `gos init coding` form in the help registry; the
   onboarding hint names it, the registry does not.
@@ -968,6 +758,18 @@ deepen: closed - both DONE exits, the heartbeat against the stale rule, the watc
   back than the one task of `previous_work_branch`.
 - DI-11: issue for the missing branch guard on the commit path: on
   2026-11-18 three stage commits landed on the local trunk.
+- DI-12: the structured next-step outlet as a follow-up task with its own
+  INTENT and THINK: the action model, the single builder with per-outlet
+  projections, `gos next --json` with three terminal shapes and `--stage`,
+  the migration of the next-step lines into en and zh locale keys, the
+  `human` kind with the frozen action table, the plugin and router
+  instruction. The design text is preserved verbatim in this spec's history
+  at commit 7f6c135 (the Approach data section and action table, the cards
+  D-125 to D-129, D-136, D-137 and D-139, constraints C7, C8 and the renderer
+  half of C11, truths T9 to T12, T24, T25 and T28 and the JSON halves of
+  T13, T17 and T37); the removed decisions keep their dig evidence in the
+  state at the same commit and are recorded again under new ids when that
+  task opens.
 
 ## Observable Truths (T-NN)
 
@@ -999,26 +801,11 @@ Ids match the truths recorded in the task state.
   ownership marker, never blocks a close with apply, while a forged record
   naming the same pid without the marker still blocks. Verify: T138 with a
   real acquire and a planted record.
-- **T9**: `gos next --json` writes strict JSON to stdout carrying
-  `schema_version`, `gos_version` and `actions`; every action has an id and a
-  kind, every `command` action carries an argv array, and no other line
-  reaches stdout. Verify: T26 shape assertions.
-- **T10**: `gos next`, the Next block of `gos status`, `gos instructions`, the
-  Next tail of `gos commit` and of `gos stage`, and `gos resume` render
-  projections of the same action ids, asserted by one test on one state for
-  every outlet of the table. Verify: T26.
-- **T11**: under the zh locale every next-step text field equals its zh
-  catalog string, and every action key exists in both locales (fact items are
-  data and are not localized). Verify: T74 extension.
-- **T12**: every read action carries `path` as `{base, rel}` that resolves to
-  an existing file against `install_root` or the repo root, never the working
-  directory; a path that is absolute or climbs with `..` is dropped. Verify:
-  the truth-table test asserts the pair resolves for every action across all
-  fixtures, plus the negative cases.
-- **T13**: for an archived task on a branch with commits not contained in the
-  base, `gos next` names `done.land` and then `done.close-branch`, in prose and
-  in JSON; `done.close-branch` is emitted whenever the recorded or derived
-  branch still exists. Verify: T26.
+- **T9**: moved to the follow-up task (DI-12); waived in this task.
+- **T10**: moved to the follow-up task (DI-12); waived in this task.
+- **T11**: moved to the follow-up task (DI-12); waived in this task.
+- **T12**: moved to the follow-up task (DI-12); waived in this task.
+- **T13**: moved to the follow-up task (DI-12) for its JSON half; waived in this task, replaced by T46.
 - **T14**: the archive hint without a remote names a plain-git landing recipe
   and `gos branch close --base main`, and that command runs in a remote-less
   fixture; with a remote it names the pull request flow and
@@ -1036,9 +823,8 @@ Ids match the truths recorded in the task state.
   `DEFAULT_BASE_BRANCH` and the `main`/`master` literals at push.cjs:241-242,
   delivery-publish.cjs:37, status.cjs:94-96 and state.cjs:1477). Verify: a
   grep test.
-- **T17**: README in both languages states that the loop switches from the
-  base line to a work branch, corrects the statement at README.md:147-149, and
-  documents `gos branch close` and `gos next --json`. Verify: grep both files.
+- **T17**: moved to the follow-up task (DI-12) for its `gos next --json`
+  half; waived in this task, replaced by T47.
 - **T18**: `gos auto run` at stage DONE standing on a task line runs one
   verdict and never waits, only for an archived task: a landed branch is
   closed and the run reports `closed` with the reaped branch; a not-landed
@@ -1065,16 +851,8 @@ Ids match the truths recorded in the task state.
 - **T23**: standing on a landed branch in the root worktree, the dry-run
   marks it `would_delete` and apply switches then deletes it; the same branch
   checked out in a linked worktree stays `keep`. Verify: T138 cases.
-- **T24**: the set of `human` verbs equals the gate verb list and every
-  `command` verb is in the frozen agent-runnable set; a branch name with a
-  shell metacharacter, a path that climbs, and a title with a placeholder or
-  an escape are all neutralized; the verb sets of the table equal the sets of
-  C8. Verify: T138 cases.
-- **T25**: `gos next --json` with no task exits 0 with `status: no-task` and a
-  start action; with a corrupt state, including a literal `null` state and a
-  newer-schema state, it exits 1 with `status: corrupt` and an error payload
-  carrying a code; `--stage` returns another stage's actions. Verify: T26
-  with six fixtures.
+- **T24**: moved to the follow-up task (DI-12); waived in this task.
+- **T25**: moved to the follow-up task (DI-12); waived in this task.
 - **T26**: with `--apply` the command takes `.gos/.lock` itself while dry-run
   does not; an argv filter rejects `reset`, `stash`, `clean`, `pull` and
   `branch -D`; planted post-checkout and post-merge hooks never run; a base
@@ -1082,10 +860,7 @@ Ids match the truths recorded in the task state.
 - **T27**: after this task merges, `gos branch close --apply --base origin/main`
   run from the pulled trunk retires `auto/4e2d4799` and leaves
   `refs/reaped/auto/4e2d4799`. Verify: the command on this repository.
-- **T28**: the router first-step row and the plugin instruction name
-  `gos next --json` and the dispatch-by-kind rule; the core shortlist block of
-  the four documents is unchanged. Verify: a T28 extension and a grep over the
-  four documents.
+- **T28**: moved to the follow-up task (DI-12); waived in this task.
 - **T29**: a close interrupted after the switch or between deletions leaves an
   intent record at `.gos/cache/branch-close-intent.json`, and the next close
   run re-runs the verdict and deletes only branches that still read landed at
@@ -1117,10 +892,7 @@ Ids match the truths recorded in the task state.
   `gos commit ship` is refused on the merged branch; a landed-branch or
   ownership refusal inside the loop's stage-exit commit exits 4 and pauses
   the run uncounted with reason `branch-landed`. Verify: T105 and T104 cases.
-- **T37**: run from a subdirectory of the repository, `gos branch close` and
-  `gos next --json` read the root state: the exemptions hold and the JSON
-  reports the active task; `close --apply` refuses from a linked worktree.
-  Verify: T26 and T138 cases from a subdirectory.
+- **T37**: moved to the follow-up task (DI-12) for its JSON half; waived in this task, replaced by T45.
 - **T38**: an unknown verdict never mutates: the command prints its unknown
   rows and exits 2, the intent-commit check refuses with guidance and
   `--keep-branch` proceeds, the loop-start backstop passes only for the
@@ -1152,12 +924,27 @@ Ids match the truths recorded in the task state.
   `remote.<pinned>.uploadpack` and the rest of the fixed key set) planted in
   the local config never runs during the pinned fetch, which reads unknown.
   Verify: T105 with a planted uploadpack and askPass.
+- **T45**: run from a subdirectory of the repository, `gos branch close`
+  reads the root state and its exemptions hold; `--apply` refuses from a
+  linked worktree. Verify: T138 cases from a subdirectory.
+- **T46**: for an archived task on a branch with commits not contained in the
+  base, the DONE hint of `gos status` and `gos next` names landing and then
+  `gos branch close --apply --base <base>`, and the close is named whenever
+  the recorded or derived branch still exists. Verify: T26.
+- **T47**: README in both languages states that the loop switches from the
+  base line to a work branch, corrects the statement at README.md:147-149, and
+  documents `gos branch close`. Verify: grep both files.
 
 ## Red Team Record (Lv2+ mandatory before user approval)
 
 Rounds are run before approval and recorded here. Dispatch is through a
 fresh-context subagent; the subagent tool exposes no model choice, so the
 attacker runs on the session model rather than the pinned think-redteam model.
+The record covers the unified spec before the split of 2026-11-30. The
+dispositions that name the structured next-step outlet (D-125 to D-129,
+D-136, D-137, D-139, C7, C8 and the renderer half of C11) travel with the
+follow-up task (DI-12) and bind nothing in this spec; every other
+disposition stays in force.
 
 | Round | Perspective | Findings | Dispositions (A/AP/R-with-facts/D) |
 |:--|:--|:--|:--|
@@ -1346,9 +1133,9 @@ spec is presented to the user with that trend.
 - Legs load from the pinned checkout when a pin exists, so the close step may
   not run on this task's own delivery. Mitigation: the command closes
   `auto/4e2d4799` from the pulled trunk after this task merges (T27).
-- Migrating 61 lines into two locales is about 360 strings; a weak translation
-  passes parity tests while reading badly. Mitigation: parity tests catch
-  missing keys, and the review pass reads the zh lines.
+- The follow-up task records its eight decisions again under new ids, so
+  cross-references in this spec's history name the old ids. Mitigation: DI-12
+  names the old ids and the preserving commit.
 - The refusal of a stage commit on a landed branch could block a legitimate
   late bookkeeping commit. Mitigation: the refusal names `gos archive`, which
   writes the same state without a commit, and an unknown verdict passes.
