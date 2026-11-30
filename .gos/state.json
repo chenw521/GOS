@@ -2,10 +2,11 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "PLAN",
+  "current_stage": "BUILD",
   "completed_stages": [
     "INTENT",
-    "THINK"
+    "THINK",
+    "PLAN"
   ],
   "intent": {
     "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",
@@ -16,7 +17,8 @@
     }
   },
   "approvals": {
-    "THINK": "2026-11-30T07:21:08.805Z"
+    "THINK": "2026-11-30T07:21:08.805Z",
+    "PLAN": "2026-11-30T09:01:38.029Z"
   },
   "spec_path": ".gos/task/4e2d4799/spec.md",
   "plan_path": ".gos/task/4e2d4799/plan.md",
@@ -706,7 +708,10 @@
       "id": "T39",
       "description": "a failed or drifted fetch in the intent-commit check reads unknown and the check refuses; a recorded work branch whose claim-time tip is contained in the base while its current tip differs is refused with the close command by the backstop and the DONE verdict. Verify: T138 and T104 cases.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "superseded at plan time by T48 (plan-attack): the literal rule refuses every healthy branch, because the claim-time tip of a fresh claim is the base tip itself",
+      "waived_at": "2026-11-30T09:01:22.891Z"
     },
     {
       "id": "T40",
@@ -753,6 +758,12 @@
     {
       "id": "T47",
       "description": "README in both languages states that the loop switches from the base line to a work branch, corrects the statement at README.md:147-149, and documents gos branch close. Verify: grep both files.",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T48",
+      "description": "a failed or drifted fetch in the intent-commit check reads unknown and the check refuses; a recorded work branch whose claim-time tip was a commit of its own, is contained in the base and has a current tip that differs is refused with the close command by the backstop and the DONE verdict; a fresh claim carrying one unmerged commit passes. Verify: T139 and T104 cases.",
       "verified": false,
       "evidence": null
     }
@@ -871,5 +882,330 @@
   ],
   "spec_gate_version": 3,
   "spec_sha256": "c515d01f00d16a808ac7692396dc7a64ae9f6948e8f8979dbc43282c379f59eb",
-  "dig_closure_frozen_at": "2026-11-30T07:21:08.965Z"
+  "dig_closure_frozen_at": "2026-11-30T07:21:08.965Z",
+  "plan_snapshot": {
+    "tasks": [
+      {
+        "id": "T1",
+        "covers": [
+          "D-123",
+          "D-133"
+        ],
+        "files": [
+          "bin/lib/core/state.cjs",
+          "bin/lib/ops/auto/loop.cjs",
+          "bin/lib/nav/status.cjs",
+          "bin/lib/ops/push.cjs",
+          "bin/lib/ops/auto/delivery-publish.cjs",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T2",
+        "covers": [
+          "D-124"
+        ],
+        "files": [
+          "bin/lib/core/fsio.cjs",
+          "bin/lib/core/i18n.cjs",
+          "test/sections/T74-i18n.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T3",
+        "covers": [
+          "D-130",
+          "D-133"
+        ],
+        "files": [
+          "bin/lib/ops/auto/delivery.cjs",
+          "bin/lib/ops/auto/cli.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T105-auto-depth.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T4",
+        "covers": [
+          "D-134",
+          "D-135"
+        ],
+        "files": [
+          "bin/lib/core/state.cjs",
+          "bin/lib/task/init.cjs",
+          "bin/lib/knowledge/phase.cjs",
+          "bin/lib/task/stage.cjs",
+          "test/sections/T139-branch-ownership.test.sh",
+          "test/sections/T112-completed-at-cure.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T5",
+        "covers": [
+          "D-130",
+          "D-138"
+        ],
+        "files": [
+          "bin/lib/ops/auto/loop.cjs",
+          "bin/lib/core/fsio.cjs",
+          "test/sections/T104-auto-core.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T6",
+        "covers": [
+          "D-116",
+          "D-123",
+          "D-131",
+          "D-132",
+          "D-133",
+          "D-138"
+        ],
+        "files": [
+          "bin/lib/ops/branch-reap.cjs",
+          "bin/lib/core/gitprobe.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T121-branch-reap.test.sh",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T7",
+        "covers": [
+          "D-130"
+        ],
+        "files": [
+          "bin/lib/ops/auto/delivery.cjs",
+          "test/sections/T105-auto-depth.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T8",
+        "covers": [
+          "D-134",
+          "D-140"
+        ],
+        "files": [
+          "bin/lib/ops/branch-reap.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T139-branch-ownership.test.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T9",
+        "covers": [
+          "D-121"
+        ],
+        "files": [
+          "bin/lib/task/commit.cjs",
+          "test/sections/T51-commit-guard.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T11",
+        "covers": [
+          "D-116",
+          "D-117",
+          "D-132",
+          "D-138"
+        ],
+        "files": [
+          "bin/lib/ops/branch-reap.cjs",
+          "bin/lib/ops/auto/store.cjs",
+          "bin/lib/core/lock.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T12",
+        "covers": [
+          "D-118",
+          "D-120",
+          "D-122",
+          "D-133",
+          "D-140"
+        ],
+        "files": [
+          "bin/lib/ops/auto/loop.cjs",
+          "test/sections/T104-auto-core.test.sh",
+          "test/sections/T105-auto-depth.test.sh",
+          "test/sections/T106-auto-spawn-channel.test.sh",
+          "test/sections/T107-auto-dispatch.test.sh",
+          "test/sections/T108-auto-wave-contracts.test.sh",
+          "test/sections/T123-auto-detach.test.sh",
+          "test/sections/T124-env-registry.test.sh",
+          "test/sections/T125-deny-scoring.test.sh",
+          "test/sections/T127-think-trip.test.sh",
+          "test/sections/T128-run-record.test.sh",
+          "test/sections/T133-run-start-recovery.test.sh",
+          "test/sections/T134-signal-handler.test.sh",
+          "test/sections/T135-auto-observability.test.sh",
+          "test/sections/T136-auto-dogfood-restart.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T10",
+        "covers": [
+          "D-134",
+          "D-140",
+          "R-01"
+        ],
+        "files": [
+          "bin/lib/task/commit.cjs",
+          "bin/lib/core/state.cjs",
+          "test/sections/T139-branch-ownership.test.sh"
+        ],
+        "wave": 5
+      },
+      {
+        "id": "T13",
+        "covers": [
+          "D-130"
+        ],
+        "files": [
+          "bin/lib/ops/auto/delivery-publish.cjs",
+          "test/sections/T105-auto-depth.test.sh"
+        ],
+        "wave": 5
+      },
+      {
+        "id": "T14",
+        "covers": [
+          "D-117",
+          "D-138"
+        ],
+        "files": [
+          "bin/lib/ops/branch-reap.cjs",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 5
+      },
+      {
+        "id": "T15",
+        "covers": [
+          "D-115",
+          "D-131",
+          "D-135",
+          "D-140"
+        ],
+        "files": [
+          "bin/lib/ops/auto/loop.cjs",
+          "bin/lib/ops/auto/store.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T104-auto-core.test.sh"
+        ],
+        "wave": 5
+      },
+      {
+        "id": "T16",
+        "covers": [
+          "D-115",
+          "D-116",
+          "D-117",
+          "D-119",
+          "D-120",
+          "D-138",
+          "R-01"
+        ],
+        "files": [
+          "bin/lib/ops/branch-reap.cjs",
+          "bin/lib/core/state.cjs",
+          "bin/lib/core/spawnreg.cjs",
+          "bin/lib/core/lock.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 6
+      },
+      {
+        "id": "T17",
+        "covers": [
+          "D-134"
+        ],
+        "files": [
+          "bin/lib/ops/auto/loop.cjs",
+          "bin/lib/ops/auto/breaker.cjs",
+          "test/sections/T104-auto-core.test.sh"
+        ],
+        "wave": 6
+      },
+      {
+        "id": "T18",
+        "covers": [
+          "D-115",
+          "D-119",
+          "D-124",
+          "D-135"
+        ],
+        "files": [
+          "bin/lib/ops/push.cjs",
+          "bin/lib/nav/status.cjs",
+          "bin/lib/ops/auto/loop.cjs",
+          "bin/lib/ops/auto/cli.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "skills/gos-ship/SKILL.md",
+          "test/sections/T76-aggregate-push.test.sh",
+          "test/sections/T26-nav-hints.test.sh",
+          "test/sections/T104-auto-core.test.sh"
+        ],
+        "wave": 7
+      },
+      {
+        "id": "T19",
+        "covers": [
+          "D-133",
+          "D-134"
+        ],
+        "files": [
+          "README.md",
+          "README.zh-CN.md",
+          "test/sections/T138-branch-close.test.sh"
+        ],
+        "wave": 7
+      },
+      {
+        "id": "T20",
+        "covers": [
+          "D-117"
+        ],
+        "files": [
+          "test/sections/T46-module-structure.test.sh",
+          "test/sections/T25-map-selfcheck.test.sh",
+          "test/sections/T102-ai-trace.test.sh",
+          "test/sections/baseline.json",
+          ".gos/codebase/edge-baseline.json",
+          ".gos/codebase/network.md",
+          ".gos/ai-trace-whitelist.json",
+          ".gos/codebase/require-allowlist.json"
+        ],
+        "wave": 8
+      }
+    ],
+    "audit": [],
+    "meta": {
+      "waveValidation": {
+        "ok": true,
+        "waves": 8
+      }
+    }
+  }
 }
