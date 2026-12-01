@@ -85,6 +85,10 @@
 #       keep, base keep)
 #   C33 from a linked worktree `--apply` exits 1 while a dry run exits 0
 #   C34 `gos help branch` lists the close sub
+#   C35 the README pair documents the close verb (`gos branch close`, --base)
+#       in both languages, the refuses-a-main-checkout wording is gone, and
+#       the PR template, the trace template and the slash commands name no
+#       landing step
 # Per case: sandbox HOME + XDG_DATA_HOME + a fixture dir under TESTBASE.
 # Standalone-safe: self-provisions env when not under test/run-sections.sh.
 
@@ -1313,6 +1317,31 @@ C34_OUT="$(node "$GOS" help branch 2>&1)" || C34_RC=$?
 t138_exit "C34: help branch exits 0" 0 "$C34_RC"
 t138_grep "C34: help lists the close sub" "close" "$C34_OUT"
 t138_grep "C34: help documents the close base flag" "--base" "$C34_OUT"
+
+echo "--- C35: the README pair documents the close verb, the templates stay unchanged ---"
+T138_ROOT="$(cd "$GOS_ROOT" && pwd)"
+C35_README="$(cat "$T138_ROOT/README.md")"
+C35_README_ZH="$(cat "$T138_ROOT/README.zh-CN.md")"
+t138_grep "C35: README.md names gos branch close" "gos branch close" "$C35_README"
+t138_grep "C35: README.md documents --base" "--base" "$C35_README"
+t138_grep "C35: README.zh-CN.md names gos branch close" "gos branch close" "$C35_README_ZH"
+t138_grep "C35: README.zh-CN.md documents --base" "--base" "$C35_README_ZH"
+if printf '%s' "$C35_README" | grep -qF "refuses a main checkout"; then
+  t138_bad "C35: README.md dropped the refuses-a-main-checkout wording"
+else
+  t138_ok "C35: README.md dropped the refuses-a-main-checkout wording"
+fi
+C35_TPL_HIT=0
+for C35_F in "$T138_ROOT/.github/PULL_REQUEST_TEMPLATE.md" "$T138_ROOT/templates/trace-template.md" "$T138_ROOT"/.opencode/commands/gos/*.md; do
+  [ -f "$C35_F" ] || continue
+  if grep -qF "branch close" "$C35_F"; then
+    C35_TPL_HIT=1
+    t138_bad "C35: $(basename "$C35_F") names branch close"
+  fi
+done
+if [ "$C35_TPL_HIT" -eq 0 ]; then
+  t138_ok "C35: PR template, trace template and slash commands name no landing step"
+fi
 
 echo "--- T138 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

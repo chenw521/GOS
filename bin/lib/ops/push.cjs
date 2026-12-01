@@ -260,14 +260,18 @@ function convergeLocalMain(aggSha) {
 // after completing locally; the push itself stays user-executed. Remote
 // presence selects the ceremony: a configured remote points at the PR flow
 // (branch → PR → squash, subject pre-checked by the squash lint, issue
-// references kept non-closing), a local-only tree keeps the plain-git
-// aggregation command.
+// references kept non-closing) and names the close verb against the
+// remote-tracking base; a local-only tree keeps the plain-git landing
+// recipe — merge the branch into the base locally — and the close verb
+// against the local base. The trunk name comes from the base-line resolver
+// at the repo root, so a master trunk prints master.
 function archivePushHint() {
   const hasRemote = gitTry(['remote']).out.trim().length > 0;
-  if (!hasRemote) {
-    return 'Next: gos push — aggregates commits ahead of origin/main into one semantic commit (message auto-derives from CHANGELOG.md [Unreleased] at push time)';
-  }
-  return 'Next: branch → pull request → squash-merge — guard the subject with `bash test/checks/push-lint-squash.sh --subject "<candidate>"` before merging; refer with refs #N unless the PR must close it — closing keywords belong in the PR body';
+  const res = core.resolveBaseLine({ pin: null, gitTry: core.gitTryAt(core.currentRootRealpath() || process.cwd()) });
+  const baseName = (!res.refused && res.baseName) || core.TRUNK_BRANCH_NAMES[0];
+  const baseLabel = hasRemote && res.remote ? `${res.remote}/${baseName}` : baseName;
+  const key = hasRemote ? 'archiveHint.remote' : 'archiveHint.noRemote';
+  return core.interpolateOnce(core.t(key), { base: core.sanitizeDisplayText(baseLabel) });
 }
 
 module.exports = { cmdPush, archivePushHint };

@@ -106,7 +106,29 @@ gos auto off                    # 停用（--purge 一并删除机器本地存�
 gos auto disposition <runId> --reason "<text>"   # 人类对红/未知 CI 的裁决
 ```
 
-`run` 要求存在非 SHIP 的活动任务（报错会指引 `gos init`），并拒绝在 main 检出上运行——循环跑在 `auto/<task-id>` 工作分支上，落 main 依然要走 pull request。
+`run` 要求存在非 SHIP 的活动任务（报错会指引 `gos init`）。循环从基线——主干，或 `gos auto on --base <branch>` 钉住的开发分支——切换到从它切出的工作分支 `auto/<task-id>` 上，且 intent 提交会认领它落点的分支，落回基线依然要走 pull request。
+
+### 分支生命周期——基线与 `gos branch close`
+
+两种线。基线是主干，或 pin 指名的开发分支；工具永不退役它。其余一切都是任务线——循环命名的 `auto/<task-id>`，或手工命名的分支——一旦内容进入基线，就退役。
+
+`gos auto on --base <branch>` 钉住开发基线。循环与 close 触发点都读这个 pin，它记录远端、基线、远端 URL、敏感配置键集合和 hooks 指纹；经验证的漂移会重新拉取并重新钉住，然后运行才继续。
+
+退役已落地的分支用 `gos branch close`：
+
+```bash
+gos branch close --base main             # 干跑（默认）：fetch + 判定，零改动
+gos branch close --apply --base main     # 应用：取得仓库锁——人类闸门
+gos branch close --apply --json --base main
+```
+
+- 默认干跑：一次 fetch，然后对每个本地分支给出判定；什么也不改。
+- `--base` 指名一个用历史证明内容已落地的分支——tag、commit id 和以短横线开头的值都会被拒绝。
+- `--apply` 是人类闸门：取得仓库锁，快进基线，脚下分支在删除集内时切换过去，然后清除每个已落地分支；在派生会话内被拒绝。
+- 每个被删分支都留一个复活引用 `refs/reaped/<branch>` 指向旧 tip，没有任何东西不可恢复。
+- 退出码：0 完成，1 任何改动前被拒绝，2 带着 `unknown` 或 `pending` 行完成。
+
+已归档的 DONE run 会自动关闭它的分支（run 以 `closed` 结束）；分支尚未合并的 run 以 `done` 结束并指名这条命令。
 
 ### 机器本地信任库
 

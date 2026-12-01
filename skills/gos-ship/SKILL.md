@@ -27,6 +27,7 @@ gos archive    # moves spec/plan to .gos/archive/, writes delta.md, marks DONE
 | Never archived/cleaned | `.gos/logs/truth-receipts.md` (replay receipts stay forever, machine-local) + `.gos/lessons.md` + sidecar `.gos/cache/.lessons-anchors.json` (cache zone, machine-regenerated) | `reference/artifact-lifecycle.md` |
 | Cleanup checklist | **RUN `scripts/cleanup-scan.sh`** (exit 1 = findings block archive) | `reference/artifact-lifecycle.md` |
 | Archive | Present delivery summary → user accepts → `gos approve archive` → `gos archive` | `reference/artifact-lifecycle.md` |
+| After the merge | Retire the task branch: `gos branch close --apply --base <base>` | — |
 | Retrospective (Lv3+) | 3 questions ≤5 bullets each | — |
 | Exit | Task DONE | — |
 

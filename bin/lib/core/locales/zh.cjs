@@ -730,6 +730,8 @@ module.exports = {
   'auto.cli.status.breakerClean': '熔断器：正常（{n} 条非跳闸记录）',
   'auto.cli.status.breakerTripped': '熔断器：已跳闸 层 {layer}（{cls}）于 {ts}{detail} — 已暂停；需显式 `{cmd:auto} on` 重新启用',
   'auto.cli.status.latestRun': '最近一次运行：{status} · 丢弃记录 {dropped} 条 · pin 自愈 {heals} 次',
+  'auto.cli.status.closedRun': '最近一次运行退役的分支：{names}',
+  'auto.cli.status.closedRunPending': '关闭后仍待处理：{pending}',
   'auto.cli.status.lock': '运行锁：由 {host} 上 pid {pid} 持有',
   'auto.cli.run.detached': 'auto 运行器已脱离运行（pid {pid}）— 用 `{cmd:auto} status` 查看进度；运行日志：{log}',
   'auto.cli.run.report': 'auto 运行：{status}（{reason}）',
@@ -855,6 +857,13 @@ module.exports = {
   'commitLanded.done': '分支 \'{branch}\' 已落入 \'{base}\' 且任务处于 DONE 未写 completed_at——先用 {cmd:archive} 归档任务',
   'commitLanded.doneArchived': '分支 \'{branch}\' 已落入 \'{base}\' 且任务已归档——用 {cmd:branch} close --apply --base {base} 关闭它',
   'commitLanded.unknown': 'landed 守卫无法读取基准 \'{base}\'——本次提交放行，仅作警告',
+
+ // ---- 落地/关闭提示出口：归档时的提示行与已归档 DONE 的导航行（调用方以
+ // interpolateOnce 渲染，参数先过净化） ----
+  'archiveHint.noRemote': '下一步：落地工作——用纯 git 把当前分支合并进基准分支，然后关闭它：{cmd:branch} close --base {base}',
+  'archiveHint.remote': '下一步：分支 → pull request → squash-merge —— 合并前用 push-lint-squash.sh（`--subject "<candidate>"`）守住标题；引用用 refs #N（除非必须关闭）——关闭关键词写进 PR 正文；合并后关闭分支：{cmd:branch} close --base {base}',
+  'doneHint.landing': '分支 {branch} 仍有未进入 {base} 的提交——先落地（合并进 {base}，有远程时再推送）',
+  'doneHint.closeBranch': '分支 {branch} 仍存在——落地后退役：{cmd:branch} close --apply --base {base}',
 
  // ---- branch close 例程行注记（close 动词与 loop 侧触发共用的关闭例程；
  // 调用方以 interpolateOnce 渲染，参数先过净化） ----

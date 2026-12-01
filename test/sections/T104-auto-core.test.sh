@@ -2500,5 +2500,41 @@ console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
 EOF
 t104_eq "T8: the task-at-end trio replaces taskAtEnd with the pinned wording contract" "OK" "$(node run-c45.cjs 2>&1 | tail -n 1)"
 
+t104_case c46
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+cat > run-c46.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const closeStub = () => ({ status: 'landed', deleted: ['work'], switched: true, pending: [] });
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T46_OUT="$(node run-c46.cjs 2>&1)"
+t104_eq "T8: the closed-run fixture ends closed" "closed" "$(printf '%s\n' "$T46_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+T46_AUTO="$(GOS_AUTO_TEST_FIXTURE=1 node "$GOS" auto status 2>&1)"
+t104_contains "T8: auto status prints the closed branches of the latest run" "retired" "$T46_AUTO"
+T46_LINE="$(printf '%s\n' "$T46_AUTO" | grep 'retired' | head -1)"
+t104_contains "T8: the auto status closed line names the retired branch" "work" "$T46_LINE"
+if printf '%s' "$T46_LINE" | grep -q '✗'; then
+  t104_bad "T8: the auto status closed line carries no cross on an ok run"
+else
+  t104_ok "T8: the auto status closed line carries no cross on an ok run"
+fi
+T46_RESUME="$(node "$GOS" resume 2>&1)"
+t104_contains "T8: resume prints the closed branches of the latest run" "retired" "$T46_RESUME"
+T46_NAV="$(node "$GOS" status 2>&1)"
+t104_contains "T8: nav status prints the closed branches of the latest run" "retired" "$T46_NAV"
+if printf '%s\n' "$T46_NAV" | grep 'retired' | grep -q '✗'; then
+  t104_bad "T8: the nav status closed line carries no cross on an ok run"
+else
+  t104_ok "T8: the nav status closed line carries no cross on an ok run"
+fi
+
 echo "--- T104 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

@@ -189,7 +189,8 @@ t139_active_branch() { # -> 'absent' or the work_branch JSON
 
 # ===== C1: codec round trips =====
 t139_case codec
-t139_eq "non-ASCII name round trips" "feature/分支-π" "$(t139_probe decodeBranchName "$(t139_probe encodeBranchName 'feature/分支-π')")"
+T139_CJK_BRANCH="$(node -e 'process.stdout.write("feature/\u5206\u652F-\u03C0")')"
+t139_eq "non-ASCII name round trips" "$T139_CJK_BRANCH" "$(t139_probe decodeBranchName "$(t139_probe encodeBranchName "$T139_CJK_BRANCH")")"
 t139_eq "raw percent name encodes the percent" "100%25done" "$(t139_probe encodeBranchName '100%done')"
 t139_eq "raw percent name round trips" "100%done" "$(t139_probe decodeBranchName "$(t139_probe encodeBranchName '100%done')")"
 t139_eq "slash name encodes the slash" "feat%2Floop" "$(t139_probe encodeBranchName 'feat/loop')"
@@ -557,18 +558,19 @@ set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
 t139_exit "percent-name branch commit intent lands" 0 "$RC"
 t139_eq "percent name stored encoded" "feat%2F100%25|$(git rev-parse 'feat/100%^')|claimed|main|null" "$(t139_work_branch_row)"
 t139_e_case e-nonascii
-git checkout -q -b '分支-π'
+T139_E6_BRANCH="$(node -e 'process.stdout.write("\u5206\u652F-\u03C0")')"
+git checkout -q -b "$T139_E6_BRANCH"
 t139_commit_file e6b 'e6b-own'
 set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
 t139_exit "non-ASCII branch commit intent lands" 0 "$RC"
-t139_eq "non-ASCII name stored encoded" "$(node -e 'console.log(encodeURIComponent("分支-π"))')|$(git rev-parse '分支-π^')|claimed|main|null" "$(t139_work_branch_row)"
+t139_eq "non-ASCII name stored encoded" "$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$T139_E6_BRANCH")|$(git rev-parse "$T139_E6_BRANCH^")|claimed|main|null" "$(t139_work_branch_row)"
 E6_DEC="$(node -e '
   const mod = require(process.env.GOS_ROOT + "/bin/lib/core/state.cjs");
   const fs = require("fs");
   const s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8"));
   console.log(mod.decodeBranchName(s.work_branch.name));
 ')"
-t139_eq "non-ASCII name decodes back" "分支-π" "$E6_DEC"
+t139_eq "non-ASCII name decodes back" "$T139_E6_BRANCH" "$E6_DEC"
 
 # ===== E7: a failed fetch refuses with guidance =====
 t139_e_case e-fetchfail

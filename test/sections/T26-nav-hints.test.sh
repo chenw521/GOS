@@ -86,6 +86,23 @@ else echo "  ✓ no misleading 0/N line"; PASS=$((PASS+1)); fi
 assert_contains "coverage computed from frozen snapshot, archived-annotated" "2/2" "$OUT"
 assert_contains "archived annotation present" "(archived)" "$OUT"
 
+# --- .4b: archived DONE with a still-unlanded branch → landing recipe + close verb
+# The branch the task recorded carries commits the base lacks, and the branch
+# still exists — doneHint names landing first, then the close verb with the
+# resolved base.
+t26_teardown; t26_setup
+t26_archived_fixture
+git checkout -q -b task/land-me
+echo w > w.txt && git add w.txt && git commit -q -m "feat: branch work"
+python3 -c "
+import json; s=json.load(open('.gos/state.json'))
+s['work_branch']={'name':'task/land-me','tip':None,'base':None,'baseTip':None,'mode':'claimed'}
+json.dump(s,open('.gos/state.json','w'),indent=2)"
+set +e; OUT=$(node "$GOS" next 2>&1); RC=$?; set -e
+assert_exit "next at archived DONE with an unlanded branch exits 0" 0 "$RC"
+assert_contains "landing line names the merge recipe" "merge" "$OUT"
+assert_contains "close line names the close verb with --apply" "gos branch close --apply" "$OUT"
+
 # --- .5: commit stage handoff block — resume + skill + instructions (Lv3 → THINK)
 t26_teardown; t26_setup
 node "$GOS" init 3 "handoff task" >/dev/null 2>&1

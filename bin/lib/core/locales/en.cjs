@@ -737,6 +737,8 @@ module.exports = {
   'auto.cli.status.breakerClean': 'breaker: clean ({n} non-trip record(s))',
   'auto.cli.status.breakerTripped': 'breaker: TRIPPED layer {layer} ({cls}) at {ts}{detail} — paused; explicit re-enable via `{cmd:auto} on`',
   'auto.cli.status.latestRun': 'latest run: {status} · dropped records: {dropped} · pin heals: {heals}',
+  'auto.cli.status.closedRun': 'branches the latest run retired: {names}',
+  'auto.cli.status.closedRunPending': 'still open after the close: {pending}',
   'auto.cli.status.lock': 'run lock: held by pid {pid} on {host}',
   'auto.cli.run.detached': 'auto runner detached (pid {pid}) — follow progress with `{cmd:auto} status`; run log: {log}',
   'auto.cli.run.report': 'auto run: {status} ({reason})',
@@ -865,6 +867,14 @@ module.exports = {
   'commitLanded.done': 'branch \'{branch}\' has landed in \'{base}\' and the task is at DONE without completed_at — archive the task first with `gos archive`',
   'commitLanded.doneArchived': 'branch \'{branch}\' has landed in \'{base}\' and the task is archived — close it with `gos branch close --apply --base {base}`',
   'commitLanded.unknown': 'the landed guard could not read the base \'{base}\' — the commit proceeds with this warning',
+
+ // ---- landing/close hint outlets: the archive-time hint and the
+ // archived-DONE nav lines (the caller renders with interpolateOnce over
+ // sanitized params) ----
+  'archiveHint.noRemote': 'Next: land the work — merge this branch into the base branch locally (plain git), then close it: `gos branch close --base {base}`',
+  'archiveHint.remote': 'Next: branch → pull request → squash-merge — guard the subject with push-lint-squash.sh (`--subject "<candidate>"`) before merging; refer with refs #N unless the PR must close it — closing keywords belong in the PR body; after the merge close the branch: `gos branch close --base {base}`',
+  'doneHint.landing': 'branch {branch} still has commits not in {base} — land it first (merge into {base}, push when a remote exists)',
+  'doneHint.closeBranch': 'branch {branch} still exists — retire it after landing: `gos branch close --apply --base {base}`',
 
  // ---- branch close routine row notes (the shared close routine behind the
  // close verb and the loop-side triggers; callers render the keys with
