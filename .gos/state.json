@@ -2,11 +2,12 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "BUILD",
+  "current_stage": "REVIEW",
   "completed_stages": [
     "INTENT",
     "THINK",
-    "PLAN"
+    "PLAN",
+    "BUILD"
   ],
   "intent": {
     "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",
@@ -878,6 +879,13 @@
       "done": "THINK approved and committed 7f6c135",
       "remaining": "recap, split question, plan.md, plan-attack, user approval",
       "at": "2026-11-27T06:52:51.118Z"
+    },
+    {
+      "stage": "BUILD",
+      "unit": "all-waves (auto at commit)",
+      "done": "T1,T2,T3,T4,T5,T6,T7,T8,T9,T11,T12,T10,T13,T14,T15,T16,T17,T18,T19,T20",
+      "remaining": "",
+      "at": "2026-12-01T08:12:59.947Z"
     }
   ],
   "spec_gate_version": 3,
