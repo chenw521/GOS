@@ -343,7 +343,7 @@ function resolveBaseName(gitTry, remotes, remoteFor, name, source, localOnly) {
   if (carriers.length >= 2 && tips.size >= 2) return { refused: 'ambiguous-remote' };
   return {
     baseName: name,
-    // No fetch remote means the base line is purely local (D-131 ladder).
+    // No fetch remote means the base line is purely local.
     baseSource: remote == null ? 'local' : source,
     remote: remote || null,
     remoteRef: remote ? remoteRef : null,
@@ -472,7 +472,7 @@ function lazyTrunkNames() {
   return require('./state.cjs').TRUNK_BRANCH_NAMES;
 }
 
-// Landed verdict for one branch against one base commit (D-131 table).
+// Landed verdict for one branch against one base commit.
 // Facts first: contained (rev-list --count <base>..<tip> is zero),
 // ownCommits (that count — callers needing the own-commit floor read it
 // greater than zero before they refuse), treeLanded (the tip tree equals

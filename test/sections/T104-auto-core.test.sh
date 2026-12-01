@@ -1969,7 +1969,7 @@ EOF
 C29_OUT="$(node run-c29.cjs 2>&1 | tail -n 1)"
 t104_eq "crafted crashed-advance snapshot with attacker approvals is refused by the baseline-hash gate" "OK" "$C29_OUT"
 
-# ------------------------------------------------- choke case (T5) --
+# ------------------------------------------------------- choke case --
 # The loop's own git calls run through the choked runner: an injected spy
 # sees only prefixed argv, and the run still ships (the admitted verbs
 # carry the loop's real work).

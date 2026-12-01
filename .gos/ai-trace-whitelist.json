@@ -91,21 +91,6 @@
     ]
   },
   {
-    "path": "bin/lib/core/gitprobe.cjs",
-    "category": "frozen-string",
-    "reason": "Verdict comments cite the governing decision id by design; pinned as frozen product surface.",
-    "lines": [
-      {
-        "line": 346,
-        "sha256": "67c093c90929126947cb5190e9e996825fad5c3a389d2f43ae4f12d4cbdbf428"
-      },
-      {
-        "line": 475,
-        "sha256": "df984b94d41137aacfe2fd8c969bec83fd3b6cc10a80dbcda6c3167733ae5c6c"
-      }
-    ]
-  },
-  {
     "path": "bin/lib/core/i18n.cjs",
     "category": "frozen-string",
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
@@ -640,17 +625,6 @@
     ]
   },
   {
-    "path": "bin/lib/ops/branch-reap.cjs",
-    "category": "frozen-string",
-    "reason": "Verdict comments cite the governing decision id by design; pinned as frozen product surface.",
-    "lines": [
-      {
-        "line": 321,
-        "sha256": "e9f912e306badacb3f95b59107046ce051da23d5629089ae67f6e70b92c9f417"
-      }
-    ]
-  },
-  {
     "path": "bin/lib/ops/changelog-core.cjs",
     "category": "frozen-string",
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
@@ -1110,32 +1084,6 @@
       {
         "line": 277,
         "sha256": "70d8651708941ddfd40596ba17331471e55eabb227571a98607473cc2e4a04f3"
-      }
-    ]
-  },
-  {
-    "path": "test/sections/T104-auto-core.test.sh",
-    "category": "frozen-string",
-    "reason": "Section divider comment quotes a task id by design; pinned as frozen product surface.",
-    "lines": [
-      {
-        "line": 1972,
-        "sha256": "c249ec48371823e9e1ccae9dffc383c6ebca166e4f0dcb7f4181940a165eab31"
-      }
-    ]
-  },
-  {
-    "path": "test/sections/T121-branch-reap.test.sh",
-    "category": "frozen-string",
-    "reason": "Worktree setup lines redirect into log files whose names quote case ids by design; pinned as frozen surface.",
-    "lines": [
-      {
-        "line": 317,
-        "sha256": "d3fb714fa56ecb4dc5efd2947df467a0811ad8c1abd8fea34b803da0f7cb3ae4"
-      },
-      {
-        "line": 318,
-        "sha256": "e7ba50b4b81cea9176284cb9315e1bf9446cb7fe1f708921261a042dd5d34e10"
       }
     ]
   },

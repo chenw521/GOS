@@ -314,8 +314,8 @@ cd "$T121_DIR"
 t121_case c8
 git checkout -q -b feature
 git branch master
-git worktree add "$T121_CASE/wt-main" main > c8-wt1.log 2>&1
-git worktree add "$T121_CASE/wt-master" master > c8-wt2.log 2>&1
+git worktree add "$T121_CASE/wt-main" main > wt1.log 2>&1
+git worktree add "$T121_CASE/wt-master" master > wt2.log 2>&1
 node "$GOS" branch reap --dry-run --base main > c8-out.txt 2>/dev/null; C8_RC=$?
 t121_exit "C8: dry-run from a non-base branch runs clean (exit 0)" 0 "$C8_RC"
 t121_eq "C8: the branch named by --base reads keep/base-named" "base-named" "$(t121_row c8-out.txt main reason)"

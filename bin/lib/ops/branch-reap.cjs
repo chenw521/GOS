@@ -318,7 +318,7 @@ function cmdBranch(args) {
       row.action = 'keep';
       row.reason = exempt;
     } else if (!worktrees.ok) {
-      // Unreadable git state: unknown verdict, zero mutation (D-131 row).
+      // Unreadable git state: unknown verdict, zero mutation.
       row.action = 'keep';
       row.reason = 'unknown';
     } else {
