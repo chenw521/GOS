@@ -24,6 +24,7 @@
 
 const core = require('../core/index.cjs');
 const store = require('./auto/store.cjs');
+const delivery = require('./auto/delivery.cjs');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -324,4 +325,160 @@ function cmdBranch(args) {
   }
 }
 
-module.exports = { cmdBranch, readWorktrees, exemptionReason, activeTaskBranch };
+// Tip sha of one ref, or null when the ref does not resolve. The ownership
+// check reads HEAD, branch tips and the base commit through this probe only.
+function ownershipTipOf(gitTry, ref) {
+  const r = gitTry(['rev-parse', '--verify', '--quiet', ref]);
+  return r.ok ? r.out.trim() : null;
+}
+
+// Guidance key per ownership verdict; 'unknown' splits by cause into
+// unknownBase and unknownFetch, chosen at the row sites.
+const BRANCH_OWNERSHIP_GUIDANCE = {
+  'leftover-landed': 'branchOwnership.leftoverLanded',
+  'leftover-unmerged': 'branchOwnership.leftoverUnmerged',
+  'base-line': 'branchOwnership.baseLine',
+  claimed: 'branchOwnership.claimed',
+  kept: 'branchOwnership.kept',
+};
+
+// The intent-commit ownership check: which task does the branch underfoot
+// belong to, in three steps — record, owner, content. Read-only end to end:
+// the caller renders guidanceKey with interpolateOnce over sanitized params
+// and decides the refusal, the claim write and the exit. The git runner is
+// the loop/commit shape adapted through toGitTry; the fetch runner defaults
+// to the user-environment fetch and is replaced by the pinned fetch on the
+// loop paths; inside a runner spawn (spawnMarker) the check reads local refs
+// only and makes no fetch call. --keep-branch turns an unknown row into a
+// kept claim; the per-verdict guidance lives in the branchOwnership.* keys.
+function checkBranchOwnership(opts) {
+  const o = opts || {};
+  const state = o.state && typeof o.state === 'object' && !Array.isArray(o.state) ? o.state : null;
+  const gitTry = core.toGitTry(o.gitRunner);
+  const fetch = typeof o.fetchRunner === 'function' ? o.fetchRunner : delivery.runUserFetch;
+  const keepBranch = !!o.keepBranch;
+  const spawnMarker = !!o.spawnMarker;
+  const pin = o.pin && typeof o.pin === 'object' && !Array.isArray(o.pin) ? o.pin : null;
+  const record = state && state.work_branch && typeof state.work_branch === 'object' && !Array.isArray(state.work_branch)
+    ? state.work_branch
+    : null;
+  const claimBase = record && typeof record.base === 'string' && record.base.trim() ? record.base.trim() : null;
+  const fallbackBase = claimBase || core.TRUNK_BRANCH_NAMES[0];
+
+  const row = (verdict, claim, params) => ({
+    verdict,
+    claim: claim || null,
+    guidanceKey: BRANCH_OWNERSHIP_GUIDANCE[verdict],
+    params: params || {},
+  });
+  const keptRow = (claim) => row('kept', claim, claim ? { branch: claim.name, tip: claim.tip || '', base: claim.base || '' } : {});
+  const refuseOrKeep = (guidanceKey, params, claim) => (
+    keepBranch ? keptRow(claim) : { verdict: 'unknown', claim: null, guidanceKey, params }
+  );
+
+  // The check judges the branch underfoot only; an unreadable or detached
+  // HEAD reads unknown like any other unreadable fact.
+  const headRes = gitTry(['branch', '--show-current']);
+  const headBranch = headRes.ok ? headRes.out.trim() : '';
+  if (!headBranch) {
+    return refuseOrKeep('branchOwnership.unknownBase', { base: fallbackBase });
+  }
+
+  // Base line first: the resolver reads refs only and never fetches; a base
+  // that resolves nowhere or is ambiguous reads unknown naming the base.
+  const baseRes = core.resolveBaseLine({ gitTry, pin, claimBase });
+  if (baseRes.refused || !baseRes.baseName) {
+    return refuseOrKeep('branchOwnership.unknownBase', { base: fallbackBase });
+  }
+  if (headBranch === baseRes.baseName) {
+    return row('base-line', null, { base: baseRes.baseName });
+  }
+  const headTip = ownershipTipOf(gitTry, 'HEAD');
+
+  // One fetch per check, in the caller's chosen shape; inside a spawn the
+  // local refs are judged as they stand. A failed or drifted fetch counts as
+  // the failed-fetch row.
+  if (!spawnMarker && baseRes.remote && !baseRes.fetchSkipped) {
+    let fetchRes = null;
+    try { fetchRes = fetch({ rootDir: o.rootDir, remote: baseRes.remote, baseName: baseRes.baseName }); }
+    catch (e) { fetchRes = { ok: false, status: 'git-failed', stderr: String((e && e.message) || e) }; }
+    const fetchOk = !!(fetchRes && fetchRes.ok === true && fetchRes.status === 'ok');
+    if (!fetchOk) {
+      const claim = { name: headBranch, tip: headTip, mode: 'kept', base: baseRes.baseName };
+      return refuseOrKeep('branchOwnership.unknownFetch', { remote: baseRes.remote, base: baseRes.baseName }, claim);
+    }
+  }
+  const baseSha = ownershipTipOf(gitTry, `${baseRes.verdictRef}^{commit}`);
+  if (!baseSha) {
+    const claim = { name: headBranch, tip: headTip, mode: 'kept', base: baseRes.baseName };
+    return refuseOrKeep('branchOwnership.unknownBase', { base: baseRes.baseName }, claim);
+  }
+
+  // Step 1, record: the branch underfoot is the active task's recorded
+  // work_branch. It passes unless its claim-time tip was a commit of the
+  // branch's own (differs from the recorded baseTip), the base contains that
+  // tip and the current tip has moved on — a landed leftover. A fresh claim
+  // (null tip or the base tip) never matches the row.
+  const recordedName = record && typeof record.name === 'string' ? core.decodeBranchName(record.name) : null;
+  if (recordedName && headBranch === recordedName) {
+    const claimTip = record && typeof record.tip === 'string' && record.tip ? record.tip : null;
+    const claimBaseTip = record && typeof record.baseTip === 'string' && record.baseTip ? record.baseTip : null;
+    const claimWasOwn = claimTip != null && claimBaseTip != null && claimTip !== claimBaseTip;
+    const movedOffClaim = headTip != null && claimTip != null && headTip !== claimTip;
+    let landedClaim = false;
+    if (claimWasOwn && movedOffClaim) {
+      const count = gitTry(['rev-list', '--count', `${baseSha}..${claimTip}`]);
+      landedClaim = count.ok && Number.parseInt(count.out.trim(), 10) === 0;
+    }
+    if (landedClaim) {
+      return row('leftover-landed', null, { branch: headBranch, base: baseRes.baseName });
+    }
+    const mode = record.mode === 'kept' ? 'kept' : 'claimed';
+    const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName };
+    return row('claimed', claim, { branch: headBranch, tip: headTip || '', base: baseRes.baseName });
+  }
+
+  // Step 2, owner: another task's loop-named branch, or the previous
+  // work_branch carried from the replaced task — one verdict over the
+  // landed facts: contained or a tree match reads landed, unmerged reads
+  // the checkout guidance, unreadable facts read unknown.
+  const taskId = state ? core.currentTaskId(state) : null;
+  const ownerNamed = headBranch.startsWith('auto/') && headBranch.length > 'auto/'.length
+    && taskId != null && headBranch.slice('auto/'.length) !== String(taskId);
+  const prevRec = state && state.previous_work_branch && typeof state.previous_work_branch === 'object'
+    && !Array.isArray(state.previous_work_branch)
+    ? state.previous_work_branch
+    : null;
+  const prevNamed = prevRec && typeof prevRec.name === 'string'
+    && core.decodeBranchName(prevRec.name) === headBranch;
+  if (ownerNamed || prevNamed) {
+    const judge = core.judgeBranchLanded({ baseSha, branch: headBranch, sha: headTip, gitTry });
+    if (judge.verdict === 'unknown') {
+      const claim = { name: headBranch, tip: headTip, mode: 'kept', base: baseRes.baseName };
+      return refuseOrKeep('branchOwnership.unknownBase', { base: baseRes.baseName }, claim);
+    }
+    if (judge.contained || judge.treeLanded) {
+      return row('leftover-landed', null, { branch: headBranch, base: baseRes.baseName });
+    }
+    return row('leftover-unmerged', null, { branch: headBranch, base: baseRes.baseName });
+  }
+
+  // Step 3, content: nobody recorded this branch. One verdict with the
+  // own-commit floor: a branch whose content already sits in the base as a
+  // tree match refuses as a landed leftover; every other branch — including
+  // this task's own fresh auto/<id> with zero own commits — is claimed as
+  // the work branch with its claim-time tip and claim mode.
+  const judge = core.judgeBranchLanded({ baseSha, branch: headBranch, sha: headTip, gitTry });
+  if (judge.verdict === 'unknown') {
+    const claim = { name: headBranch, tip: headTip, mode: 'kept', base: baseRes.baseName };
+    return refuseOrKeep('branchOwnership.unknownBase', { base: baseRes.baseName }, claim);
+  }
+  if (judge.treeLanded) {
+    return row('leftover-landed', null, { branch: headBranch, base: baseRes.baseName });
+  }
+  const mode = keepBranch ? 'kept' : 'claimed';
+  const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName };
+  return row('claimed', claim, { branch: headBranch, tip: headTip || '', base: baseRes.baseName });
+}
+
+module.exports = { cmdBranch, readWorktrees, exemptionReason, activeTaskBranch, checkBranchOwnership };

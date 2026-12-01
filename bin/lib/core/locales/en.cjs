@@ -529,6 +529,16 @@ module.exports = {
     fix: 'wait for pid {pid} to exit (or verify it is dead), then re-run',
   },
   'auto.loop.recoveryDrained': 'auto recovery: drained {drained} dropped run record(s), quarantined {corrupt} bad line(s), recycled {pins} pin(s), swept {spawns} stray spawn entr(y|ies), removed {seeds} auto-seed director(y|ies)',
+  'auto.loop.branchLeftover': {
+    what: "run refused at start: branch '{branch}' is a leftover of another task",
+    why: 'committing onto a landed or unowned branch would break the close loop; commits already on the branch are never moved',
+    fix: 'close it with `gos branch close --apply --base {base}` when landed, or switch with `git checkout {base}`, or claim it with --keep-branch',
+  },
+  'auto.loop.branchUnknown': {
+    what: "branch '{branch}' could not be judged at loop start (unknown)",
+    why: 'the start guard passes unknown only for the recorded work branch and the base line; any other branch is handled like a trunk checkout',
+    fix: 'check the base line and the fetch, then re-run, or claim the branch with --keep-branch',
+  },
 
   // ---- auto mode: ratification boundary (delegated approvals) ----
   'auto.ratify.pendingRecorded': 'stage {stage} approval recorded as PENDING (auto): structural checks only — the runner ratifies it from the captured-stream stamp after this session exits',
@@ -825,4 +835,24 @@ module.exports = {
   'branchReap.err.grafts': 'branch reap: refusing — info/grafts is non-empty: grafts rewrite history and could fake the content-landed verdict; remove the grafts file and re-run',
   'branchReap.err.runLockLive': 'branch reap --apply: refusing — a live auto run lock is held by pid {pid} on {host}: reaping mid-run would delete branches out from under the runner (dry-run needs no lock)',
   'branchReap.apply.errors': 'branch reap --apply: {n} deletion(s) failed — see the applied:false rows in the JSON output',
+
+ // ---- branch ownership check (which task does the branch underfoot belong
+ // to; the caller renders guidanceKey with interpolateOnce and sanitized
+ // params) ----
+  'branchOwnership.baseLine': 'standing on the base line \'{base}\' — nothing to claim or close here',
+  'branchOwnership.claimed': 'branch \'{branch}\' is not recorded for this task — claiming it as the work branch at tip {tip} against base \'{base}\'',
+  'branchOwnership.kept': 'branch \'{branch}\' claimed with --keep-branch (mode kept) at tip {tip} against base \'{base}\'',
+  'branchOwnership.leftoverLanded': 'branch \'{branch}\' has already landed in \'{base}\' — close it before committing: `gos branch close --apply --base {base}`',
+  'branchOwnership.leftoverUnmerged': 'branch \'{branch}\' belongs to another task and is not merged — switch first with `git checkout {base}`, or claim it with --keep-branch',
+  'branchOwnership.unknownBase': 'the base line could not be resolved (looked for \'{base}\') — refusing to judge against an unreadable base; fetch or name a readable base, or claim the branch with --keep-branch',
+  'branchOwnership.unknownFetch': 'the fetch of \'{remote}/{base}\' failed or drifted — refusing to judge against a stale base; retry the fetch, or claim the branch with --keep-branch',
+
+ // ---- commit landed guard refusals, one wording row per stage: ship at
+ // Lv3 and above, verify below Lv3, DONE without completed_at, DONE with
+ // completed_at, and the unknown warning ----
+  'commitLanded.ship': 'branch \'{branch}\' has landed in \'{base}\' — ship refused: a commit created after the merge would make the branch unretirable; archive the task first with `gos archive`',
+  'commitLanded.verify': 'branch \'{branch}\' has landed in \'{base}\' — verify refused: a commit created after the merge would make the branch unretirable; archive the task first with `gos archive`',
+  'commitLanded.done': 'branch \'{branch}\' has landed in \'{base}\' and the task is at DONE without completed_at — archive the task first with `gos archive`',
+  'commitLanded.doneArchived': 'branch \'{branch}\' has landed in \'{base}\' and the task is archived — close it with `gos branch close --apply --base {base}`',
+  'commitLanded.unknown': 'the landed guard could not read the base \'{base}\' — the commit proceeds with this warning',
 };

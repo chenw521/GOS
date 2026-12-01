@@ -522,6 +522,16 @@ module.exports = {
     fix: '等待 pid {pid} 退出（或确认其已死亡）后重新运行',
   },
   'auto.loop.recoveryDrained': 'auto 恢复：回收 {drained} 条丢弃的运行记录、隔离 {corrupt} 行坏数据、回收 {pins} 个 pin、清扫 {spawns} 个残留 spawn 登记、删除 {seeds} 个 auto-seed 目录',
+  'auto.loop.branchLeftover': {
+    what: "运行在起点拒绝：分支 '{branch}' 是其他任务的遗留分支",
+    why: '在已落地或无主的分支上提交会破坏关闭闭环；分支上已有的提交绝不会被移动',
+    fix: '已落地时用 {cmd:branch} close --apply --base {base} 关闭，或用 git checkout {base} 切换，或用 --keep-branch 认领',
+  },
+  'auto.loop.branchUnknown': {
+    what: "分支 '{branch}' 在运行起点无法判定（unknown）",
+    why: '起点守卫对 unknown 仅放行已记录的工作分支与基准线；其余分支按 trunk checkout 处理',
+    fix: '检查基准线与 fetch 后重跑，或用 --keep-branch 认领该分支',
+  },
 
   // ---- auto 模式：批准边界（委派审批） ----
   'auto.ratify.pendingRecorded': '阶段 {stage} 的审批已记为 PENDING（auto）：仅做结构性检查——runner 会在会话退出后依据捕获流戳记完成批准',
@@ -817,4 +827,22 @@ module.exports = {
   'branchReap.err.grafts': 'branch reap：拒绝执行——info/grafts 非空：grafts 会改写历史，可能伪造“内容已落地”的判定；请先移除 grafts 文件再重跑',
   'branchReap.err.runLockLive': 'branch reap --apply：拒绝执行——auto 运行锁由 {host} 上的 pid {pid} 持有：运行中收割会删掉 runner 脚下的分支（dry-run 无需锁）',
   'branchReap.apply.errors': 'branch reap --apply：{n} 个删除失败——见 JSON 输出中 applied:false 的行',
+
+ // ---- 分支归属检查（脚下的分支属于哪个任务；调用方用 interpolateOnce
+ // 渲染 guidanceKey，参数经净化处理） ----
+  'branchOwnership.baseLine': '当前在基准线 \'{base}\' 上——无需认领或关闭',
+  'branchOwnership.claimed': '分支 \'{branch}\' 未记录为本任务分支——以 tip {tip}、基准 \'{base}\' 认领为工作分支',
+  'branchOwnership.kept': '分支 \'{branch}\' 以 --keep-branch 认领（mode kept），tip {tip}，基准 \'{base}\'',
+  'branchOwnership.leftoverLanded': '分支 \'{branch}\' 已落入 \'{base}\'——提交前先关闭：{cmd:branch} close --apply --base {base}',
+  'branchOwnership.leftoverUnmerged': '分支 \'{branch}\' 属于其他任务且未合并——先用 git checkout {base} 切换，或用 --keep-branch 认领',
+  'branchOwnership.unknownBase': '基准线无法解析（尝试了 \'{base}\'）——拒绝基于不可读的基准判定；先 fetch 或指定可读的基准，或用 --keep-branch 认领该分支',
+  'branchOwnership.unknownFetch': '\'{remote}/{base}\' 的 fetch 失败或已漂移——拒绝基于过期基准判定；重试 fetch，或用 --keep-branch 认领该分支',
+
+ // ---- 提交落地守卫拒绝语，每个阶段一行：Lv3 及以上的 ship、Lv3 以下的
+ // verify、未写 completed_at 的 DONE、已写 completed_at 的 DONE、unknown 警告 ----
+  'commitLanded.ship': '分支 \'{branch}\' 已落入 \'{base}\'——拒绝 ship：合并后再提交会让分支无法退役；先用 {cmd:archive} 归档任务',
+  'commitLanded.verify': '分支 \'{branch}\' 已落入 \'{base}\'——拒绝 verify：合并后再提交会让分支无法退役；先用 {cmd:archive} 归档任务',
+  'commitLanded.done': '分支 \'{branch}\' 已落入 \'{base}\' 且任务处于 DONE 未写 completed_at——先用 {cmd:archive} 归档任务',
+  'commitLanded.doneArchived': '分支 \'{branch}\' 已落入 \'{base}\' 且任务已归档——用 {cmd:branch} close --apply --base {base} 关闭它',
+  'commitLanded.unknown': 'landed 守卫无法读取基准 \'{base}\'——本次提交放行，仅作警告',
 };

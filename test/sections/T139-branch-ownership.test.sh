@@ -19,6 +19,23 @@
 #   C7  invalid read -- a state whose work_branch.name is '%zz' refuses a
 #       plain init naming the reason; init --force replaces it and does not
 #       carry the broken record
+#   O1  base line underfoot -- base-line verdict, no fetch call
+#   O2  recorded work branch, fresh claim -- passes as claimed with the claim
+#   O3  recorded branch whose claim-time tip was a commit of its own, landed
+#       in the base and moved since -- leftover-landed
+#   O4  fresh claim carrying one unmerged commit -- passes
+#   O5  auto/<other-task-id> landed -- leftover-landed
+#   O6  auto/<other-task-id> unmerged -- leftover-unmerged
+#   O7  previous_work_branch landed -- leftover-landed
+#   O8  previous_work_branch unmerged -- leftover-unmerged
+#   O9  this task's own fresh auto/<id> with no commit -- claimed
+#   O10 fresh hand-named branch -- claimed with its tip and mode
+#   O11 unresolvable base -- unknown naming the base, no fetch call
+#   O12 failed fetch, and the drift row -- unknown naming the fetch
+#   O13 --keep-branch over a failed fetch -- kept
+#   O14 spawn marker set -- local refs only, no fetch call
+#   O15 --keep-branch over a claimable branch -- claimed with mode kept
+#   O16 pin names the base line -- base-line through the pin rung
 # Per case: sandbox HOME + XDG_DATA_HOME + a fresh fixture repo under
 # TESTBASE. Standalone-safe: self-provisions env when not under
 # test/run-sections.sh.
@@ -236,6 +253,169 @@ set +e; OUT=$(node "$GOS" init --force 1 "t139 rescue" 2>&1); RC=$?; set +e
 t139_exit "init --force replaces the undecodable state" 0 "$RC"
 t139_eq "broken record is not carried" "absent" "$(t139_prev_branch)"
 t139_eq "rescued state carries no active record" "absent" "$(t139_active_branch)"
+
+# ===== O: checkBranchOwnership verdict matrix =====
+# Node-heredoc drives: one drive per case, the state object crafted inline,
+# the git runner a plain spawnSync adapter, the fetch runner injected and
+# counted. Every fixture repo carries a dummy origin so the fetch leg is
+# always reachable; the fetch itself never runs (the injected runner answers).
+
+t139_own_case() { # $1=name -- t139_case world plus a dummy origin remote
+  t139_case "$1"
+  git remote add origin https://example.invalid/gos-t139.git
+}
+
+# One drive: prints verdict, guidanceKey, params, claim and fetchCalls as a
+# single JSON line for exact comparison.
+t139_own_drive() { # env: OWN_STATE (JSON), OWN_KEEP=1, OWN_MARKER=1,
+                   # OWN_PIN (JSON), OWN_FETCH ok|failed|drift
+  node <<'T139OWN'
+const reap = require(process.env.GOS_ROOT + '/bin/lib/ops/branch-reap.cjs');
+const { spawnSync } = require('child_process');
+let fetchCalls = 0;
+const gitRunner = (args) => spawnSync('git', args, { encoding: 'utf8' });
+const fetchRunner = () => {
+  fetchCalls++;
+  if (process.env.OWN_FETCH === 'failed') return { ok: false, status: 'git-failed', stderr: 'network down' };
+  if (process.env.OWN_FETCH === 'drift') return { ok: false, status: 'unknown', reason: 'drift' };
+  return { ok: true, status: 'ok' };
+};
+const state = process.env.OWN_STATE ? JSON.parse(process.env.OWN_STATE) : {};
+const r = reap.checkBranchOwnership({
+  rootDir: process.cwd(),
+  state,
+  gitRunner,
+  fetchRunner,
+  keepBranch: process.env.OWN_KEEP === '1',
+  spawnMarker: process.env.OWN_MARKER === '1',
+  pin: process.env.OWN_PIN ? JSON.parse(process.env.OWN_PIN) : undefined,
+});
+console.log(JSON.stringify({ verdict: r.verdict, key: r.guidanceKey, params: r.params, claim: r.claim, fetchCalls }));
+T139OWN
+}
+
+# ===== O1: base line underfoot =====
+t139_own_case own-base-line
+OUT="$(t139_own_drive)"
+t139_eq "base line underfoot reads base-line without a fetch" '{"verdict":"base-line","key":"branchOwnership.baseLine","params":{"base":"main"},"claim":null,"fetchCalls":0}' "$OUT"
+
+# ===== O2: recorded work branch, fresh claim =====
+t139_own_case own-record-pass
+git checkout -q -b feat/rec
+TIP="$(git rev-parse HEAD)"
+STATE_JSON="$(printf '{"work_branch":{"name":"feat%%2Frec","tip":"%s","mode":"claimed","base":"main","baseTip":"%s"}}' "$TIP" "$TIP")"
+OUT="$(OWN_STATE="$STATE_JSON" t139_own_drive)"
+t139_eq "recorded fresh claim passes with its claim" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/rec\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/rec\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O3: recorded branch landed at its own claim-time tip and moved =====
+t139_own_case own-record-landed
+git checkout -q -b feat/own
+git commit -q --allow-empty -m own-t1
+CLAIM_TIP="$(git rev-parse HEAD)"
+BASE_TIP="$(git rev-parse main)"
+git checkout -q main && git merge -q --ff-only feat/own
+git checkout -q feat/own && git commit -q --allow-empty -m own-t2
+STATE_JSON="$(printf '{"work_branch":{"name":"feat%%2Fown","tip":"%s","mode":"claimed","base":"main","baseTip":"%s"}}' "$CLAIM_TIP" "$BASE_TIP")"
+OUT="$(OWN_STATE="$STATE_JSON" t139_own_drive)"
+t139_eq "recorded branch landed at its own claim-time tip refuses" '{"verdict":"leftover-landed","key":"branchOwnership.leftoverLanded","params":{"branch":"feat/own","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O4: fresh claim carrying one unmerged commit =====
+t139_own_case own-record-fresh-moved
+git checkout -q -b feat/fresh
+BASE_TIP="$(git rev-parse main)"
+git commit -q --allow-empty -m own-t3
+CUR_TIP="$(git rev-parse HEAD)"
+STATE_JSON="$(printf '{"work_branch":{"name":"feat%%2Ffresh","tip":"%s","mode":"claimed","base":"main","baseTip":"%s"}}' "$BASE_TIP" "$BASE_TIP")"
+OUT="$(OWN_STATE="$STATE_JSON" t139_own_drive)"
+t139_eq "fresh claim carrying one unmerged commit passes" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O5: auto/<other> landed =====
+t139_own_case own-auto-landed
+git checkout -q -b auto/other
+git commit -q --allow-empty -m own-t4
+git checkout -q main && git merge -q --ff-only auto/other
+git checkout -q auto/other
+OUT="$(OWN_STATE='{"task_head":"aaaaaaaa"}' t139_own_drive)"
+t139_eq "auto/<other> landed reads leftover-landed" '{"verdict":"leftover-landed","key":"branchOwnership.leftoverLanded","params":{"branch":"auto/other","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O6: auto/<other> unmerged =====
+t139_own_case own-auto-unmerged
+git checkout -q -b auto/other2
+git commit -q --allow-empty -m own-t5
+OUT="$(OWN_STATE='{"task_head":"aaaaaaaa"}' t139_own_drive)"
+t139_eq "auto/<other> unmerged reads leftover-unmerged" '{"verdict":"leftover-unmerged","key":"branchOwnership.leftoverUnmerged","params":{"branch":"auto/other2","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O7: previous_work_branch landed =====
+t139_own_case own-prev-landed
+git checkout -q -b feat/prev
+git commit -q --allow-empty -m own-t6
+git checkout -q main && git merge -q --ff-only feat/prev
+git checkout -q feat/prev
+OUT="$(OWN_STATE='{"previous_work_branch":{"name":"feat%2Fprev","tip":null,"mode":"kept","base":"main","baseTip":null}}' t139_own_drive)"
+t139_eq "previous_work_branch landed reads leftover-landed" '{"verdict":"leftover-landed","key":"branchOwnership.leftoverLanded","params":{"branch":"feat/prev","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O8: previous_work_branch unmerged =====
+t139_own_case own-prev-unmerged
+git checkout -q -b feat/prev2
+git commit -q --allow-empty -m own-t7
+OUT="$(OWN_STATE='{"previous_work_branch":{"name":"feat%2Fprev2","tip":null,"mode":"kept","base":"main","baseTip":null}}' t139_own_drive)"
+t139_eq "previous_work_branch unmerged reads leftover-unmerged" '{"verdict":"leftover-unmerged","key":"branchOwnership.leftoverUnmerged","params":{"branch":"feat/prev2","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O9: this task's own fresh auto/<id> with no commit =====
+t139_own_case own-auto-fresh
+git checkout -q -b auto/t139id
+TIP="$(git rev-parse HEAD)"
+OUT="$(OWN_STATE='{"phase_name":"t139id: ownership matrix"}' t139_own_drive)"
+t139_eq "own fresh auto/<id> with no commit is claimed" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"auto/t139id\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"auto/t139id\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O10: fresh hand-named branch =====
+t139_own_case own-hand-claimed
+git checkout -q -b hand-feat
+TIP="$(git rev-parse HEAD)"
+OUT="$(t139_own_drive)"
+t139_eq "fresh hand-named branch is claimed with its tip and mode" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-feat\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-feat\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O11: unresolvable base =====
+t139_own_case own-base-unresolvable
+git checkout -q -b scratch
+git branch -q -D main
+OUT="$(OWN_STATE='{"work_branch":{"name":"other%2Fbranch","tip":null,"mode":"claimed","base":"nosuchbase","baseTip":null}}' t139_own_drive)"
+t139_eq "unresolvable base reads unknown naming the base" '{"verdict":"unknown","key":"branchOwnership.unknownBase","params":{"base":"nosuchbase"},"claim":null,"fetchCalls":0}' "$OUT"
+
+# ===== O12: failed fetch, and the drift row =====
+t139_own_case own-fetch-failed
+git checkout -q -b hand-broken
+OUT="$(OWN_FETCH=failed t139_own_drive)"
+t139_eq "failed fetch reads unknown naming the fetch" '{"verdict":"unknown","key":"branchOwnership.unknownFetch","params":{"remote":"origin","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+OUT="$(OWN_FETCH=drift t139_own_drive)"
+t139_eq "drifted fetch reads the same unknown row" '{"verdict":"unknown","key":"branchOwnership.unknownFetch","params":{"remote":"origin","base":"main"},"claim":null,"fetchCalls":1}' "$OUT"
+
+# ===== O13: --keep-branch over a failed fetch =====
+t139_own_case own-keep-unknown
+git checkout -q -b hand-kept
+TIP="$(git rev-parse HEAD)"
+OUT="$(OWN_FETCH=failed OWN_KEEP=1 t139_own_drive)"
+t139_eq "keep-branch turns a failed fetch into kept" "{\"verdict\":\"kept\",\"key\":\"branchOwnership.kept\",\"params\":{\"branch\":\"hand-kept\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-kept\",\"tip\":\"$TIP\",\"mode\":\"kept\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O14: spawn marker set =====
+t139_own_case own-spawn-local
+git checkout -q -b hand-marker
+TIP="$(git rev-parse HEAD)"
+OUT="$(OWN_MARKER=1 t139_own_drive)"
+t139_eq "spawn marker reads local refs only without a fetch call" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-marker\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-marker\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":0}" "$OUT"
+
+# ===== O15: --keep-branch over a claimable branch =====
+t139_own_case own-keep-claim
+git checkout -q -b hand-keep2
+TIP="$(git rev-parse HEAD)"
+OUT="$(OWN_KEEP=1 t139_own_drive)"
+t139_eq "keep-branch claims a fresh branch with mode kept" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-keep2\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-keep2\",\"tip\":\"$TIP\",\"mode\":\"kept\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+
+# ===== O16: pin names the base line =====
+t139_own_case own-pin-base
+git checkout -q -b pinbase
+OUT="$(OWN_PIN='{"base":"pinbase","remote":"origin"}' t139_own_drive)"
+t139_eq "pinned base line reads base-line through the pin rung" '{"verdict":"base-line","key":"branchOwnership.baseLine","params":{"base":"pinbase"},"claim":null,"fetchCalls":0}' "$OUT"
 
 echo "--- T139 done: PASS=$PASS FAIL=$FAIL ---"
 [ "$FAIL" -eq 0 ]
