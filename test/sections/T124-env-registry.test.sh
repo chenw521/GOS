@@ -176,8 +176,9 @@ fi
 T124_WS="$T124_DIR/ws-repo"
 mkdir -p "$T124_WS/.gos/task/p1" "$T124_DIR/xdg"
 printf '# Spec\n\np1 spec\n' > "$T124_WS/.gos/task/p1/spec.md"
-git -C "$T124_WS" init -q
+git -C "$T124_WS" init -q -b main
 git -C "$T124_WS" commit -q --allow-empty -m root
+git -C "$T124_WS" checkout -q -b work
 git -C "$T124_WS" config user.name gos-test
 git -C "$T124_WS" config user.email gos-test@test.invalid
 T124_HEAD="$(git -C "$T124_WS" rev-parse HEAD)"

@@ -20,6 +20,15 @@
 // locally rewritten history. Dispatched read-class like push: dry-run never
 // mutates anything, --apply mutates only git refs (never .gos state), and
 // the live-run-lock guard refuses to reap under a running auto runner.
+// The same module exports closeBranches, the shared close routine behind
+// the close verb and the loop-side triggers: dry-run and apply walk one
+// path — fetch (never through the loop-policy git runner), verdict, then on
+// apply the repo lock taken after the verdict and before the first
+// mutation, a re-read of HEAD and the delete-set tips under it, the base
+// fast-forwarded three ways, a dirty-path-gated switch to the base, the
+// deletions with the revive ref first, and the tracking-ref prune of the
+// deleted branches only. It returns a result and never exits: unknown
+// verdicts and every refusal mutate nothing.
 'use strict';
 
 const core = require('../core/index.cjs');
@@ -175,6 +184,24 @@ function activeTaskBranch(rootDir) {
   };
 }
 
+// Exemption-context builder shared by reap and close: the worktree
+// snapshot, the active-task facts and the verb decide which checkout rows
+// hold. The recorded branch is decoded by activeTaskBranch with
+// decodeBranchName and handed to exemptionReason, so active-task-unarchived
+// fires for a recorded hand-named branch under reap too.
+function exemptionContext(verb, worktrees, task, baseBranch) {
+  return {
+    verb,
+    checkedOut: worktrees.ok ? worktrees.root : null,
+    linkedCheckedOut: new Set(worktrees.ok ? worktrees.linked : []),
+    pinnedWorktrees: new Set(worktrees.ok ? worktrees.pinned : []),
+    taskBranch: task.ok ? task.derivedBranch : null,
+    recordedBranch: task.ok ? task.recordedBranch : null,
+    activeTaskUnarchived: task.ok && task.branch != null && !task.archived,
+    baseBranch: baseBranch != null ? baseBranch : null,
+  };
+}
+
 // Exemption table for one branch. Reasons, in precedence order:
 // chain-namespace and reaped-namespace (archive namespaces), base-named
 // (the branch the --base argument names) and trunk-name (never reaped,
@@ -183,9 +210,8 @@ function activeTaskBranch(rootDir) {
 // (store pin-worktrees), worktree-checked-out. The checkout row is
 // verb-aware: under reap it covers the root HEAD branch and linked
 // worktrees; a close verb drops the root HEAD row and judges that branch by
-// content while linked worktrees stay keep. recordedBranch is supplied by
-// the caller (close decodes the claim itself); this reaper derives
-// auto/<id> only.
+// content while linked worktrees stay keep. The context comes from
+// exemptionContext; the recorded branch arrives already decoded.
 function exemptionReason(branch, ctx) {
   const c = ctx || {};
   if (branch.startsWith('chain/')) return 'chain-namespace';
@@ -205,8 +231,11 @@ function exemptionReason(branch, ctx) {
 // A run lock blocks --apply when its holder could still be alive: a live
 // same-host pid (boot-id consistent), or any cross-host holder — this
 // machine cannot verify a remote pid, so it fails closed. A dead pid or a
-// boot-id mismatch cannot be alive and does not block.
+// boot-id mismatch cannot be alive and does not block. A record naming this
+// pid blocks only when this process does not hold the run lock itself: the
+// in-process marker separates our own acquisition from a forged record.
 function liveRunLockHolder() {
+  if (store.holdsRunLockInProcess()) return null;
   const rec = store.readRunLock();
   if (!rec) return null;
   if (rec.hostname !== os.hostname()) return rec;
@@ -219,11 +248,12 @@ function liveRunLockHolder() {
 
 // One deletion: revive ref first, branch ref second — a crash between the
 // two leaves the branch intact (safe direction), never the reverse.
-function applyDeletion(branch, sha) {
+function applyDeletion(branch, sha, gitTry) {
+  const tryGit = gitTry || gitTryNoReplace;
   const reapedRef = `refs/reaped/${branch}`;
-  const made = gitTryNoReplace(['update-ref', reapedRef, sha]);
+  const made = tryGit(['update-ref', reapedRef, sha]);
   if (!made.ok) return { ok: false, stage: 'revive', err: made.err, reapedRef };
-  const del = gitTryNoReplace(['update-ref', '-d', `refs/heads/${branch}`]);
+  const del = tryGit(['update-ref', '-d', `refs/heads/${branch}`]);
   if (!del.ok) return { ok: false, stage: 'delete', err: del.err, reapedRef };
   return { ok: true, reapedRef };
 }
@@ -253,16 +283,7 @@ function cmdBranch(args) {
   }
   const worktrees = readWorktrees(gitTryNoReplace);
   const task = activeTaskBranch(core.currentRootRealpath());
-  const exemptCtx = {
-    verb: 'reap',
-    checkedOut: worktrees.ok ? worktrees.root : null,
-    linkedCheckedOut: new Set(worktrees.ok ? worktrees.linked : []),
-    pinnedWorktrees: new Set(worktrees.ok ? worktrees.pinned : []),
-    taskBranch: task.ok ? task.derivedBranch : null,
-    recordedBranch: task.ok ? task.recordedBranch : null,
-    activeTaskUnarchived: task.ok && task.branch != null && !task.archived,
-    baseBranch: baseRef.shortName,
-  };
+  const exemptCtx = exemptionContext('reap', worktrees, task, baseRef.shortName);
   const rows = [];
   const listing = gitOutNoReplace(['for-each-ref', '--format=%(refname:short)%09%(objectname)%09%(committerdate:iso8601)', 'refs/heads/']);
   for (const line of listing.split('\n').filter(Boolean)) {
@@ -306,7 +327,7 @@ function cmdBranch(args) {
   if (opts.mode === 'apply') {
     for (const row of rows) {
       if (row.action !== 'delete') continue;
-      const r = applyDeletion(row.branch, row.sha);
+      const r = applyDeletion(row.branch, row.sha, gitTryNoReplace);
       row.applied = r.ok;
       if (!r.ok) {
         applyFailures++;
@@ -481,4 +502,510 @@ function checkBranchOwnership(opts) {
   return row('claimed', claim, { branch: headBranch, tip: headTip || '', base: baseRes.baseName });
 }
 
-module.exports = { cmdBranch, readWorktrees, exemptionReason, activeTaskBranch, checkBranchOwnership };
+// ---- the shared close routine: dry-run and apply walk one path ----
+
+// Default evidence runner for a close call without an injected one: rooted
+// at the repo root, C-locale git output, object replacement disabled. The
+// fetch never runs through this runner — the fetch runner carries its own.
+function closeDefaultRunner(root) {
+  return (argv) => {
+    const env = Object.assign({}, process.env, { GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C', LANG: 'C' });
+    return execFileSync('git', ['-C', root, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).toString();
+  };
+}
+
+// Tip sha of one ref through the injected reader, or null when the ref does
+// not resolve.
+function closeTipOf(gitTry, ref) {
+  const r = gitTry(['rev-parse', '--verify', '--quiet', ref]);
+  return r.ok ? r.out.trim() : null;
+}
+
+// First stderr lines through the display-text choke point, for row reasons
+// and note params.
+function closeErrLine(err) {
+  return core.sanitizeDisplayText(String(err || '').split('\n').filter(Boolean).slice(0, 3).join(' | '));
+}
+
+// In-progress git operation markers under the git dir: a merge, a rebase or
+// a cherry-pick each leave one behind while it runs.
+function closeInProgress(gitDir) {
+  if (!gitDir) return false;
+  return ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'rebase-merge', 'rebase-apply']
+    .some((m) => fs.existsSync(path.join(gitDir, m)));
+}
+
+// Dirty paths under the root — staged, unstaged and untracked — NUL-parsed
+// so quoted and renamed paths survive. Null when git cannot say; the switch
+// treats null as blocking.
+function closeDirtyPaths(gitTry) {
+  const r = gitTry(['status', '--porcelain', '-z']);
+  if (!r.ok) return null;
+  const out = [];
+  const parts = r.out.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const rec = parts[i];
+    if (!rec || rec.length < 4) continue;
+    const xy = rec.slice(0, 2);
+    const p = rec.slice(3);
+    if (p) out.push(p);
+    if (xy[0] === 'R' || xy[0] === 'C') { i += 1; if (parts[i]) out.push(parts[i]); }
+  }
+  return out;
+}
+
+// True when the root itself sits in a linked worktree (its git dir differs
+// from the common dir); null when git cannot say.
+function closeRootIsLinked(gitTry, root) {
+  const gd = gitTry(['rev-parse', '--absolute-git-dir']);
+  const cd = gitTry(['rev-parse', '--git-common-dir']);
+  if (!gd.ok || !cd.ok) return null;
+  const cdRaw = cd.out.trim();
+  const cdAbs = path.isAbsolute(cdRaw) ? cdRaw : path.resolve(root, cdRaw);
+  try { return fs.realpathSync(gd.out.trim()) !== fs.realpathSync(cdAbs); } catch { return null; }
+}
+
+// Local-only commit count for a diverged base row, null when git cannot
+// say.
+function closeLocalOnlyCount(gitTry, baseSha, localRef) {
+  const r = gitTry(['rev-list', '--count', `${baseSha}..${localRef}`]);
+  if (!r.ok) return null;
+  const n = Number.parseInt(r.out.trim(), 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+// Row count of the branch-close intent record; 0 when absent, corrupt or
+// shape-invalid. The record's write and removal live with the apply
+// bookkeeping; this reader only reports.
+function closeResumeCount(root) {
+  let raw;
+  try { raw = fs.readFileSync(path.join(root, '.gos', 'cache', 'branch-close-intent.json'), 'utf8'); }
+  catch { return 0; }
+  let rec = null;
+  try { rec = JSON.parse(raw); } catch { return 0; }
+  return rec && Array.isArray(rec.rows) ? rec.rows.length : 0;
+}
+
+// Classify a refused fast-forward from git's stderr: dirty-paths with the
+// path list, diverged with the local-only commit count, or unknown with the
+// raw reason. Every path string passes the display-text choke point.
+function closeClassifyFf(err, localRef, baseSha, gitTry) {
+  const raw = String(err || '');
+  if (/would be overwritten|Your local changes|Please commit your changes|untracked working tree files/i.test(raw)) {
+    const paths = raw.split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !/^(error:|fatal:|hint:)/i.test(l)
+        && !/would be overwritten|Your local changes|Please commit/i.test(l));
+    return { kind: 'refused', classification: 'dirty-paths', paths: paths.map((p) => core.sanitizeDisplayText(p)) };
+  }
+  if (/not possible to fast-forward|non-fast-forward|diverged/i.test(raw)) {
+    return { kind: 'refused', classification: 'diverged', count: closeLocalOnlyCount(gitTry, baseSha, localRef) };
+  }
+  return { kind: 'refused', classification: 'unknown', reason: closeErrLine(raw) };
+}
+
+// The deleted branch's own upstream tracking ref is pruned; no other
+// tracking ref is touched.
+function closePruneTrackingRef(branch, gitTry) {
+  const up = gitTry(['config', '--get', `branch.${branch}.remote`]);
+  const merge = gitTry(['config', '--get', `branch.${branch}.merge`]);
+  if (!up.ok || !merge.ok) return;
+  const remoteName = up.out.trim();
+  const mergeRef = merge.out.trim();
+  if (!remoteName || remoteName === '.' || !mergeRef.startsWith('refs/heads/')) return;
+  const tracking = `refs/remotes/${remoteName}/${mergeRef.slice('refs/heads/'.length)}`;
+  if (closeTipOf(gitTry, tracking)) gitTry(['update-ref', '-d', tracking]);
+}
+
+// The shared close routine behind the close verb and the loop-side
+// triggers. opts: { rootDir, base, mode ('dry-run'|'apply'), scope
+// ('sweep'|'underfoot'), branch, gitRunner, fetchRunner, lock, now, state }.
+// One path: fetch, verdict over every local branch (sweep) or the branch
+// underfoot (underfoot), rows — then on apply the repo lock taken after the
+// verdict and before the first mutation, HEAD and the delete-set tips
+// re-read under it, the base fast-forwarded three ways, the dirty-path
+// gated switch to the base, the deletions with the revive ref first, and
+// the tracking-ref prune of the deleted branches only. A refused switch
+// turns the branch underfoot pending and drops it while the other deletions
+// proceed; a refused fast-forward is a non-fatal row. Returns a result and
+// never exits: `unknown` and every refusal mutate nothing. The loop-policy
+// git runner is never handed to a fetch — the fetch runner carries its own
+// runner. `now` and `state` are injection seams for callers that drive the
+// clock or bring a pre-read state.
+function closeBranches(opts) {
+  const o = opts || {};
+  const mode = o.mode === 'apply' ? 'apply' : 'dry-run';
+  const scope = o.scope === 'underfoot' ? 'underfoot' : 'sweep';
+  const root = o.rootDir || core.currentRootRealpath() || process.cwd();
+  const gitTry = core.toGitTry(typeof o.gitRunner === 'function' ? o.gitRunner : closeDefaultRunner(root));
+  const fetch = typeof o.fetchRunner === 'function' ? o.fetchRunner : delivery.runUserFetch;
+  const acquireLock = typeof o.lock === 'function' ? o.lock : core.tryAcquireEdgeLock;
+
+  const result = {
+    status: null,
+    reason: null,
+    mode,
+    scope,
+    base: typeof o.base === 'string' ? o.base : null,
+    deleted: [],
+    switched: false,
+    pending: [],
+    rows: [],
+    resumes: closeResumeCount(root),
+  };
+
+  // Active task state: a missing file means no active task; an unreadable
+  // one reads unknown before anything else runs.
+  const injectedState = o.state && typeof o.state === 'object' && !Array.isArray(o.state) ? o.state : null;
+  if (!injectedState) {
+    const read = core.readStateAtRoot(root, { lenient: true });
+    if (!read.ok) {
+      result.status = 'unknown';
+      result.reason = 'state-unreadable';
+      return result;
+    }
+  }
+
+  // The base argument must name a branch: tags, commit ids and dash-leading
+  // values refuse before any judgment.
+  const baseRes = core.resolveBaseRef(o.base, gitTry);
+  if (baseRes.refused) {
+    result.status = 'refused';
+    result.reason = 'base-unresolvable';
+    return result;
+  }
+  const baseName = baseRes.shortName;
+  const localRef = `refs/heads/${baseName}`;
+
+  // Worktree snapshot first: an unreadable listing refuses before any
+  // judgment — every later step keys on it.
+  const worktrees = readWorktrees(gitTry);
+  if (!worktrees.ok) {
+    result.status = 'refused';
+    result.reason = 'worktree-list';
+    return result;
+  }
+
+  // Apply never runs from a linked worktree: the .gos state is shared.
+  if (mode === 'apply' && closeRootIsLinked(gitTry, root) === true) {
+    result.status = 'refused';
+    result.reason = 'linked-worktree';
+    return result;
+  }
+
+  // An in-progress merge, rebase or cherry-pick refuses before any
+  // mutation, in both modes — no verdict is trustworthy mid-operation.
+  const gitDirRes = gitTry(['rev-parse', '--absolute-git-dir']);
+  if (closeInProgress(gitDirRes.ok ? gitDirRes.out.trim() : null)) {
+    result.status = 'refused';
+    result.reason = 'in-progress';
+    return result;
+  }
+
+  // Fetch remote for the base: a remote spelled in the argument wins, else
+  // the branch upstream, else a single remote; two or more remotes carrying
+  // the name at different tips refuse as ambiguous.
+  let remote = baseRes.remote;
+  if (!remote) {
+    const up = gitTry(['config', '--get', `branch.${baseName}.remote`]);
+    if (up.ok) { const v = up.out.trim(); if (v && v !== '.') remote = v; }
+    if (!remote) {
+      const remotes = gitTry(['remote']).ok
+        ? gitTry(['remote']).out.split('\n').map((l) => l.trim()).filter(Boolean).sort()
+        : [];
+      const carriers = remotes
+        .map((r) => ({ r, sha: closeTipOf(gitTry, `refs/remotes/${r}/${baseName}`) }))
+        .filter((c) => c.sha);
+      const tips = new Set(carriers.map((c) => c.sha));
+      if (carriers.length >= 2 && tips.size >= 2) {
+        result.status = 'refused';
+        result.reason = 'ambiguous-remote';
+        return result;
+      }
+      if (carriers.length >= 1) remote = carriers[0].r;
+      else if (remotes.length === 1) remote = remotes[0];
+    }
+  }
+  const remoteRef = remote ? `refs/remotes/${remote}/${baseName}` : null;
+
+  // One fetch per run through the caller's fetch runner; a failed or
+  // drifted fetch reads unknown with zero mutation.
+  if (remote) {
+    let fetchRes = null;
+    try { fetchRes = fetch({ rootDir: root, remote, baseName }); }
+    catch (e) { fetchRes = { ok: false, status: 'git-failed', stderr: String((e && e.message) || e) }; }
+    if (!(fetchRes && fetchRes.ok === true && fetchRes.status === 'ok')) {
+      result.status = 'unknown';
+      result.reason = 'fetch-failed';
+      return result;
+    }
+  }
+  const baseSha = (remote ? closeTipOf(gitTry, remoteRef) : null) || closeTipOf(gitTry, localRef);
+  if (!baseSha) {
+    result.status = 'refused';
+    result.reason = 'base-unresolvable';
+    return result;
+  }
+
+  const sanitize = (t) => core.sanitizeDisplayText(t);
+  const baseSource = (baseRes.remote || remote) ? 'argument' : 'local';
+  const baseFields = () => ({ base_name: baseName, base_source: baseSource, fetch: remote || 'skipped' });
+
+  const task = activeTaskBranch(root);
+  const exemptCtx = exemptionContext('close', worktrees, task, baseName);
+  const underfoot = worktrees.root || null;
+
+  // Judge targets: every local branch in the sweep, the branch underfoot in
+  // the underfoot scope (opts.branch overrides the HEAD read).
+  const targets = [];
+  if (scope === 'underfoot') {
+    const name = typeof o.branch === 'string' && o.branch ? o.branch : underfoot;
+    if (!name) {
+      result.status = 'unknown';
+      result.reason = 'no-branch-underfoot';
+      return result;
+    }
+    targets.push({ branch: name, sha: closeTipOf(gitTry, `refs/heads/${name}`) });
+  } else {
+    const listing = gitTry(['for-each-ref', '--format=%(refname:short)%09%(objectname)', 'refs/heads/']);
+    if (!listing.ok) {
+      result.status = 'unknown';
+      result.reason = 'branch-list';
+      return result;
+    }
+    for (const line of listing.out.split('\n').filter(Boolean)) {
+      const [branch, sha] = line.split('\t');
+      targets.push({ branch, sha });
+    }
+  }
+
+  const rows = [];
+  const deleteSet = [];
+  for (const t of targets) {
+    const row = Object.assign({ branch: sanitize(t.branch), sha: t.sha || null }, baseFields());
+    const exempt = exemptionReason(t.branch, exemptCtx);
+    if (exempt != null) {
+      row.action = 'keep';
+      row.reason = exempt;
+    } else {
+      const judge = core.judgeBranchLanded({ baseSha, branch: t.branch, sha: t.sha, gitTry });
+      if (judge.verdict === 'unknown') {
+        row.action = 'unknown';
+        row.reason = 'judge-unknown';
+      } else if (judge.verdict === 'landed') {
+        row.action = 'would_delete';
+        row.reason = 'content-landed-in-base';
+        deleteSet.push({ branch: t.branch, sha: t.sha, row });
+      } else if (judge.verdict === 'unused') {
+        row.action = 'unused';
+        row.reason = 'unused';
+      } else {
+        row.action = 'pending';
+        row.reason = 'content-not-contained-in-base';
+      }
+    }
+    rows.push(row);
+  }
+  result.rows = rows;
+  const hadCandidates = deleteSet.length > 0;
+  let unknownRow = rows.some((r) => r.action === 'unknown');
+
+  // A missing local base reads its own row; the ref-only fetch creates it.
+  const localBaseMissing = !closeTipOf(gitTry, localRef);
+  if (remote && localBaseMissing) {
+    rows.push(Object.assign({
+      branch: sanitize(baseName),
+      sha: null,
+      action: 'would_create_base',
+      reason: 'base-missing',
+      note: 'branchClose.baseMissing',
+      params: { base: baseName, ref: remoteRef || '' },
+    }, baseFields()));
+  }
+
+  // Where the local base sits decides the fast-forward form: the ref-only
+  // fetch when it is checked out nowhere (creating it when missing), merge
+  // --ff-only in the root worktree, a skip with a row note in a linked or
+  // pinned worktree.
+  const baseInRoot = worktrees.root === baseName;
+  const baseLinked = worktrees.linked.includes(baseName) || worktrees.pinned.includes(baseName);
+  const ffPlan = (() => {
+    if (!remote) return { kind: 'none' };
+    if (localBaseMissing) return { kind: 'create' };
+    if (baseLinked) return { kind: 'skipped' };
+    const anc = gitTry(['merge-base', '--is-ancestor', closeTipOf(gitTry, localRef), baseSha]);
+    if (anc.ok) return { kind: 'ok' };
+    return { kind: 'refused', classification: 'diverged', count: closeLocalOnlyCount(gitTry, baseSha, localRef) };
+  })();
+
+  // The base fast-forward facts land on every row; the create row carries
+  // its own action and, after a creation, the base_created marker.
+  const attachFf = (ff) => {
+    for (const row of rows) {
+      if (ff.kind === 'none') continue;
+      row.base_fast_forward = ff.kind === 'ok' ? 'ok'
+        : (ff.kind === 'created' || ff.kind === 'create') ? 'created'
+          : ff.kind === 'skipped' ? 'skipped' : 'refused';
+      if (ff.kind === 'skipped') {
+        row.note = 'branchClose.ffSkipped';
+        row.params = { base: baseName };
+      } else if (ff.kind === 'refused') {
+        row.ff_class = ff.classification;
+        if (ff.classification === 'diverged') {
+          row.note = 'branchClose.ffDiverged';
+          row.params = { base: baseName, ref: remoteRef || '', n: ff.count == null ? '?' : String(ff.count) };
+        } else if (ff.classification === 'dirty-paths') {
+          row.note = 'branchClose.ffDirty';
+          row.params = { base: baseName, paths: (ff.paths || []).join(', ') };
+        } else {
+          row.note = 'branchClose.ffUnknown';
+          row.params = { base: baseName, reason: ff.reason || '' };
+        }
+      }
+    }
+    const baseRow = rows.find((r) => r.action === 'would_create_base');
+    if (baseRow && ff.kind === 'created') {
+      baseRow.base_created = true;
+      baseRow.note = 'branchClose.baseCreated';
+    }
+  };
+
+  const pendingNames = [];
+  const deleted = [];
+  let ff = ffPlan;
+  let applyRan = false;
+
+  if (mode === 'apply' && !unknownRow) {
+    // The lock lands after the verdict and before the first mutation; a
+    // held lock reads refused with zero mutation.
+    const got = acquireLock();
+    if (!got || got.ok !== true) {
+      attachFf(ffPlan);
+      result.status = 'refused';
+      result.reason = 'lock-held';
+      return result;
+    }
+
+    // HEAD and the delete-set tips are re-read under the lock; a change
+    // turns the touched rows unknown and nothing mutates.
+    const headRes = gitTry(['branch', '--show-current']);
+    const headNow = headRes.ok ? headRes.out.trim() : '';
+    if (underfoot && headNow !== underfoot) {
+      const uRow = rows.find((r) => r.branch === sanitize(underfoot));
+      if (uRow) {
+        uRow.action = 'unknown';
+        uRow.reason = 'head-moved';
+        uRow.note = 'branchClose.headMoved';
+        uRow.params = { branch: sanitize(underfoot) };
+      }
+      unknownRow = true;
+    }
+    for (const d of deleteSet) {
+      const fresh = closeTipOf(gitTry, `refs/heads/${d.branch}`);
+      if (fresh !== d.sha) {
+        d.row.action = 'unknown';
+        d.row.reason = 'tip-moved';
+        d.row.note = 'branchClose.tipMoved';
+        d.row.params = { branch: sanitize(d.branch) };
+        unknownRow = true;
+      }
+    }
+    if (unknownRow) {
+      attachFf(ffPlan);
+      result.status = 'unknown';
+      result.reason = 'changed-under-lock';
+      return result;
+    }
+    if (closeInProgress(gitDirRes.ok ? gitDirRes.out.trim() : null)) {
+      attachFf(ffPlan);
+      result.status = 'refused';
+      result.reason = 'in-progress';
+      return result;
+    }
+
+    // Fast-forward the base three ways; a classified refusal stays a
+    // non-fatal row, an unrecognized one reads unknown and stops.
+    if (ffPlan.kind === 'create' || (ffPlan.kind === 'ok' && !baseInRoot)) {
+      const r = gitTry(['fetch', '.', `${remoteRef}:${localRef}`]);
+      ff = r.ok ? { kind: ffPlan.kind === 'create' ? 'created' : 'ok' } : closeClassifyFf(r.err, localRef, baseSha, gitTry);
+    } else if (ffPlan.kind === 'ok') {
+      const r = gitTry(['merge', '--ff-only', remoteRef]);
+      ff = r.ok ? { kind: 'ok' } : closeClassifyFf(r.err, localRef, baseSha, gitTry);
+    } else {
+      ff = ffPlan;
+    }
+    if (ff.kind === 'refused' && ff.classification === 'unknown') {
+      attachFf(ff);
+      result.status = 'unknown';
+      result.reason = 'fast-forward';
+      return result;
+    }
+    applyRan = true;
+  }
+
+  // The switch gates on the branch underfoot being in this run's delete
+  // set. Dirty paths are intersected with the branch-to-base change set in
+  // both modes; a blocked or refused switch turns that branch pending and
+  // drops it while the other deletions proceed.
+  const underfootIdx = underfoot ? deleteSet.findIndex((d) => d.branch === underfoot) : -1;
+  if (underfootIdx !== -1 && !unknownRow) {
+    const entry = deleteSet[underfootIdx];
+    const dirty = closeDirtyPaths(gitTry);
+    const changed = gitTry(['diff', '--name-only', entry.sha, baseSha]);
+    const changedPaths = changed.ok ? changed.out.split('\n').map((l) => l.trim()).filter(Boolean) : null;
+    const dirtySet = dirty == null ? null : new Set(dirty);
+    const intersect = dirtySet && changedPaths ? changedPaths.filter((p) => dirtySet.has(p)) : null;
+    const dropUnderfoot = (noteKey, params) => {
+      entry.row.action = 'pending';
+      entry.row.reason = 'switch-blocked';
+      entry.row.note = noteKey;
+      entry.row.params = params;
+      deleteSet.splice(underfootIdx, 1);
+      pendingNames.push(entry.branch);
+    };
+    if (intersect == null) {
+      dropUnderfoot('branchClose.switchDirty', { base: baseName, paths: '' });
+    } else if (intersect.length > 0) {
+      dropUnderfoot('branchClose.switchDirty', { base: baseName, paths: intersect.map((p) => sanitize(p)).join(', ') });
+    } else if (applyRan) {
+      const co = gitTry(['checkout', baseName]);
+      if (co.ok) {
+        result.switched = true;
+      } else {
+        dropUnderfoot('branchClose.switchRefused', { base: baseName, reason: closeErrLine(co.err) });
+      }
+    }
+  }
+
+  // Delete the landed branches with the revive ref first, then prune only
+  // the tracking ref of each deleted branch.
+  if (applyRan) {
+    for (const d of deleteSet) {
+      const r = applyDeletion(d.branch, d.sha, gitTry);
+      if (r.ok) {
+        d.row.action = 'applied';
+        d.row.applied = true;
+        deleted.push(d.branch);
+      } else {
+        d.row.applied = false;
+        d.row.errorStage = r.stage;
+        d.row.error = closeErrLine(r.err);
+        d.row.note = 'branchClose.deleteFailed';
+        d.row.params = { branch: sanitize(d.branch), stage: r.stage, reason: d.row.error };
+        pendingNames.push(d.branch);
+      }
+    }
+    for (const name of deleted) closePruneTrackingRef(name, gitTry);
+  }
+
+  attachFf(ff);
+  if (unknownRow) result.status = 'unknown';
+  else if (!hadCandidates) result.status = 'not-landed';
+  else if (mode === 'dry-run') result.status = 'landed';
+  else result.status = pendingNames.length > 0 ? 'partial' : 'landed';
+  result.pending = pendingNames;
+  result.deleted = deleted;
+  return result;
+}
+
+module.exports = { cmdBranch, readWorktrees, exemptionReason, exemptionContext, activeTaskBranch, checkBranchOwnership, closeBranches };

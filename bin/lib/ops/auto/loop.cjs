@@ -56,6 +56,8 @@ const launcher = require('./launcher.cjs');
 const breakerMod = require('./breaker.cjs');
 const spawnrun = require('./spawnrun.cjs');
 const workers = require('./workers.cjs');
+const delivery = require('./delivery.cjs');
+const reap = require('../branch-reap.cjs');
 const core = require('../../core/index.cjs');
 
 // Environment marker identifying a runner-spawned session: in-spawn commands
@@ -380,6 +382,17 @@ function chokedGitRunner(runner, policy) {
     }
     return base(['-c', 'core.hooksPath=/dev/null', ...(Array.isArray(args) ? args : [])], cwd, { env: { LC_ALL: 'C', LANG: 'C' } });
   };
+}
+
+// Runner for the pinned-worktree lifecycle (materialize, heal, recycle):
+// the worktree add/remove/prune verbs live outside both choke policies by
+// design — they mutate only the store's own pin namespace and never touch
+// the network — so handing them the choked runner fails every pin. Hooks
+// stay disabled and the child locale pinned, matching the choke prefix
+// contract; the injected loop runner is not consulted because these calls
+// target the store's worktree namespace, not the repository under test.
+function pinGitRunner(args, cwd) {
+  return loopGitRunner(['-c', 'core.hooksPath=/dev/null', ...(Array.isArray(args) ? args : [])], cwd, { env: { LC_ALL: 'C', LANG: 'C' } });
 }
 
 // Read the task state for one repo root from .gos/state.json. Missing ->
@@ -736,7 +749,7 @@ function runStartRecovery(ctx) {
   if (drain.error) result.errors.push({ step: 'drain', error: String(drain.error) });
 
   try {
-    const pins = workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner });
+    const pins = workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner: pinGitRunner });
     if (pins && Array.isArray(pins.recycled)) result.recycledPins = pins.recycled;
     const failures = pins && Array.isArray(pins.failures) ? pins.failures : [];
     for (const f of failures) {
@@ -1114,7 +1127,7 @@ async function runLoop(opts) {
     try {
       // Lazy pin sweep at run end: every worktree this run materialized (and
       // any a crashed run stranded) recycles; failures never mask the result.
-      workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner });
+      workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner: pinGitRunner });
     } catch { /* best effort */ }
     store.releaseRunLock(rootDir);
   }
@@ -1131,9 +1144,19 @@ function currentBranch(gitRunner, rootDir) {
   return r && r.status === 0 ? String(r.stdout || '').trim() : null;
 }
 
-// Branch posture: refuse detached HEAD (commits could not be attributed to a
-// branch), leave any trunk by creating/joining the per-task work branch.
-function ensureWorkBranch(gitRunner, rootDir, taskId) {
+// Branch posture at loop start. Detached HEAD refuses (commits could not be
+// attributed to a branch). Standing on the base line — the pinned base, else
+// the claim's recorded base, else the trunk names — leaves it by creating or
+// joining the per-task work branch. Any other branch runs the ownership
+// backstop with the pinned fetch: the recorded or claimed branch passes
+// where it stands, a leftover refuses the run without touching a branch, a
+// checkout or the task state, and an unknown verdict passes only the
+// recorded work branch (a stderr note) — the base line never reads unknown,
+// it is judged before the fetch — while every other branch is handled like
+// a trunk checkout whose HEAD is the base: the work branch is cut from HEAD,
+// so commits already on the branch are never moved and the checkout alone
+// never writes .gos state. Every checkout runs through the choked runner.
+function ensureWorkBranch(gitRunner, rootDir, taskId, state, fetchPin) {
   const branch = currentBranch(gitRunner, rootDir);
   if (branch == null) {
     return { ok: false, reason: 'detached-head', guidance: store.guidanceFor('auto.loop.detachedHead') };
@@ -1141,20 +1164,56 @@ function ensureWorkBranch(gitRunner, rootDir, taskId) {
   if (branch === 'HEAD') {
     return { ok: false, reason: 'detached-head', branch, guidance: store.guidanceFor('auto.loop.detachedHead') };
   }
-  if (!core.isTrunkBranchName(branch)) return { ok: true, branch, switched: false };
-  const work = workBranchName(taskId);
-  const exists = gitRunner(['rev-parse', '--verify', '--quiet', work], rootDir);
-  const step = exists && exists.status === 0
-    ? gitRunner(['checkout', work], rootDir)
-    : gitRunner(['checkout', '-b', work], rootDir);
-  if (!step || step.status !== 0) {
+  const rooted = (args) => gitRunner(args, rootDir);
+  const record = store.isPlainObject(state) && store.isPlainObject(state.work_branch) ? state.work_branch : null;
+  const claimBase = record && typeof record.base === 'string' && record.base.trim() ? record.base.trim() : null;
+  const baseRes = core.resolveBaseLine({ gitTry: core.toGitTry(rooted), pin: fetchPin || undefined, claimBase });
+  const cutWorkBranch = (from) => {
+    const work = workBranchName(taskId);
+    const exists = gitRunner(['rev-parse', '--verify', '--quiet', work], rootDir);
+    const step = exists && exists.status === 0
+      ? gitRunner(['checkout', work], rootDir)
+      : gitRunner(['checkout', '-b', work], rootDir);
+    if (!step || step.status !== 0) {
+      return {
+        ok: false, reason: 'work-branch-failed', branch: from, work,
+        detail: String((step && step.stderr) || '').trim() || 'git checkout failed',
+        guidance: store.guidanceFor('auto.loop.workBranchFailed', { branch: from, work }),
+      };
+    }
+    return { ok: true, branch: work, switched: true };
+  };
+  if (!baseRes.refused && baseRes.baseName && branch === baseRes.baseName) {
+    return cutWorkBranch(branch);
+  }
+  const owned = reap.checkBranchOwnership({
+    rootDir,
+    state: store.isPlainObject(state) ? state : null,
+    gitRunner: rooted,
+    fetchRunner: (fo) => delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName, pin: fetchPin || undefined }),
+    spawnMarker: false,
+    pin: fetchPin || undefined,
+  });
+  if (owned.verdict === 'claimed') return { ok: true, branch, switched: false };
+  if (owned.verdict === 'leftover-landed' || owned.verdict === 'leftover-unmerged') {
     return {
-      ok: false, reason: 'work-branch-failed', branch, work,
-      detail: String((step && step.stderr) || '').trim() || 'git checkout failed',
-      guidance: store.guidanceFor('auto.loop.workBranchFailed', { branch, work }),
+      ok: false,
+      reason: 'branch-leftover',
+      branch,
+      guidance: store.guidanceFor('auto.loop.branchLeftover', {
+        branch,
+        base: (owned.params && owned.params.base) || baseRes.baseName || claimBase || core.TRUNK_BRANCH_NAMES[0],
+      }),
     };
   }
-  return { ok: true, branch: work, switched: true };
+  const recordedName = record && typeof record.name === 'string' ? core.decodeBranchName(record.name) : null;
+  if (recordedName && branch === recordedName) {
+    const raw = store.guidanceFor('auto.loop.branchUnknown');
+    const what = core.interpolateOnce(String((raw && raw.what) || 'branch could not be judged'), { branch: core.sanitizeDisplayText(branch) });
+    try { fs.writeSync(2, `⚠ ${core.sanitizeDisplayText(what)}\n`); } catch { /* telemetry only */ }
+    return { ok: true, branch, switched: false };
+  }
+  return cutWorkBranch(branch);
 }
 
 // ---------- the iteration engine ----------
@@ -1252,6 +1311,23 @@ async function drive(ctx) {
   }
   const tableFile = tableLoad.file;
   const dispatchTable = tableLoad.table;
+
+  // Branch posture before the stamp: the checkout the posture step may
+  // perform can never change the table the stamp records. A refusal leaves
+  // through endPre — below this point nothing has stamped, no breaker
+  // exists and no iteration is on the ledger.
+  const pinLoaded = delivery.loadFetchPin(rootDir);
+  const fetchPin = pinLoaded.ok ? pinLoaded.pin : null;
+  const branched = ensureWorkBranch(gitRunner, rootDir, taskId, taskState, fetchPin);
+  if (!branched.ok) {
+    return endPre({
+      ok: false, status: 'refused', reason: branched.reason,
+      branch: branched.branch || null, work: branched.work || null,
+      detail: branched.detail || null, guidance: branched.guidance,
+    });
+  }
+  const loopBranch = branched.branch;
+
   const tableSha = hashFileSha256(tableFile);
   if (tableSha == null) {
     return endPre({ ok: false, status: 'error', reason: 'dispatch-table-unreadable', file: tableFile });
@@ -1277,13 +1353,6 @@ async function drive(ctx) {
     persistRunRecord(base);
     return report(base, { iterations, breaker: breakerView() });
   };
-
-  // Never develop on the trunk: create/join the per-task work branch.
-  const branched = ensureWorkBranch(gitRunner, rootDir, taskId);
-  if (!branched.ok) {
-    return endWith({ ok: false, status: 'refused', reason: branched.reason, branch: branched.branch, work: branched.work || null, detail: branched.detail, guidance: branched.guidance });
-  }
-  const loopBranch = branched.branch;
 
   // Timeout policy (wall/idle): store-config defaults from `auto on
   // --timeout-*`, env overrides still win, fail-closed on malformed values.
@@ -1311,7 +1380,7 @@ async function drive(ctx) {
     if (!pinState.tried) {
       pinState.tried = true;
       if (loopStartCommit) {
-        const m = workers.materializePin(rootDir, { loopStartCommit, gitRunner, runTag: `${runTag}-pin` });
+        const m = workers.materializePin(rootDir, { loopStartCommit, gitRunner: pinGitRunner, runTag: `${runTag}-pin` });
         if (m.ok) pinState.pin = { runTag: m.runTag, rootDir };
         else console.error(`⚠ auto pin: worktree materialization failed (${m.reason}${m.detail ? ': ' + m.detail : ''}) — pinned legs degrade this run`);
       }
@@ -1335,7 +1404,7 @@ async function drive(ctx) {
   const loadLeg = (relPath, liveRequire) => {
     const pin = getPin();
     if (pin) {
-      const r = workers.loadPinnedModuleWithHeal(pin, relPath, { rootDir, gitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget });
+      const r = workers.loadPinnedModuleWithHeal(pin, relPath, { rootDir, gitRunner: pinGitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget });
       if (r.ok) {
         if (r.healed) {
           try { fs.writeSync(2, `pin-heal: runTag=${pin.runTag} heals=${pinBudget.heals}/${pinBudget.cap}\n`); } catch { /* telemetry only */ }
@@ -2018,7 +2087,7 @@ async function scriptIteration(a) {
         catch (e) { leg = { ok: false, reason: 'leg-threw', detail: e instanceof Error ? e.message : String(e) }; }
       } else {
         const loaded = pin
-          ? workers.loadPinnedModuleWithHeal(pin, step.module, { rootDir, gitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget })
+          ? workers.loadPinnedModuleWithHeal(pin, step.module, { rootDir, gitRunner: pinGitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget })
           : { ok: false, reason: 'pin-unavailable' };
         if (loaded.ok) {
           if (loaded.healed) {

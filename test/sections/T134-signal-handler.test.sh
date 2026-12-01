@@ -77,7 +77,7 @@ t134_case() {
   export HOME="$T134_CASE/home"
   export XDG_DATA_HOME="$T134_CASE/xdg"
   cd "$T134_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 # VERIFY-stage fixture with task_head pinned to HEAD (the script stage never

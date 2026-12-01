@@ -29,6 +29,30 @@
 #       tips refuses; agreeing tips resolve through the first carrier
 #   C7  failed rung -- a pinned base that resolves nowhere reports
 #       baseSource naming the rung that failed and a null verdictRef
+#   C8  close routine, apply order -- fetch, fast-forward, switch, delete;
+#       the lock lands after the verdict and before the first mutation and
+#       never in dry-run; refs/reaped/<branch> points at the old tip
+#   C9  switch gate -- HEAD moves only when the branch underfoot is in the
+#       delete set
+#   C10 root vs linked worktree -- the branch underfoot is deleted in the
+#       root worktree and kept in a linked one
+#   C11 a base checked out in a linked worktree is not fast-forwarded; the
+#       deletions proceed
+#   C12 a missing local base is created with a base_created row
+#   C13 a dirty intersecting path refuses the switch and leaves the branch
+#       pending
+#   C14 a diverged base reads diverged and the deletions proceed
+#   C15 an in-progress merge (a .git/MERGE_HEAD file) refuses with zero
+#       mutation
+#   C16 a repository without a remote reports fetch skipped and base_source
+#       local on every row
+#   C17 zero-mutation unknown and refusals -- an unreadable state and a lock
+#       held elsewhere
+#   C18 only the tracking ref of a deleted branch is pruned
+#   C19 the run lock in-process marker -- our own record never blocks while
+#       a planted record naming this pid does
+#   C20 sanitized printing of an escape-sequence branch name, and reap
+#       --apply keeps the landed hand-named branch of an unarchived DONE task
 # Per case: sandbox HOME + XDG_DATA_HOME + a fixture dir under TESTBASE.
 # Standalone-safe: self-provisions env when not under test/run-sections.sh.
 
@@ -63,6 +87,11 @@ t138_contains() {
 t138_eq() {
   local label="$1" expected="$2" actual="$3"
   if [ "$expected" = "$actual" ]; then t138_ok "$label"; else t138_bad "$label (expected: '$expected', got: '$actual')"; fi
+}
+t138_exit() {
+  local label="$1" expected="$2" actual="$3"
+  if [ "$actual" = "$expected" ]; then t138_ok "$label (exit $actual)"; else
+    t138_bad "$label (expected exit $expected, got '${actual:-<none>}')"; fi
 }
 t138_grep() {
   local label="$1" pattern="$2" subject="$3"
@@ -163,6 +192,129 @@ t138_adapt() { # $1=shapes json
     process.stdout.write(JSON.stringify(out));
   ' "$1"
 }
+
+# ---- close routine (C8+) helpers ----------------------------------------
+
+# One closeBranches drive: the spy git runner records every argv and runs
+# real git against the fixture repo; the stub fetch and the stub lock record
+# their calls into the same ordered event list, so call order and the
+# never-passed runner key stay observable. Scenario json keys: {mode, scope,
+# base, branch, lockOk, fetchOk}.
+t138_write_driver() {
+  cat > "$T138_DIR/t138-close-driver.cjs" <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const reap = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/branch-reap.cjs'));
+const root = process.argv[2];
+const sc = JSON.parse(process.argv[3] || '{}');
+const events = [];
+const fetchCalls = [];
+let lockCount = 0;
+const gitRunner = (argv) => {
+  events.push({ kind: 'git', argv });
+  const r = spawnSync('git', argv, {
+    cwd: root, encoding: 'utf8',
+    env: Object.assign({}, process.env, { GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C', LANG: 'C' }),
+    stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
+  });
+  return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
+};
+const fetchRunner = (o) => {
+  events.push({ kind: 'fetch', remote: o && o.remote, baseName: o && o.baseName, runnerPassed: !!(o && Object.prototype.hasOwnProperty.call(o, 'runner')) });
+  fetchCalls.push({ remote: o && o.remote, baseName: o && o.baseName, runnerPassed: !!(o && Object.prototype.hasOwnProperty.call(o, 'runner')) });
+  if (sc.fetchOk === false) return { ok: false, status: 'git-failed', stderr: 'injected fetch failure' };
+  return { ok: true, status: 'ok' };
+};
+const lock = () => {
+  lockCount += 1;
+  events.push({ kind: 'lock' });
+  if (sc.lockOk === false) return { ok: false, reason: 'lock-held' };
+  return { ok: true };
+};
+const opts = { rootDir: root, base: sc.base, mode: sc.mode || 'dry-run', scope: sc.scope || 'sweep', gitRunner, fetchRunner, lock };
+if (sc.branch) opts.branch = sc.branch;
+let result = null;
+let threw = null;
+try { result = reap.closeBranches(opts); } catch (e) { threw = String((e && e.stack) || e); }
+process.stdout.write(JSON.stringify({ result, threw, events, fetch: fetchCalls, lockCalls: lockCount }) + '\n');
+EOF
+}
+
+t138_close() { # $1=repo-dir $2=scenario-json
+  node "$T138_DIR/t138-close-driver.cjs" "$1" "$2"
+}
+
+t138_jget() { # $1=close-json $2=dotted path (numeric segments index arrays)
+  node -e '
+    let v;
+    try { v = JSON.parse(process.argv[1]); } catch { console.log("NO-JSON"); process.exit(0); }
+    let cur = v;
+    for (const p of process.argv[2].split(".")) {
+      if (cur == null) { cur = undefined; break; }
+      cur = Array.isArray(cur) && /^\d+$/.test(p) ? cur[Number(p)] : cur[p];
+    }
+    console.log(cur === undefined ? "NO-FIELD" : (cur !== null && typeof cur === "object" ? JSON.stringify(cur) : String(cur)));
+  ' "$1" "$2"
+}
+
+t138_evindex() { # $1=close-json $2=predicate name → first matching event index
+  node -e '
+    const v = JSON.parse(process.argv[1]);
+    const which = process.argv[2];
+    const mutates = (e) => e.kind === "git" && (
+      (e.argv[0] === "fetch" && e.argv[1] === ".") ||
+      e.argv[0] === "merge" || e.argv[0] === "checkout" || e.argv[0] === "update-ref");
+    const i = v.events.findIndex((e) => (
+      which === "fetch" ? e.kind === "fetch"
+      : which === "lock" ? e.kind === "lock"
+      : which === "mut" ? mutates(e)
+      : e.kind === "git" && e.argv.join(" ").includes(which)));
+    console.log(i === -1 ? "NONE" : String(i));
+  ' "$1" "$2"
+}
+
+t138_evargv() { # $1=close-json $2=index → the argv joined (or the event kind)
+  node -e '
+    const v = JSON.parse(process.argv[1]);
+    const e = v.events[Number(process.argv[2])];
+    console.log(!e ? "NO-EVENT" : (e.argv ? e.argv.join(" ") : e.kind));
+  ' "$1" "$2"
+}
+
+t138_rowfield() { # $1=close-json $2=branch $3=field
+  node -e '
+    const v = JSON.parse(process.argv[1]);
+    const r = ((v.result && v.result.rows) || []).find((x) => x.branch === process.argv[2]);
+    if (!r) { console.log("NO-ROW"); process.exit(0); }
+    const val = r[process.argv[3]];
+    console.log(val === undefined ? "NO-FIELD" : (val !== null && typeof val === "object" ? JSON.stringify(val) : String(val)));
+  ' "$1" "$2" "$3"
+}
+
+t138_allrows() { # $1=close-json $2=field $3=expected → ALL | the differing values
+  node -e '
+    const v = JSON.parse(process.argv[1]);
+    const rows = (v.result && v.result.rows) || [];
+    const ok = rows.length > 0 && rows.every((r) => String(r[process.argv[2]]) === process.argv[3]);
+    console.log(ok ? "ALL" : JSON.stringify(rows.map((r) => r[process.argv[2]])));
+  ' "$1" "$2" "$3"
+}
+
+# Upstream fixture: two commits on main. Clone fixture: a working clone.
+t138_up() { # $1=dir
+  git init -q -b main "$1"
+  git -C "$1" commit -q --allow-empty -m A
+  git -C "$1" commit -q --allow-empty -m B
+}
+t138_clone() { # $1=up $2=dir
+  git clone -q "$1" "$2"
+}
+t138_plain() { # $1=dir — a plain repo (no remote), two commits on main
+  git init -q -b main "$1"
+  git -C "$1" commit -q --allow-empty -m A
+  git -C "$1" commit -q --allow-empty -m B
+}
+
 
 echo "--- C1: single trunk definition + lenient root state read ---"
 t138_case "c1"
@@ -403,6 +555,336 @@ t138_eq "a pinned base that resolves nowhere reports no base name" "null" "$(t13
 t138_eq "the failed rung is named as the base source" "pin" "$(t138_rfield "$C7_OUT" baseSource)"
 t138_eq "the verdict ref is null" "null" "$(t138_rfield "$C7_OUT" verdictRef)"
 t138_eq "a present remote is not fetch-skipped" "false" "$(t138_rfield "$C7_OUT" fetchSkipped)"
+cd "$T138_DIR"
+
+t138_write_driver
+
+echo "--- C8: close routine apply order (fetch, fast-forward, switch, delete) ---"
+t138_case "c8"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C8_OLD="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C8_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C8: no driver throw" "null" "$(t138_jget "$C8_OUT" threw)"
+t138_eq "C8: status is landed" "landed" "$(t138_jget "$C8_OUT" result.status)"
+t138_eq "C8: the fetch runs first through the fetch runner" "origin main" "$(t138_jget "$C8_OUT" fetch.0.remote) $(t138_jget "$C8_OUT" fetch.0.baseName)"
+t138_eq "C8: the fetch call never carries a runner key" "false" "$(t138_jget "$C8_OUT" fetch.0.runnerPassed)"
+C8_FI="$(t138_evindex "$C8_OUT" fetch)"; C8_LI="$(t138_evindex "$C8_OUT" lock)"; C8_MI="$(t138_evindex "$C8_OUT" mut)"
+if [ "$C8_FI" -lt "$C8_LI" ] && [ "$C8_LI" -lt "$C8_MI" ]; then t138_ok "C8: order fetch, verdict, lock, first mutation ($C8_FI < $C8_LI < $C8_MI)"; else
+  t138_bad "C8: order broken (fetch=$C8_FI lock=$C8_LI mut=$C8_MI)"; fi
+t138_eq "C8: the lock is taken once" "1" "$(t138_jget "$C8_OUT" lockCalls)"
+C8_FFI="$(t138_evindex "$C8_OUT" "refs/remotes/origin/main:refs/heads/main")"
+t138_eq "C8: the base fast-forwards by the ref-only fetch form" \
+  "fetch . refs/remotes/origin/main:refs/heads/main" "$(t138_evargv "$C8_OUT" "$C8_FFI")"
+C8_CO="$(t138_evindex "$C8_OUT" "checkout main")"
+if [ "$C8_FFI" -lt "$C8_CO" ]; then t138_ok "C8: the switch follows the fast-forward"; else
+  t138_bad "C8: switch order broken (ff=$C8_FFI checkout=$C8_CO)"; fi
+C8_RI="$(t138_evindex "$C8_OUT" "refs/reaped/auto/w1")"
+C8_DI="$(t138_evindex "$C8_OUT" "update-ref -d refs/heads/auto/w1")"
+if [ "$C8_CO" -lt "$C8_RI" ] && [ "$C8_RI" -lt "$C8_DI" ]; then t138_ok "C8: the deletion follows the switch with the revive ref first"; else
+  t138_bad "C8: deletion order broken (checkout=$C8_CO revive=$C8_RI delete=$C8_DI)"; fi
+t138_eq "C8: switched reports true" "true" "$(t138_jget "$C8_OUT" result.switched)"
+t138_eq "C8: deleted names the branch underfoot" "auto/w1" "$(t138_jget "$C8_OUT" result.deleted.0)"
+t138_eq "C8: the deleted row reads applied" "applied" "$(t138_jget "$C8_OUT" result.rows.0.action)"
+t138_eq "C8: refs/reaped/auto/w1 points at the old tip" "$C8_OLD" "$(git -C "$T138_CASE/repo" rev-parse refs/reaped/auto/w1 2>/dev/null)"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null; then t138_bad "C8: auto/w1 should be deleted"; else t138_ok "C8: auto/w1 is deleted"; fi
+t138_eq "C8: HEAD moved to the base" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+
+# Dry-run sibling: same world, nothing mutates, no lock.
+t138_case "c8dry"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C8D_OLD="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C8D_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"dry-run","base":"origin/main"}')"
+t138_eq "C8 dry: status is landed" "landed" "$(t138_jget "$C8D_OUT" result.status)"
+t138_eq "C8 dry: the lock is never taken" "0" "$(t138_jget "$C8D_OUT" lockCalls)"
+t138_eq "C8 dry: no mutating git call" "NONE" "$(t138_evindex "$C8D_OUT" mut)"
+t138_eq "C8 dry: the row reads would_delete" "would_delete" "$(t138_jget "$C8D_OUT" result.rows.0.action)"
+t138_eq "C8 dry: pending stays empty" "0" "$(t138_jget "$C8D_OUT" result.pending.length)"
+t138_eq "C8 dry: the branch survives at its tip" "$C8D_OLD" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C9: HEAD moves only when the branch underfoot is in the delete set ---"
+t138_case "c9"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/old HEAD~1
+git -C "$T138_CASE/repo" checkout -q -b auto/open
+echo open > open.txt && git -C "$T138_CASE/repo" add open.txt
+git -C "$T138_CASE/repo" commit -q -m openwork
+C9_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C9: status is landed" "landed" "$(t138_jget "$C9_OUT" result.status)"
+t138_eq "C9: HEAD never moves (no checkout call)" "NONE" "$(t138_evindex "$C9_OUT" "checkout ")"
+t138_eq "C9: switched stays false" "false" "$(t138_jget "$C9_OUT" result.switched)"
+t138_eq "C9: the landed bystander is deleted" "auto/old" "$(t138_jget "$C9_OUT" result.deleted.0)"
+t138_eq "C9: the branch underfoot stays" "auto/open" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_eq "C9: the underfoot row reads pending" "pending" "$(t138_rowfield "$C9_OUT" auto/open action)"
+cd "$T138_DIR"
+
+echo "--- C10: underfoot deleted in the root worktree, kept in a linked one ---"
+t138_case "c10"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+git -C "$T138_CASE/repo" worktree add -q "$T138_CASE/wt" -b auto/linked >/dev/null 2>&1
+C10_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C10: status is landed" "landed" "$(t138_jget "$C10_OUT" result.status)"
+t138_eq "C10: the root-worktree branch underfoot is deleted" "auto/w1" "$(t138_jget "$C10_OUT" result.deleted.0)"
+t138_eq "C10: HEAD moved to the base" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_eq "C10: the linked-worktree branch reads keep" "keep" "$(t138_rowfield "$C10_OUT" auto/linked action)"
+t138_eq "C10: the keep reason is worktree-checked-out" "worktree-checked-out" "$(t138_rowfield "$C10_OUT" auto/linked reason)"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/linked >/dev/null; then t138_ok "C10: the linked-worktree branch survives"; else t138_bad "C10: the linked-worktree branch was deleted"; fi
+cd "$T138_DIR"
+
+echo "--- C11: a base checked out in a linked worktree is not fast-forwarded ---"
+t138_case "c11"
+t138_up "$T138_CASE/up"
+git -C "$T138_CASE/up" commit -q --allow-empty -m C
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" fetch -q origin
+git -C "$T138_CASE/repo" checkout -q -b auto/open
+echo open > open.txt && git -C "$T138_CASE/repo" add open.txt
+git -C "$T138_CASE/repo" commit -q -m openwork
+git -C "$T138_CASE/repo" branch -q auto/old origin/main~1
+git -C "$T138_CASE/repo" worktree add -q "$T138_CASE/wt" main >/dev/null 2>&1
+C11_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/main)"
+C11_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C11: status is landed" "landed" "$(t138_jget "$C11_OUT" result.status)"
+t138_eq "C11: the base reads base_fast_forward skipped" "skipped" "$(t138_jget "$C11_OUT" result.rows.0.base_fast_forward)"
+t138_grep "C11: the skipped row names the note key" "branchClose.ffSkipped" "$C11_OUT"
+t138_eq "C11: the local base is not fast-forwarded" "$C11_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/main)"
+t138_eq "C11: no ref-only fetch touched the local base" "NONE" "$(t138_evindex "$C11_OUT" "refs/remotes/origin/main:refs/heads/main")"
+t138_eq "C11: the deletions proceed" "auto/old" "$(t138_jget "$C11_OUT" result.deleted.0)"
+t138_eq "C11: switched stays false" "false" "$(t138_jget "$C11_OUT" result.switched)"
+cd "$T138_DIR"
+
+echo "--- C12: a missing local base is created with a base_created row ---"
+t138_case "c12"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+git -C "$T138_CASE/repo" branch -q -D main
+C12_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C12: status is landed" "landed" "$(t138_jget "$C12_OUT" result.status)"
+t138_eq "C12: the base row reads would_create_base" "would_create_base" "$(t138_rowfield "$C12_OUT" main action)"
+t138_eq "C12: the created base carries base_created" "true" "$(t138_rowfield "$C12_OUT" main base_created)"
+C12_NEW="$(git -C "$T138_CASE/repo" rev-parse refs/heads/main 2>/dev/null)"
+C12_REM="$(git -C "$T138_CASE/repo" rev-parse refs/remotes/origin/main)"
+t138_eq "C12: the local base now exists at the remote tip" "$C12_REM" "$C12_NEW"
+t138_eq "C12: the branch underfoot is still retired" "auto/w1" "$(t138_jget "$C12_OUT" result.deleted.0)"
+t138_eq "C12: HEAD moved to the created base" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_grep "C12: the row text carries base_created" "base_created" "$C12_OUT"
+cd "$T138_DIR"
+
+echo "--- C13: a dirty intersecting path refuses the switch, branch pending ---"
+t138_case "c13"
+git init -q -b main "$T138_CASE/up"
+git -C "$T138_CASE/up" commit -q --allow-empty -m A
+echo base > "$T138_CASE/up/f.txt"
+git -C "$T138_CASE/up" add f.txt
+git -C "$T138_CASE/up" commit -q -m B
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" branch -q auto/old HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+echo dirty > "$T138_CASE/repo/f.txt"
+C13_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C13: status is partial" "partial" "$(t138_jget "$C13_OUT" result.status)"
+t138_eq "C13: the underfoot row reads pending" "pending" "$(t138_rowfield "$C13_OUT" auto/w1 action)"
+t138_eq "C13: the underfoot row names the dirty-switch note" "branchClose.switchDirty" "$(t138_rowfield "$C13_OUT" auto/w1 note)"
+t138_eq "C13: the branch underfoot is not deleted" "auto/w1" "$(git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null && echo auto/w1 || echo GONE)"
+t138_eq "C13: the dirty file still reads dirty" "?? f.txt" "$(git -C "$T138_CASE/repo" status --porcelain | head -1)"
+t138_eq "C13: the other landed branch is deleted" "auto/old" "$(t138_jget "$C13_OUT" result.deleted.0)"
+t138_eq "C13: pending names the blocked branch" "auto/w1" "$(t138_jget "$C13_OUT" result.pending.0)"
+t138_eq "C13: switched stays false" "false" "$(t138_jget "$C13_OUT" result.switched)"
+cd "$T138_DIR"
+
+echo "--- C14: a diverged base reads diverged and the deletions proceed ---"
+t138_case "c14"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/up" commit -q --allow-empty -m C
+git -C "$T138_CASE/repo" checkout -q main
+echo local > local.txt && git -C "$T138_CASE/repo" add local.txt
+git -C "$T138_CASE/repo" commit -q -m D
+git -C "$T138_CASE/repo" fetch -q origin
+git -C "$T138_CASE/repo" branch -q auto/old origin/main~1
+C14_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/main)"
+C14_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C14: status is landed" "landed" "$(t138_jget "$C14_OUT" result.status)"
+t138_eq "C14: the base reads base_fast_forward refused" "refused" "$(t138_jget "$C14_OUT" result.rows.0.base_fast_forward)"
+t138_eq "C14: the refusal is classified diverged" "diverged" "$(t138_jget "$C14_OUT" result.rows.0.ff_class)"
+t138_grep "C14: the diverged row names the note key" "branchClose.ffDiverged" "$C14_OUT"
+t138_eq "C14: the local base keeps its tip" "$C14_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/main)"
+t138_eq "C14: the deletions proceed" "auto/old" "$(t138_jget "$C14_OUT" result.deleted.0)"
+cd "$T138_DIR"
+
+echo "--- C15: an in-progress merge refuses with zero mutation ---"
+t138_case "c15"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+git -C "$T138_CASE/repo" rev-parse HEAD > "$T138_CASE/repo/.git/MERGE_HEAD"
+C15_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C15_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C15: status is refused" "refused" "$(t138_jget "$C15_OUT" result.status)"
+t138_eq "C15: the reason is in-progress" "in-progress" "$(t138_jget "$C15_OUT" result.reason)"
+t138_eq "C15: no fetch ran" "0" "$(t138_jget "$C15_OUT" fetch.length)"
+t138_eq "C15: no lock was taken" "0" "$(t138_jget "$C15_OUT" lockCalls)"
+t138_eq "C15: no mutating git call" "NONE" "$(t138_evindex "$C15_OUT" mut)"
+t138_eq "C15: zero mutation keeps the branch" "$C15_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C16: a repository without a remote reports fetch skipped, base local ---"
+t138_case "c16"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+C16_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"dry-run","base":"main"}')"
+t138_eq "C16: status is landed" "landed" "$(t138_jget "$C16_OUT" result.status)"
+t138_eq "C16: the fetch runner is never called" "0" "$(t138_jget "$C16_OUT" fetch.length)"
+t138_eq "C16: every row reads fetch skipped" "ALL" "$(t138_allrows "$C16_OUT" fetch skipped)"
+t138_eq "C16: every row reads base_source local" "ALL" "$(t138_allrows "$C16_OUT" base_source local)"
+t138_eq "C16: the landed branch reads would_delete" "would_delete" "$(t138_jget "$C16_OUT" result.rows.0.action)"
+cd "$T138_DIR"
+
+echo "--- C17: an unreadable state and a held lock mutate nothing ---"
+t138_case "c17"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+mkdir -p "$T138_CASE/repo/.gos"
+printf 'not json {{{' > "$T138_CASE/repo/.gos/state.json"
+C17A_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C17A_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"main"}')"
+t138_eq "C17a: status is unknown" "unknown" "$(t138_jget "$C17A_OUT" result.status)"
+t138_eq "C17a: the reason is state-unreadable" "state-unreadable" "$(t138_jget "$C17A_OUT" result.reason)"
+t138_eq "C17a: no rows were judged" "0" "$(t138_jget "$C17A_OUT" result.rows.length)"
+t138_eq "C17a: the lock is never taken" "0" "$(t138_jget "$C17A_OUT" lockCalls)"
+t138_eq "C17a: zero mutation keeps the branch" "$C17A_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+
+t138_case "c17held"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C17B_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C17B_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"main","lockOk":false}')"
+t138_eq "C17b: status is refused" "refused" "$(t138_jget "$C17B_OUT" result.status)"
+t138_eq "C17b: the reason is lock-held" "lock-held" "$(t138_jget "$C17B_OUT" result.reason)"
+t138_eq "C17b: the verdict still ran (rows exist)" "would_delete" "$(t138_jget "$C17B_OUT" result.rows.0.action)"
+t138_eq "C17b: no mutating git call" "NONE" "$(t138_evindex "$C17B_OUT" mut)"
+t138_eq "C17b: zero mutation keeps the branch" "$C17B_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C18: only the tracking ref of a deleted branch is pruned ---"
+t138_case "c18"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" push -q -u origin auto/w1:auto/w1
+git -C "$T138_CASE/repo" push -q origin auto/w1:auto/stale
+git -C "$T138_CASE/repo" fetch -q origin
+git -C "$T138_CASE/repo" checkout -q main
+C18_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C18: status is landed" "landed" "$(t138_jget "$C18_OUT" result.status)"
+t138_eq "C18: the branch is deleted" "auto/w1" "$(t138_jget "$C18_OUT" result.deleted.0)"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/remotes/origin/auto/w1 >/dev/null; then
+  t138_bad "C18: the deleted branch's tracking ref should be pruned"
+else
+  t138_ok "C18: the deleted branch's tracking ref is pruned"
+fi
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/remotes/origin/auto/stale >/dev/null; then
+  t138_ok "C18: an unrelated tracking ref survives"
+else
+  t138_bad "C18: the unrelated tracking ref was wrongly pruned"
+fi
+cd "$T138_DIR"
+
+echo "--- C19: the run lock in-process marker ---"
+t138_case "c19a"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/c19a HEAD~1
+cat > "$T138_CASE/repo/c19a.cjs" <<'EOF'
+const path = require('path');
+const store = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/auto/store.cjs'));
+const reap = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/branch-reap.cjs'));
+const got = store.acquireRunLock({ rootDir: process.cwd() });
+if (!got.ok) { console.log('LOCK-REFUSED'); process.exit(0); }
+try {
+  reap.cmdBranch(['reap', '--apply', '--base', 'main']);
+  console.log('C19A-APPLIED');
+} finally { store.releaseRunLock(process.cwd()); }
+EOF
+C19A_RC=0
+( cd "$T138_CASE/repo" && node c19a.cjs > c19a-out.txt 2> c19a-err.txt ) || C19A_RC=$?
+t138_eq "C19a: reap --apply under our own run lock runs clean (exit 0)" "0" "$C19A_RC"
+t138_grep "C19a: the run completed" "C19A-APPLIED" "$(cat "$T138_CASE/repo/c19a-out.txt")"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/c19a >/dev/null; then
+  t138_bad "C19a: the branch should be deleted by apply"
+else
+  t138_ok "C19a: our own run-lock record does not block the apply"
+fi
+
+t138_case "c19b"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/c19b HEAD~1
+cat > "$T138_CASE/repo/c19b.cjs" <<'EOF'
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const store = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/auto/store.cjs'));
+const reap = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/branch-reap.cjs'));
+const dir = store.storeRoot(process.cwd());
+fs.mkdirSync(dir, { recursive: true });
+let boot = null;
+try { boot = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { /* unavailable */ }
+const rec = {
+  pid: process.pid, hostname: os.hostname(), boot_id: boot,
+  started_at: new Date().toISOString(), heartbeat_at: new Date().toISOString(),
+  clone_path: process.cwd(),
+};
+fs.writeFileSync(path.join(dir, 'run.lock'), JSON.stringify(rec) + '\n');
+reap.cmdBranch(['reap', '--apply', '--base', 'main']);
+console.log('C19B-UNEXPECTED');
+EOF
+C19B_RC=0
+( cd "$T138_CASE/repo" && node c19b.cjs > c19b-out.txt 2> c19b-err.txt ) || C19B_RC=$?
+t138_eq "C19b: a planted record naming this pid without the marker blocks (exit 1)" "1" "$C19B_RC"
+t138_grep "C19b: the refusal names the live holder" "a live auto run lock is held by pid" "$(cat "$T138_CASE/repo/c19b-err.txt")"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/c19b >/dev/null; then
+  t138_ok "C19b: the forged record blocks the apply (branch survives)"
+else
+  t138_bad "C19b: the forged record did not block"
+fi
+cd "$T138_DIR"
+
+echo "--- C20: sanitized printing and the reap hand-named keep ---"
+t138_case "c20a"
+t138_plain "$T138_CASE/repo"
+C20A_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"dry-run","scope":"underfoot","base":"main","branch":"esc\u001b[31mname"}')"
+t138_eq "C20a: the escape-sequence row prints sanitized" "escname" "$(t138_jget "$C20A_OUT" result.rows.0.branch)"
+if printf '%s' "$C20A_OUT" | grep -q "$(printf '\033')"; then t138_bad "C20a: an escape byte leaked into the output"; else t138_ok "C20a: no escape byte in the output"; fi
+cd "$T138_DIR"
+
+t138_case "c20b"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q feature/hand HEAD~1
+mkdir -p "$T138_CASE/repo/.gos"
+printf '{"schema_version":6,"decisions":[],"requirements":[],"current_stage":"DONE","work_branch":{"name":"feature%%2Fhand","tip":null,"mode":"claimed","base":"main","baseTip":null}}' > "$T138_CASE/repo/.gos/state.json"
+( cd "$T138_CASE/repo" && node "$GOS" branch reap --apply --base main > c20b-out.txt 2>/dev/null ); C20B_RC=$?
+t138_exit "C20b: reap --apply runs clean with the unarchived DONE state (exit 0)" 0 "$C20B_RC"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/feature/hand >/dev/null; then
+  t138_ok "C20b: the landed hand-named branch of an unarchived DONE task survives"
+else
+  t138_bad "C20b: the unarchived DONE hand-named branch was deleted"
+fi
+t138_contains "C20b: the keep reason is active-task-unarchived" "active-task-unarchived" "$(cat "$T138_CASE/repo/c20b-out.txt")"
 cd "$T138_DIR"
 
 echo "--- T138 summary: $PASS passed, $FAIL failed ---"

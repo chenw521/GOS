@@ -83,7 +83,7 @@ t123_case() {
   export HOME="$T123_CASE/home"
   export XDG_DATA_HOME="$T123_CASE/xdg"
   cd "$T123_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 t123_state() { # $1=current_stage

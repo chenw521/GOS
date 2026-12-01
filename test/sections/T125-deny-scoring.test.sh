@@ -72,7 +72,7 @@ t125_case() {
   export HOME="$T125_CASE/home"
   export XDG_DATA_HOME="$T125_CASE/xdg"
   cd "$T125_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 t125_state() { # $1=current_stage $2=level (default 1) $3=extra json fields

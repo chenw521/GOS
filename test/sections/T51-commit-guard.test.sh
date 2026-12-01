@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # gos-map:fn bin/lib/task/commit.cjs#fn:cmdCommit
 # gos-map:cmd commit
-# commit generator guard bundle + ADD_PATHS expansion
+# commit generator guard bundle + ADD_PATHS expansion + landed-branch guard
 # Cases: A=empty-commit guard (duplicate run) B=CJK subject guard
 #        C=--subject english escape hatch D=git-failure state rollback
 #        E=ADD_PATHS static assertions F=no --allow-empty
+#        L=landed-branch commit guard (L1 ship wording at Lv3
+#          L2 verify wording at Lv2 L3 DONE without completed_at
+#          L4 DONE with completed_at L5 squash-merged refused
+#          L6 fresh unrecorded auto/<task-id> passes L7 fresh hand-named passes
+#          L8 recorded branch moved past its claim tip, all contained, refused
+#          L9 pinned develop base decides L10 unknown verdict warns and passes
+#          L11 no network verb in the injected runner L12 refreeze still legal)
 T51_DIR=""
 
 t51_setup() {
@@ -165,6 +172,255 @@ JRC2=0; node "$GOS" commit think >/dev/null 2>&1 || JRC2=$?
 assert_exit "J3 adjacent commit think succeeds" 0 "$JRC2"
 JS2=$(git show HEAD:.gos/state.json | python3 -c "import json,sys;s=json.load(sys.stdin);print('%s|%s' % (s.get('current_stage'), ','.join(s.get('completed_stages',[]))))")
 assert_contains "J4 destination is past the committed stage with backfill" "BUILD|INTENT,THINK" "$JS2"
+t51_teardown
+
+# ===== L: landed-branch commit guard =====
+# cmdCommit is driven from a node heredoc with deps.gitRunner injected (the
+# recording runner writes every argv it sees to ./guard-verbs.json); the
+# fixture repos sit under per-case sandbox HOME + XDG_DATA_HOME so a fetch
+# pin written for one case never leaks into another.
+
+t51_setup
+
+t51_case() { # $1=name -- sandbox HOME + XDG_DATA_HOME + repo on main
+  T51_CASE="$T51_DIR/g-$1"
+  mkdir -p "$T51_CASE/home" "$T51_CASE/xdg" "$T51_CASE/repo"
+  export HOME="$T51_CASE/home"
+  export XDG_DATA_HOME="$T51_CASE/xdg"
+  cd "$T51_CASE/repo" || exit 1
+  git init -q -b main .
+  git commit -q --allow-empty -m A
+  printf '.gos/state.json\n.gos/.lock\n.gos/cache/\n' > .gitignore
+  git add .gitignore && git commit -q -m gi
+}
+
+t51_record_branch() { # $1=encoded-name $2=tip-or-null $3=base-or-null $4=baseTip-or-null
+  node -e '
+    const fs = require("fs");
+    const p = ".gos/state.json";
+    const s = JSON.parse(fs.readFileSync(p, "utf8"));
+    const v = (x) => (x === "null" ? null : x);
+    s.work_branch = { name: process.argv[1], tip: v(process.argv[2]), mode: "claimed", base: v(process.argv[3]), baseTip: v(process.argv[4]) };
+    fs.writeFileSync(p, JSON.stringify(s, null, 2));
+  ' "$1" "$2" "$3" "$4"
+}
+
+t51_patch_stage() { # $1=current_stage $2=completed_at-or-null
+  node -e '
+    const fs = require("fs");
+    const p = ".gos/state.json";
+    const s = JSON.parse(fs.readFileSync(p, "utf8"));
+    s.current_stage = process.argv[1];
+    if (process.argv[2] !== "null") s.completed_at = process.argv[2];
+    fs.writeFileSync(p, JSON.stringify(s, null, 2));
+  ' "$1" "$2"
+}
+
+t51_landed_branch() { # $1=branch $2=base-branch -- cut $1 from $2, one own
+                      # commit at the claim, grow one commit past it, then
+                      # ff-merge everything into the base and return to $1:
+                      # the tip sits in the base and past its claim-time tip;
+                      # leaves T51_CLAIM_TIP / T51_BASE_TIP
+  git checkout -q -b "$1" "$2"
+  git commit -q --allow-empty -m "$1-claim"
+  T51_CLAIM_TIP="$(git rev-parse HEAD)"
+  git commit -q --allow-empty -m "$1-tip"
+  T51_BASE_TIP="$(git rev-parse "$2")"
+  git checkout -q "$2" && git merge -q --ff-only "$1"
+  git checkout -q "$1"
+}
+
+t51_drive() { # $@... -- run cmdCommit with the recording injected runner
+  printf '[]' > guard-verbs.json
+  G51_ARGS="$*" node <<'T51DRIVE'
+const fs = require('fs');
+const { cmdCommit } = require(process.env.GOS_ROOT + '/bin/lib/task/commit.cjs');
+const { spawnSync } = require('child_process');
+const verbs = [];
+const gitRunner = (args) => {
+  verbs.push(args.join(' '));
+  fs.writeFileSync('guard-verbs.json', JSON.stringify(verbs));
+  return spawnSync('git', args, { encoding: 'utf8' });
+};
+cmdCommit(process.env.G51_ARGS.split(' ').filter(Boolean), { gitRunner });
+T51DRIVE
+}
+
+t51_write_pin() { # $1=base-branch -- write a fetch pin naming $1
+  node -e '
+    const delivery = require(process.env.GOS_ROOT + "/bin/lib/ops/auto/delivery.cjs");
+    const pin = {
+      remote: "origin",
+      base: process.argv[1],
+      carriedOnRemote: false,
+      remoteUrl: "https://example.invalid/gos-t51-pin.git",
+      configKeys: {},
+      credentialHelper: null,
+      hooksSha256: "a".repeat(64),
+      pinnedAtIso: new Date().toISOString(),
+    };
+    const r = delivery.writeFetchPin(pin, process.cwd());
+    if (!r.ok) { console.error("pin write failed: " + JSON.stringify(r)); process.exit(1); }
+  ' "$1"
+}
+
+# --- L1: ship wording row at Lv3, refusal hygiene (state + index frozen) ---
+t51_case ship-row
+node "$GOS" init 3 "t51 landed ship guard" >/dev/null 2>&1
+t51_landed_branch feat/shipguard main
+t51_record_branch "feat%2Fshipguard" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+t51_patch_stage SHIP null
+SHA_L1="$(t51_state_sha)"; IDX_L1="$(git diff --cached)"
+set +e; LOUT=$(t51_drive ship 2>&1); LRC=$?; set -e
+assert_exit "L1 ship on a landed branch exits 4" 4 "$LRC"
+assert_contains "L1 marker line present" "gos: branch-landed" "$LOUT"
+assert_contains "L1 ship wording row" "ship refused" "$LOUT"
+assert_contains "L1 refusal names gos archive" "gos archive" "$LOUT"
+assert_eq "L1 state.json byte-identical after refusal" "$SHA_L1" "$(t51_state_sha)"
+assert_eq "L1 staged set byte-identical after refusal" "$IDX_L1" "$(git diff --cached)"
+VERBS_L1="$(cat guard-verbs.json 2>/dev/null || printf '[]')"
+t51_teardown
+
+# --- L2: verify wording row at Lv2 ---
+t51_setup; t51_case verify-row
+node "$GOS" init 2 "t51 landed verify guard" >/dev/null 2>&1
+t51_landed_branch feat/verifyguard main
+t51_record_branch "feat%2Fverifyguard" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+t51_patch_stage VERIFY null
+set +e; LOUT=$(t51_drive verify 2>&1); LRC=$?; set -e
+assert_exit "L2 verify on a landed branch exits 4" 4 "$LRC"
+assert_contains "L2 marker line present" "gos: branch-landed" "$LOUT"
+assert_contains "L2 verify wording row" "verify refused" "$LOUT"
+t51_teardown
+
+# --- L3: DONE without completed_at names gos archive ---
+t51_setup; t51_case done-row
+node "$GOS" init 2 "t51 landed done guard" >/dev/null 2>&1
+t51_landed_branch feat/doneguard main
+t51_record_branch "feat%2Fdoneguard" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+t51_patch_stage DONE null
+set +e; LOUT=$(t51_drive verify 2>&1); LRC=$?; set -e
+assert_exit "L3 commit at DONE without completed_at exits 4" 4 "$LRC"
+assert_contains "L3 marker line present" "gos: branch-landed" "$LOUT"
+assert_contains "L3 DONE wording row" "without completed_at" "$LOUT"
+assert_contains "L3 refusal names gos archive" "gos archive" "$LOUT"
+t51_teardown
+
+# --- L4: DONE with completed_at names gos branch close --apply ---
+t51_setup; t51_case archived-row
+node "$GOS" init 2 "t51 landed archived guard" >/dev/null 2>&1
+t51_landed_branch feat/archguard main
+t51_record_branch "feat%2Farchguard" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+t51_patch_stage DONE "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+set +e; LOUT=$(t51_drive verify 2>&1); LRC=$?; set -e
+assert_exit "L4 commit at DONE with completed_at exits 4" 4 "$LRC"
+assert_contains "L4 marker line present" "gos: branch-landed" "$LOUT"
+assert_contains "L4 archived wording row" "the task is archived" "$LOUT"
+assert_contains "L4 refusal names branch close --apply with the base" "gos branch close --apply --base main" "$LOUT"
+t51_teardown
+
+# --- L5: squash-merged branch is refused (tree facts, not ancestry) ---
+t51_setup; t51_case squash-row
+node "$GOS" init 1 "t51 squash landed guard" >/dev/null 2>&1
+git checkout -q -b feat/squashy
+echo squash-work > squash.txt && git add squash.txt && git commit -q -m sq-work
+SQ_CLAIM="$(git rev-parse HEAD)"
+SQ_BASE="$(git rev-parse main)"
+git checkout -q main
+git merge --squash feat/squashy >/dev/null && git commit -q -m "squash sq-work"
+git checkout -q feat/squashy
+t51_record_branch "feat%2Fsquashy" "$SQ_CLAIM" main "$SQ_BASE"
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L5 squash-merged branch refused" 4 "$LRC"
+assert_contains "L5 marker line present" "gos: branch-landed" "$LOUT"
+t51_teardown
+
+# --- L6: fresh unrecorded auto/<task-id> with no commit passes ---
+t51_setup; t51_case fresh-auto
+node "$GOS" init 1 "t51 fresh auto branch pass" >/dev/null 2>&1
+TID="$(node -e 'const core=require(process.env.GOS_ROOT+"/bin/lib/core/index.cjs");const s=JSON.parse(require("fs").readFileSync(".gos/state.json","utf8"));console.log(core.currentTaskId(s))')"
+git checkout -q -b "auto/$TID"
+HEAD_L6="$(git rev-parse HEAD)"
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L6 fresh unrecorded auto/<task-id> passes" 0 "$LRC"
+if echo "$LOUT" | grep -q "branch-landed"; then
+  echo "  ✗ L6 no refusal marker on a fresh branch"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ L6 no refusal marker on a fresh branch"; PASS=$((PASS+1))
+fi
+assert_eq "L6 HEAD advanced (commit created)" "0" "$([ "$(git rev-parse HEAD)" != "$HEAD_L6" ] && echo 0 || echo 1)"
+t51_teardown
+
+# --- L7: fresh unrecorded hand-named branch with no commit passes ---
+t51_setup; t51_case fresh-hand
+node "$GOS" init 1 "t51 fresh hand branch pass" >/dev/null 2>&1
+git checkout -q -b feat/handfresh
+HEAD_L7="$(git rev-parse HEAD)"
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L7 fresh unrecorded hand-named branch passes" 0 "$LRC"
+assert_eq "L7 HEAD advanced (commit created)" "0" "$([ "$(git rev-parse HEAD)" != "$HEAD_L7" ] && echo 0 || echo 1)"
+t51_teardown
+
+# --- L8: recorded branch moved past its claim-time tip, every commit
+#         contained in the base, is refused ---
+t51_setup; t51_case moved-claim
+node "$GOS" init 1 "t51 moved claim guard" >/dev/null 2>&1
+t51_landed_branch feat/moved main
+t51_record_branch "feat%2Fmoved" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L8 recorded branch moved past its claim tip with all commits contained is refused" 4 "$LRC"
+assert_contains "L8 marker line present" "gos: branch-landed" "$LOUT"
+t51_teardown
+
+# --- L9: a pinned develop base decides when no trunk name resolves ---
+t51_setup; t51_case pin-develop
+node "$GOS" init 1 "t51 pinned develop guard" >/dev/null 2>&1
+git branch -m main develop
+t51_landed_branch feat/pinland develop
+t51_record_branch "feat%2Fpinland" "$T51_CLAIM_TIP" null null
+t51_write_pin develop
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L9 commit on a landed branch over the pinned develop base exits 4" 4 "$LRC"
+assert_contains "L9 marker line present" "gos: branch-landed" "$LOUT"
+assert_contains "L9 refusal row names the pinned base develop" "develop" "$LOUT"
+t51_teardown
+
+# --- L10: an unknown verdict passes with a warning ---
+t51_setup; t51_case unknown-pass
+node "$GOS" init 1 "t51 unknown verdict pass" >/dev/null 2>&1
+git checkout -q -b feat/unk
+SHA_U1="$(git rev-parse main)"
+git commit -q --allow-empty -m unk-own
+git remote add origin https://example.invalid/t51u.git
+git remote add fork https://example.invalid/t51f.git
+git update-ref refs/remotes/origin/main "$SHA_U1"
+git update-ref refs/remotes/fork/main "$(git rev-parse HEAD)"
+HEAD_L10="$(git rev-parse HEAD)"
+set +e; LOUT=$(t51_drive intent 2>&1); LRC=$?; set -e
+assert_exit "L10 ambiguous base reads unknown and passes" 0 "$LRC"
+assert_contains "L10 warning names the unreadable base" "could not read the base" "$LOUT"
+assert_eq "L10 HEAD advanced (commit created)" "0" "$([ "$(git rev-parse HEAD)" != "$HEAD_L10" ] && echo 0 || echo 1)"
+t51_teardown
+
+# --- L11: the injected runner records no network verb on the refusal path
+#          (the verb log saved from the L1 refusal drive) ---
+if grep -qE '^(fetch|push|pull|ls-remote)( |$)' <<<"$VERBS_L1"; then
+  echo "  ✗ L11 no network verb in the injected runner"; FAIL=$((FAIL+1))
+elif grep -qE '"rev-parse' <<<"$VERBS_L1"; then
+  echo "  ✓ L11 no network verb in the injected runner"; PASS=$((PASS+1))
+else
+  echo "  ✗ L11 verb log is empty (the guard never ran)"; FAIL=$((FAIL+1))
+fi
+
+# --- L12: gos commit think --refreeze on a landed branch still exits 0 ---
+t51_setup; t51_case refreeze-legal
+node "$GOS" init 3 "t51 refreeze on landed" >/dev/null 2>&1
+t51_landed_branch feat/refreezy main
+t51_record_branch "feat%2Frefreezy" "$T51_CLAIM_TIP" main "$T51_BASE_TIP"
+RSP="$(python3 -c "import json;print(json.load(open('.gos/state.json'))['spec_path'])")"
+mkdir -p "$(dirname "$RSP")"; printf '# Spec\n\nrefreeze landed spec\n' > "$RSP"
+set +e; LOUT=$(t51_drive think --refreeze 2>&1); LRC=$?; set -e
+assert_exit "L12 refreeze on a landed branch exits 0 (no commit created)" 0 "$LRC"
 t51_teardown
 
 echo "--- T51 summary: $PASS passed, $FAIL failed ---"

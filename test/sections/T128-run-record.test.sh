@@ -66,7 +66,7 @@ t128_case() {
   export HOME="$T128_CASE/home"
   export XDG_DATA_HOME="$T128_CASE/xdg"
   cd "$T128_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 # ---------------------------------------------------------------- C1 --

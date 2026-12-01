@@ -855,4 +855,23 @@ module.exports = {
   'commitLanded.done': 'branch \'{branch}\' has landed in \'{base}\' and the task is at DONE without completed_at — archive the task first with `gos archive`',
   'commitLanded.doneArchived': 'branch \'{branch}\' has landed in \'{base}\' and the task is archived — close it with `gos branch close --apply --base {base}`',
   'commitLanded.unknown': 'the landed guard could not read the base \'{base}\' — the commit proceeds with this warning',
+
+ // ---- branch close routine row notes (the shared close routine behind the
+ // close verb and the loop-side triggers; callers render the keys with
+ // interpolateOnce over sanitized params) ----
+  'branchClose.stateUnreadable': 'the task state at this root is unreadable — the close reads unknown and changes nothing ({reason})',
+  'branchClose.noBranchUnderfoot': 'no branch underfoot to close (detached HEAD)',
+  'branchClose.baseMissing': 'the local base \'{base}\' is missing — it would be created from {ref}',
+  'branchClose.baseCreated': 'the local base \'{base}\' was created from {ref}',
+  'branchClose.ffSkipped': 'the base \'{base}\' is checked out in a linked worktree — the fast-forward is skipped',
+  'branchClose.ffDiverged': 'the base \'{base}\' diverged from {ref}: {n} local-only commit(s) — the deletions proceed',
+  'branchClose.ffDirty': 'the fast-forward of \'{base}\' was refused by dirty paths: {paths}',
+  'branchClose.ffUnknown': 'the fast-forward of \'{base}\' was refused: {reason}',
+  'branchClose.switchDirty': 'the switch to \'{base}\' was refused — dirty paths intersect the branch change set: {paths}',
+  'branchClose.switchRefused': 'the switch to \'{base}\' was refused: {reason}',
+  'branchClose.tipMoved': '\'{branch}\' moved while the close ran — its row reads unknown and nothing is deleted',
+  'branchClose.headMoved': 'HEAD moved while the close ran — the branch underfoot reads unknown',
+  'branchClose.deleteFailed': 'the deletion of \'{branch}\' failed at {stage}: {reason}',
+  'branchClose.fetchFailed': 'the fetch of {remote}/{base} failed — the close reads unknown and changes nothing: {reason}',
+  'branchClose.intentCorrupt': 'the branch-close intent record is unreadable and is ignored: {path}',
 };

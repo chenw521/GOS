@@ -1364,6 +1364,14 @@ function releaseRunLock(rootDir) {
   return { ok: true };
 }
 
+// In-process ownership marker for the run lock: true only while THIS
+// process holds it (acquireRunLock succeeded here and has not been
+// released). A run-lock record naming this pid without this marker is a
+// forged or foreign holder and still blocks.
+function holdsRunLockInProcess() {
+  return _lockHeldPath != null;
+}
+
 // Parsed lock record or null (absent/unreadable) — status surfaces use this.
 function readRunLock(rootDir) {
   const lp = lockPath(rootDir);
@@ -1958,6 +1966,7 @@ module.exports = {
   releaseRunLock,
   readRunLock,
   breakRunLock,
+  holdsRunLockInProcess,
   registerSpawn,
   removeSpawn,
   listSpawnEntries,

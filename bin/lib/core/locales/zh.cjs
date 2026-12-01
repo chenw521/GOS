@@ -845,4 +845,22 @@ module.exports = {
   'commitLanded.done': '分支 \'{branch}\' 已落入 \'{base}\' 且任务处于 DONE 未写 completed_at——先用 {cmd:archive} 归档任务',
   'commitLanded.doneArchived': '分支 \'{branch}\' 已落入 \'{base}\' 且任务已归档——用 {cmd:branch} close --apply --base {base} 关闭它',
   'commitLanded.unknown': 'landed 守卫无法读取基准 \'{base}\'——本次提交放行，仅作警告',
+
+ // ---- branch close 例程行注记（close 动词与 loop 侧触发共用的关闭例程；
+ // 调用方以 interpolateOnce 渲染，参数先过净化） ----
+  'branchClose.stateUnreadable': '此根目录的任务状态不可读——关闭按 unknown 处理，不做任何改动（{reason}）',
+  'branchClose.noBranchUnderfoot': '脚下没有可关闭的分支（HEAD 处于游离状态）',
+  'branchClose.baseMissing': '本地基准分支 \'{base}\' 不存在——将从 {ref} 创建',
+  'branchClose.baseCreated': '已从 {ref} 创建本地基准分支 \'{base}\'',
+  'branchClose.ffSkipped': '基准 \'{base}\' 被某个链接工作树检出——跳过快进',
+  'branchClose.ffDiverged': '基准 \'{base}\' 与 {ref} 分叉：本地领先 {n} 个提交——删除照常进行',
+  'branchClose.ffDirty': '\'{base}\' 的快进被脏路径阻止：{paths}',
+  'branchClose.ffUnknown': '\'{base}\' 的快进被拒：{reason}',
+  'branchClose.switchDirty': '切换到 \'{base}\' 被拒——脏路径与分支改动集相交：{paths}',
+  'branchClose.switchRefused': '切换到 \'{base}\' 被拒：{reason}',
+  'branchClose.tipMoved': '\'{branch}\' 在关闭运行期间移动——该行按 unknown 处理，不做删除',
+  'branchClose.headMoved': '关闭运行期间 HEAD 移动——脚下分支按 unknown 处理',
+  'branchClose.deleteFailed': '删除 \'{branch}\' 在 {stage} 阶段失败：{reason}',
+  'branchClose.fetchFailed': '{remote}/{base} 的 fetch 失败——关闭按 unknown 处理，不做任何改动：{reason}',
+  'branchClose.intentCorrupt': 'branch-close 意图记录不可读，已忽略：{path}',
 };
