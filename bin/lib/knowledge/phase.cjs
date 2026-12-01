@@ -267,6 +267,9 @@ function cmdPhase(args) {
       ? state.task_head_history.filter((r) => r && typeof r === 'object')
       : [];
     fresh.task_head_history = [...prevRows, { sha: headSha, at: new Date().toISOString(), what: prevRows.length ? 're-claim' : 'claim' }];
+    // Branch close loop: the replaced holder state's work-branch record
+    // rides into the claimed phase state (same carry discipline as init).
+    core.carryWorkBranchRecord(state, fresh);
     core.writeState(fresh);
     phases[n].status = 'active';
     core.saveProject(project);

@@ -697,6 +697,188 @@ function verifyFetchPin(pinned, current) {
   return drift;
 }
 
+// ---------- read-only fetch primitives ----------
+
+// Program handed to GIT_ASKPASS and SSH_ASKPASS on the pinned fetch: exits 1
+// so a credential prompt always fails instead of blocking or answering.
+const FAILING_ASKPASS_PROGRAM = '/bin/false';
+
+// Ceiling for one fetch call: a wedged remote cannot hold the caller longer.
+const FETCH_TIMEOUT_CEILING_MS = 60 * 1000;
+
+// Clamp a caller timeout onto the ceiling; absent or invalid reads the
+// ceiling itself.
+function fetchTimeoutCeiling(timeoutMs) {
+  const n = Number(timeoutMs);
+  if (!Number.isFinite(n) || n <= 0) return FETCH_TIMEOUT_CEILING_MS;
+  return Math.min(Math.floor(n), FETCH_TIMEOUT_CEILING_MS);
+}
+
+// Default spawn for both fetch primitives: caller-built argv/env, the
+// clamped timeout applied here.
+function defaultFetchRunner(argv, cwd, env, timeoutMs) {
+  return spawnSync('git', argv, { encoding: 'utf8', cwd, env, timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// Environment for the pinned fetch: the privileged neutralization plus
+// askpass programs that fail and the locale pinned to C so git output
+// parses regardless of the ambient locale.
+function pinnedFetchEnv(baseEnv) {
+  return {
+    ...privilegedGitEnv(baseEnv),
+    GIT_ASKPASS: FAILING_ASKPASS_PROGRAM,
+    SSH_ASKPASS: FAILING_ASKPASS_PROGRAM,
+    LC_ALL: 'C',
+    LANG: 'C',
+  };
+}
+
+// The program-valued config keys emptied on the pinned fetch command line:
+// values that name a program to execute or rewrite the fetch URL.
+function fetchProgramKeyNeutralized(key, remote) {
+  const k = String(key || '').toLowerCase();
+  const dot = k.indexOf('.');
+  if (dot < 0) return false;
+  const sec = k.slice(0, dot);
+  const rest = k.slice(dot + 1);
+  if (sec === 'core' && ['sshcommand', 'gitproxy', 'askpass', 'fsmonitor', 'alternaterefscommand'].includes(rest)) return true;
+  if (sec === 'url' && (rest.endsWith('.insteadof') || rest.endsWith('.pushinsteadof'))) return true;
+  if (sec === 'protocol' && rest.endsWith('.allow')) return true;
+  if (sec === 'remote' && rest.startsWith(`${remote}.`)) {
+    const leaf = rest.slice(remote.length + 1);
+    return ['uploadpack', 'receivepack', 'vcs'].includes(leaf);
+  }
+  return false;
+}
+
+// Command-line -c entries for the pinned fetch: the pinned credential helper
+// passed explicitly, every recorded program-valued key emptied.
+function pinnedFetchConfigArgs(pin) {
+  const out = [];
+  if (typeof pin.credentialHelper === 'string') out.push('-c', `credential.helper=${pin.credentialHelper}`);
+  for (const key of Object.keys(pin.configKeys || {})) {
+    if (!fetchProgramKeyNeutralized(key, pin.remote)) continue;
+    out.push('-c', `${key}=`);
+  }
+  return out;
+}
+
+// Local-only re-capture for pin verification: remote URL, the fixed config
+// key set and the hooks fingerprint. No ls-remote leg — the remote HEAD is
+// never part of the comparison and the fetch itself stays the only network
+// call.
+function captureFetchPinLocal(gitRunner, rootDir, remote) {
+  const urlRes = gitRunner(['config', '--get', `remote.${remote}.url`], rootDir);
+  const remoteUrl = urlRes && urlRes.status === 0 ? String(urlRes.stdout || '').trim() : '';
+  const configKeys = captureFetchPinConfigKeys(gitRunner, rootDir, remote);
+  const credentialHelper = Object.prototype.hasOwnProperty.call(configKeys, 'credential.helper')
+    ? configKeys['credential.helper']
+    : null;
+  const gitDir = resolveGitDir(gitRunner, rootDir);
+  const hooksDir = gitDir ? resolveHooksDir(gitRunner, rootDir, gitDir) : null;
+  const fp = hooksDir ? hooksFingerprint(rootDir, hooksDir) : { hooksSha256: '' };
+  return {
+    remote,
+    base: '',
+    carriedOnRemote: false,
+    remoteUrl,
+    configKeys,
+    credentialHelper,
+    hooksSha256: fp.hooksSha256,
+    pinnedAtIso: '',
+  };
+}
+
+// Repositories whose pinned-fetch drift already produced an env-class
+// breaker record in this process: one record per repository, repeats add
+// nothing.
+const fetchDriftBreakerRoots = new Set();
+
+function recordFetchDriftBreakerOnce(rootDir) {
+  if (fetchDriftBreakerRoots.has(rootDir)) return { ok: true, once: true };
+  fetchDriftBreakerRoots.add(rootDir);
+  return store.recordBreaker({ cls: 'env' }, rootDir);
+}
+
+// The fetch of the command-line forms, in the user's own environment: the
+// hooks prefix ahead of the explicit-refspec fetch, only GIT_TERMINAL_PROMPT
+// forced, the user's config and env otherwise live. Options: rootDir,
+// remote, baseName (a `remote/name` value strips the remote prefix), runner,
+// timeoutMs, env. Returns { ok, status, rc, stdout, stderr, argv, drift }
+// and never exits.
+function runUserFetch(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
+  const timeoutMs = fetchTimeoutCeiling(opts.timeoutMs);
+  const exec = typeof opts.runner === 'function'
+    ? opts.runner
+    : (argv, cwd, env) => defaultFetchRunner(argv, cwd, env, timeoutMs);
+  const remote = String(opts.remote || 'origin');
+  let carried = String(opts.baseName || '');
+  if (carried.startsWith(`${remote}/`)) carried = carried.slice(remote.length + 1);
+  const argv = privilegedGitArgs(['fetch', '--no-recurse-submodules', remote, `+refs/heads/${carried}:refs/remotes/${remote}/${carried}`]);
+  const env = { ...(opts.env || process.env), GIT_TERMINAL_PROMPT: '0' };
+  const res = exec(argv, rootDir, env);
+  return {
+    ok: !!(res && res.status === 0),
+    status: res && res.status === 0 ? 'ok' : 'git-failed',
+    rc: res ? res.status : null,
+    stdout: String((res && res.stdout) || ''),
+    stderr: String((res && res.stderr) || ''),
+    argv,
+    drift: null,
+  };
+}
+
+// The loop's fetch: the loaded pin (or an explicitly passed one) is
+// re-verified against a local re-capture with every pre-flight git call on
+// the injected runner; a missing pin or any drift reads unknown and aborts
+// before the network into at most one env-class breaker record. The fetch
+// itself carries the pinned remote and base, the program-valued pinned keys
+// emptied on the command line, the pinned credential helper passed
+// explicitly and the failing-askpass sanitized environment. Options:
+// rootDir, remote, baseName (unused — the pin's recorded facts govern), pin
+// (optional, bypasses the store-root read), runner, timeoutMs, env. Returns
+// { ok, status, reason, stdout, stderr }.
+function runPinnedFetch(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
+  const timeoutMs = fetchTimeoutCeiling(opts.timeoutMs);
+  const exec = typeof opts.runner === 'function'
+    ? opts.runner
+    : (argv, cwd, env) => defaultFetchRunner(argv, cwd, env, timeoutMs);
+  let pin = store.isPlainObject(opts.pin) && validFetchPin(opts.pin) ? opts.pin : null;
+  if (!pin) {
+    const loaded = loadFetchPin(rootDir);
+    if (!loaded.ok) {
+      return { ok: false, status: 'unknown', reason: loaded.reason, stdout: '', stderr: '' };
+    }
+    pin = loaded.pin;
+  }
+  const gitRunner = (args, cwd) => exec(args, cwd, privilegedGitEnv(process.env));
+  const fresh = captureFetchPinLocal(gitRunner, rootDir, pin.remote);
+  const drift = verifyFetchPin(pin, fresh);
+  if (drift) {
+    const rec = recordFetchDriftBreakerOnce(rootDir);
+    return {
+      ok: false, status: 'unknown', reason: 'drift', drift,
+      stdout: '', stderr: '',
+      breaker: rec && rec.ok ? { ok: true, record: rec.record } : { ok: false, reason: rec && rec.reason },
+    };
+  }
+  let carried = pin.base;
+  if (carried.startsWith(`${pin.remote}/`)) carried = carried.slice(pin.remote.length + 1);
+  const fetchArgs = ['fetch', '--no-recurse-submodules', pin.remote, `+refs/heads/${carried}:refs/remotes/${pin.remote}/${carried}`];
+  const argv = privilegedGitArgs(pinnedFetchConfigArgs(pin).concat(fetchArgs));
+  const res = exec(argv, rootDir, pinnedFetchEnv(opts.env || process.env));
+  const ok = !!(res && res.status === 0);
+  return {
+    ok,
+    status: ok ? 'ok' : 'git-failed',
+    reason: null,
+    stdout: String((res && res.stdout) || ''),
+    stderr: String((res && res.stderr) || ''),
+  };
+}
+
 module.exports = {
   PROBE_HOST,
   PROBE_STATES,
@@ -718,4 +900,6 @@ module.exports = {
   writeFetchPin,
   loadFetchPin,
   verifyFetchPin,
+  runUserFetch,
+  runPinnedFetch,
 };

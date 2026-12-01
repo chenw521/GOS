@@ -59,6 +59,14 @@
 #           store root (remote/base/carried/URL/fixed config keys/hooks sha);
 #           dash-leading values are refused, uncalled bases record
 #           carried=false, and verifyFetchPin drifts on pinned keys only
+#   fetch-run    the two read-only fetch primitives: runUserFetch and
+#           runPinnedFetch really fetch a bare origin (tracking ref appears
+#           and moves with no injected result), a planted program-key set
+#           reads unknown:drift into at most one env breaker with the
+#           planted programs never running, the pinned argv starts with the
+#           hooksPath prefix and carries the pinned helper plus emptied
+#           program keys, and the pinned env overrides askpass to a failing
+#           program while the user fetch keeps the user's own environment
 #   plansnap  D3  wave-field freeze validation: frozen task entries carry
 #           `wave` on multi-wave plans; gapped/duplicate wave numbering and
 #           unsafe declared paths (.git/**, absolute, '..' segments, hooks/**)
@@ -1689,6 +1697,167 @@ FP2_OUT="$(node run-fp2.cjs 2>&1 | tail -n 1)"
 t105_eq "fetch-pin: uncalled base records carriedOnRemote=false; verifyFetchPin drifts on a changed pinned key and ignores an unrelated one" "OK" "$FP2_OUT"
 FP_USAGE="$(node -e "const en=require(process.env.GOS_ROOT+'/bin/lib/core/locales/en.cjs');const zh=require(process.env.GOS_ROOT+'/bin/lib/core/locales/zh.cjs');const ok=[en,zh].every((c)=>String(c['auto.cli.on.usage']).includes('--base')&&String(c['auto.cli.subs']).includes('--base'));console.log(ok?'OK':'BAD');")"
 t105_eq "fetch-pin: en and zh usage strings name --base" "OK" "$FP_USAGE"
+
+# ------------------------------------------------------------ fetch-run --
+t105_case ffetch
+git init -q --bare "$T105_CASE/origin.git"
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin work:main
+mkdir -p "$T105_CASE/evil"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-helper" > "$T105_CASE/evil/fake-helper"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-askpass" > "$T105_CASE/evil/fake-askpass"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-uploadpack" > "$T105_CASE/evil/fake-uploadpack"
+chmod +x "$T105_CASE/evil/fake-helper" "$T105_CASE/evil/fake-askpass" "$T105_CASE/evil/fake-uploadpack"
+cat > run-ff.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+if (!store.load(rootDir).ok) store.create({ mode: 'on', rootDir });
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const remoteSha = () => {
+  const r = git(['rev-parse', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const headSha = () => String(git(['rev-parse', 'work']).stdout || '').trim();
+// pin the clean facts before anything is planted
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('pin write failed');
+// runUserFetch really fetches: the tracking ref appears with no injected result
+const u1 = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!u1.ok || u1.status !== 'ok') problems.push('runUserFetch failed: ' + u1.status + ' ' + String(u1.stderr).slice(0, 120));
+if (remoteSha() !== headSha()) problems.push('runUserFetch did not bring the tracking ref');
+// runPinnedFetch really fetches: the ref moves on the second push
+const p1 = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!p1.ok || p1.status !== 'ok') problems.push('runPinnedFetch failed: ' + p1.status + ':' + p1.reason + ' ' + String(p1.stderr).slice(0, 120));
+git(['commit', '-q', '--allow-empty', '-m', 'second']);
+git(['push', '-q', 'origin', 'work:main']);
+const u2 = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!u2.ok || remoteSha() !== headSha()) problems.push('runUserFetch ref did not move on the second push');
+const p2 = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!p2.ok || p2.status !== 'ok') problems.push('runPinnedFetch failed on the second push: ' + p2.status + ':' + p2.reason);
+if (remoteSha() !== headSha()) problems.push('runPinnedFetch ref did not move');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK|' + remoteSha());
+EOF
+FF_OUT="$(node run-ff.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: runUserFetch and runPinnedFetch really fetch — tracking ref appears and moves with no injected result" "OK|$(git rev-parse work)" "$FF_OUT"
+cat > run-ffd.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const remoteSha = () => {
+  const r = git(['rev-parse', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const atFetchSha = remoteSha();
+// a fourth commit is created directly in the bare origin (commit-tree works
+// bare), so only a real fetch could move the tracking ref off atFetchSha
+const originPath = path.join(path.dirname(rootDir), 'origin.git');
+const c4 = spawnSync('git', ['-C', originPath, 'commit-tree', '-p', 'refs/heads/main', 'refs/heads/main^{tree}', '-m', 'fourth'], { encoding: 'utf8' });
+const c4sha = String(c4.stdout || '').trim();
+if (c4.status !== 0 || !c4sha) problems.push('origin commit-tree failed');
+else {
+  spawnSync('git', ['-C', originPath, 'update-ref', 'refs/heads/main', c4sha], { encoding: 'utf8' });
+}
+// plant program-valued keys after the pin from run-ff: drift aborts the
+// pinned fetch before any git fetch runs and the planted programs never run
+git(['config', 'credential.helper', path.join(path.dirname(rootDir), 'evil', 'fake-helper')]);
+git(['config', 'core.askPass', path.join(path.dirname(rootDir), 'evil', 'fake-askpass')]);
+git(['config', 'remote.origin.uploadpack', path.join(path.dirname(rootDir), 'evil', 'fake-uploadpack')]);
+git(['config', 'url.file:///t105-ffetch-evil.insteadOf', process.env.T105_ORIGIN_URL]);
+const st0 = store.load(rootDir);
+const envBefore = st0.ok ? st0.store.breaker.records.filter((r) => r.cls === 'env').length : -1;
+for (let i = 0; i < 3; i++) {
+  const r = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+  if (r.ok || r.status !== 'unknown' || r.reason !== 'drift') problems.push('call ' + i + ' not unknown:drift (' + r.status + ':' + r.reason + ')');
+}
+const st1 = store.load(rootDir);
+const envAfter = st1.ok ? st1.store.breaker.records.filter((r) => r.cls === 'env').length : -1;
+if (envAfter !== envBefore + 1) problems.push('env breaker count ' + envBefore + ' -> ' + envAfter + ' (want exactly one)');
+for (const marker of ['marker-helper', 'marker-askpass', 'marker-uploadpack']) {
+  if (fs.existsSync(path.join(path.dirname(rootDir), 'evil', marker))) problems.push('planted program ran: ' + marker);
+}
+if (remoteSha() !== atFetchSha || remoteSha() === c4sha) problems.push('pinned fetch ran despite drift: tracking ref moved');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FFD_OUT="$(T105_ORIGIN_URL="$(git -C "$T105_CASE/repo" remote get-url origin)" node run-ffd.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: planted helper/askPass/uploadpack/insteadOf reads unknown:drift on every call, one env breaker after three, planted programs never ran, ref unmoved" "OK" "$FFD_OUT"
+cat > run-ffa.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const evil = path.join(path.dirname(rootDir), 'evil');
+const helperValue = path.join(evil, 'fake-helper');
+// plant the program keys, then pin: the pin now records them, the pre-flight
+// is clean and the argv must neutralize every one of them
+git(['config', 'credential.helper', helperValue]);
+git(['config', 'core.askPass', path.join(evil, 'fake-askpass')]);
+git(['config', 'remote.origin.uploadpack', path.join(evil, 'fake-uploadpack')]);
+git(['config', 'url.file:///t105-ffetch-evil.insteadOf', process.env.T105_ORIGIN_URL]);
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('re-pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('re-pin write failed');
+const calls = [];
+// the injected runner records every call, serves the pre-flight config
+// reads with real git output and fakes only the network fetch leg
+const runner = (argv, cwd, env) => {
+  calls.push({ argv: [...argv], env: { ...env } });
+  if (argv.includes('fetch')) return { status: 0, stdout: '', stderr: '' };
+  return spawnSync('git', argv, { cwd, env, encoding: 'utf8' });
+};
+const pf = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main', runner });
+if (!pf.ok || pf.status !== 'ok') problems.push('pinned fetch under clean re-pin not ok: ' + pf.status + ':' + pf.reason);
+if (calls.length < 2) problems.push('pre-flight config reads did not go through the injected runner');
+const fetchCall = calls.find((c) => c.argv.includes('fetch'));
+if (!fetchCall) problems.push('no fetch call captured');
+else {
+  const a = fetchCall.argv;
+  if (a[0] !== '-c' || a[1] !== 'core.hooksPath=/dev/null') problems.push('pinned argv does not start with the hooksPath prefix: ' + a.slice(0, 2).join(' '));
+  if (!a.includes('-c') || !a.includes('credential.helper=' + helperValue)) problems.push('pinned helper not passed: ' + a.join(' '));
+  if (!a.includes('core.askpass=')) problems.push('core.askPass not emptied');
+  if (!a.includes('remote.origin.uploadpack=')) problems.push('uploadpack not emptied');
+  if (!a.includes('url.file:///t105-ffetch-evil.insteadof=')) problems.push('recorded insteadOf key not emptied');
+  const fi = a.indexOf('fetch');
+  const shape = a.slice(fi).join(' ');
+  if (shape !== 'fetch --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main') problems.push('fetch shape wrong: ' + shape);
+  const e = fetchCall.env;
+  if (e.GIT_ASKPASS !== e.SSH_ASKPASS) problems.push('askpass vars differ');
+  if (spawnSync(e.GIT_ASKPASS, [], { encoding: 'utf8' }).status !== 1) problems.push('askpass program does not exit 1');
+  if (e.GIT_ASKPASS === helperValue) problems.push('env carries the pinned helper as askpass');
+  if (e.LC_ALL !== 'C' || e.LANG !== 'C') problems.push('locale not pinned to C');
+  if (e.GIT_TERMINAL_PROMPT !== '0' || e.GIT_CONFIG_GLOBAL !== '/dev/null' || e.GIT_CONFIG_SYSTEM !== '/dev/null') problems.push('pinned env not sanitized');
+}
+calls.length = 0;
+const uf = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main', runner });
+if (!uf.ok || uf.status !== 'ok') problems.push('user fetch not ok: ' + uf.status);
+const uc = calls[calls.length - 1];
+if (!uc) problems.push('user fetch produced no call');
+else {
+  if (uc.argv[0] !== '-c' || uc.argv[1] !== 'core.hooksPath=/dev/null') problems.push('user argv does not start with the hooksPath prefix');
+  const fi = uc.argv.indexOf('fetch');
+  if (uc.argv.slice(fi).join(' ') !== 'fetch --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main') problems.push('user fetch shape wrong: ' + uc.argv.join(' '));
+  if (uc.env.GIT_TERMINAL_PROMPT !== '0') problems.push('user env missing GIT_TERMINAL_PROMPT=0');
+  if (uc.env.GIT_ASKPASS !== process.env.GIT_ASKPASS) problems.push('user env overrode the ambient askpass');
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FFA_OUT="$(T105_ORIGIN_URL="$(git -C "$T105_CASE/repo" remote get-url origin)" node run-ffa.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: pinned argv carries hooksPath prefix + pinned helper + emptied program keys; env overrides askpass to a failing program; user fetch keeps the user's own env" "OK" "$FFA_OUT"
 
 echo "--- T105 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

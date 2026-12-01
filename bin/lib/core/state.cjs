@@ -321,6 +321,14 @@ function validateState(s, mode) {
       }
     });
   }
+  // Work-branch records (branch close loop): optional; when present the full
+  // shape must validate — an undecodable name invalidates the state.
+  if (s.work_branch !== undefined && s.work_branch !== null) {
+    errs.push(...validateWorkBranchRecord(s.work_branch, 'state.json:work_branch'));
+  }
+  if (s.previous_work_branch !== undefined && s.previous_work_branch !== null) {
+    errs.push(...validateWorkBranchRecord(s.previous_work_branch, 'state.json:previous_work_branch'));
+  }
   if (s.schema_version !== undefined && s.schema_version > STATE_SCHEMA_VERSION) {
     const hint = `state.json:schema_version: ${s.schema_version} > known ${STATE_SCHEMA_VERSION} — upgrade GOS (npm i -g github:chenw521/GOS), or this state was written by a newer CLI`;
     if (mode === 'fail') { fsio.die(hint, 3); }
@@ -1165,6 +1173,78 @@ function isTrunkBranchName(name) {
   return TRUNK_BRANCH_NAMES.includes(name);
 }
 
+// Branch-name codec for work-branch records: branch names may carry
+// non-ASCII, percent signs or slashes; state.json stores the URI-encoded
+// form so every consumer sees a single opaque token.
+function encodeBranchName(name) {
+  if (typeof name !== 'string' || name.length === 0) return null;
+  try {
+    return encodeURIComponent(name);
+  } catch {
+    return null;
+  }
+}
+
+// Inverse of encodeBranchName: null on undecodable input or when the decoded
+// name re-encodes to a different string (the input was not codec output).
+function decodeBranchName(encoded) {
+  if (typeof encoded !== 'string' || encoded.length === 0) return null;
+  let name;
+  try {
+    name = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+  return encodeBranchName(name) === encoded ? name : null;
+}
+
+// Work-branch record: the task's development branch as stamped by the close
+// loop. name is the URI-encoded branch name (encodeBranchName); tip is the
+// branch sha at claim time or null; mode is 'claimed' (branch created for
+// the task) or 'kept' (branch adopted); base/baseTip record the trunk the
+// branch grew from at claim time or null. Lives on state.json as work_branch
+// (active task) and previous_work_branch (carried across a task replacement
+// until the close loop retires the branch).
+const WORK_BRANCH_MODES = Object.freeze(['claimed', 'kept']);
+const SHA_LIKE_RE = /^[0-9a-f]{7,40}$/;
+
+function isShaLike(v) {
+  return typeof v === 'string' && SHA_LIKE_RE.test(v);
+}
+
+// Record schema errors; empty array = valid. An undecodable name fails here,
+// which invalidates the whole state through validateState.
+function validateWorkBranchRecord(rec, where) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return [`${where}: object required`];
+  const errs = [];
+  if (typeof rec.name !== 'string' || rec.name.length === 0) errs.push(`${where}.name: non-empty encoded string required`);
+  else if (decodeBranchName(rec.name) === null) errs.push(`${where}.name: does not decode ('${rec.name}')`);
+  if (rec.tip !== null && !isShaLike(rec.tip)) {
+    errs.push(`${where}.tip: null or sha-like string required (got ${JSON.stringify(rec.tip) ?? 'undefined'})`);
+  }
+  if (!WORK_BRANCH_MODES.includes(rec.mode)) {
+    errs.push(`${where}.mode: must be claimed|kept (got ${JSON.stringify(rec.mode) ?? 'undefined'})`);
+  }
+  if (rec.base !== null && typeof rec.base !== 'string') {
+    errs.push(`${where}.base: null or string required (got ${JSON.stringify(rec.base) ?? 'undefined'})`);
+  }
+  if (rec.baseTip !== null && !isShaLike(rec.baseTip)) {
+    errs.push(`${where}.baseTip: null or sha-like string required (got ${JSON.stringify(rec.baseTip) ?? 'undefined'})`);
+  }
+  return errs;
+}
+
+// Carry the work-branch record across a task replacement: the replaced
+// task's own record wins, else the one it had carried in; either lands on
+// the fresh state as previous_work_branch so the close loop can still retire
+// the branch. A record that fails validation is dropped, not carried.
+function carryWorkBranchRecord(prev, fresh) {
+  const cand = (prev && prev.work_branch) || (prev && prev.previous_work_branch) || null;
+  if (!cand || validateWorkBranchRecord(cand, 'previous_work_branch').length) return fresh;
+  fresh.previous_work_branch = { ...cand };
+  return fresh;
+}
+
 const COMMANDS = {
   'next': {
     desc: 'guided: what to do right now', class: 'read', aliases: [], core: false,
@@ -1574,6 +1654,11 @@ module.exports = {
   NO_CMD_KEY,
   TRUNK_BRANCH_NAMES,
   isTrunkBranchName,
+  encodeBranchName,
+  decodeBranchName,
+  WORK_BRANCH_MODES,
+  validateWorkBranchRecord,
+  carryWorkBranchRecord,
   COMMANDS,
   validateDecision,
   validateRequirement,

@@ -819,6 +819,8 @@ module.exports = {
   'branchReap.err.baseValue': 'branch reap: --base needs a value (got none or a flag) — {usage}',
   'branchReap.err.noRepo': 'branch reap: not a git work tree — run from inside the repository being reaped',
   'branchReap.err.baseMissing': 'branch reap: base ref \'{base}\' does not resolve to a commit — fetch first or point --base at an existing ref',
+  'branchReap.err.baseNotBranch': 'branch reap: --base \'{base}\' must name a branch — only refs/heads/<name> or refs/remotes/<remote>/<name> resolve; tags and commit ids are refused',
+  'branchReap.err.baseDash': 'branch reap: --base needs a branch name — a value starting with a dash (\'{base}\') is refused',
   'branchReap.err.replaceRefs': 'branch reap: refusing — refs/replace/* is non-empty ({n} ref(s)): replace refs rewrite history and could fake the content-landed verdict; remove them and re-run',
   'branchReap.err.grafts': 'branch reap: refusing — info/grafts is non-empty: grafts rewrite history and could fake the content-landed verdict; remove the grafts file and re-run',
   'branchReap.err.runLockLive': 'branch reap --apply: refusing — a live auto run lock is held by pid {pid} on {host}: reaping mid-run would delete branches out from under the runner (dry-run needs no lock)',

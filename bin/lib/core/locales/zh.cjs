@@ -811,6 +811,8 @@ module.exports = {
   'branchReap.err.baseValue': 'branch reap：--base 需要取值（缺值或收到旗标）— {usage}',
   'branchReap.err.noRepo': 'branch reap：当前不在 git 工作树内——请在要收割的仓库中运行',
   'branchReap.err.baseMissing': 'branch reap：基准引用 \'{base}\' 无法解析为一个提交——先 fetch，或把 --base 指向存在的引用',
+  'branchReap.err.baseNotBranch': 'branch reap：--base \'{base}\' 必须命名分支——仅解析 refs/heads/<名称> 或 refs/remotes/<远端>/<名称>；标签与提交号一律拒绝',
+  'branchReap.err.baseDash': 'branch reap：--base 需要分支名——以短横线开头的取值（\'{base}\'）一律拒绝',
   'branchReap.err.replaceRefs': 'branch reap：拒绝执行——refs/replace/* 非空（{n} 个引用）：replace 引用会改写历史，可能伪造“内容已落地”的判定；请先移除再重跑',
   'branchReap.err.grafts': 'branch reap：拒绝执行——info/grafts 非空：grafts 会改写历史，可能伪造“内容已落地”的判定；请先移除 grafts 文件再重跑',
   'branchReap.err.runLockLive': 'branch reap --apply：拒绝执行——auto 运行锁由 {host} 上的 pid {pid} 持有：运行中收割会删掉 runner 脚下的分支（dry-run 无需锁）',

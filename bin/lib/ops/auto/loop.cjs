@@ -350,8 +350,36 @@ function signalForAdapterFailure(failureClass) {
 
 // ---------- defaults ----------
 
-function loopGitRunner(args, cwd) {
-  return spawnSync('git', args, { encoding: 'utf8', cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+function loopGitRunner(args, cwd, extra) {
+  const env = extra && extra.env ? { ...process.env, ...extra.env } : null;
+  return spawnSync('git', args, {
+    encoding: 'utf8',
+    cwd,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...(env ? { env } : {}),
+  });
+}
+
+// Choked git runner for the loop's own calls: a denied argv returns a
+// failed spawnSync shape without spawning, and every admitted call is
+// prefixed with hooks disabled and runs with the child locale pinned to C.
+// The loop wraps its effective runner — default or injected — so no call
+// path can run a git verb outside the filter's policy; the publish leg
+// keeps the raw runner by design (its baseline verification runs ls-remote).
+function chokedGitRunner(runner, policy) {
+  const base = typeof runner === 'function' ? runner : loopGitRunner;
+  const name = policy === 'close' ? 'close' : 'loop';
+  return (args, cwd) => {
+    const verdict = core.filterGitArgv(args, name);
+    if (!verdict.ok) {
+      return {
+        status: 1,
+        stdout: '',
+        stderr: `git argv denied by the ${name} policy (${verdict.reason}): ${core.sanitizeSingleLine(JSON.stringify(args))}`,
+      };
+    }
+    return base(['-c', 'core.hooksPath=/dev/null', ...(Array.isArray(args) ? args : [])], cwd, { env: { LC_ALL: 'C', LANG: 'C' } });
+  };
 }
 
 // Read the task state for one repo root from .gos/state.json. Missing ->
@@ -873,7 +901,7 @@ async function runLoop(opts) {
   const env = opts.env || process.env;
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
   const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
-  const gitRunner = typeof opts.gitRunner === 'function' ? opts.gitRunner : loopGitRunner;
+  const gitRunner = chokedGitRunner(typeof opts.gitRunner === 'function' ? opts.gitRunner : loopGitRunner);
 
   // Spawned sessions never run the auto family (the marker is the boundary).
   if (env[SPAWN_MARKER_ENV]) {
@@ -2482,6 +2510,7 @@ module.exports = {
   DEFAULT_HEARTBEAT_INTERVAL_MS,
   spawnEnvTemplate,
   loopSpawnRunner,
+  chokedGitRunner,
   workBranchName,
   identityOf,
   identityDiff,

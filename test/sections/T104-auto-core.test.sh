@@ -64,6 +64,13 @@
 #           sanitized trip details (c27); an ANSI-laden deny trip renders
 #           stripped and spawn-marked (c28); README and gos-verify carry
 #           the mechanical-clearance wording and the script-worker note (c29)
+#   choke case: the loop's own git calls run through the choked runner —
+#           every argv an injected git runner sees carries the hooks-
+#           disabled prefix, a planted executable post-checkout hook never
+#           runs when the loop switches off the trunk onto the work branch,
+#           and the shared argv filter admits exactly the loop/close verb
+#           shapes while denying push/pull/reset/stash/clean and every
+#           other unlisted form
 # Fake host: GOS_AUTO_TEST_FIXTURE=1 activates the registry fixture row
 # (gos-fixture-host; probe answers from recorded data, never a live spawn).
 # Loop spawns run through injected spawnRunner harnesses only — no real host
@@ -323,9 +330,11 @@ const publish = require(path.join(GR, 'bin/lib/ops/auto/delivery-publish.cjs'));
 const rootDir = process.cwd();
 const problems = [];
 // offline origin: ls-remote is the only leg that would touch the network —
-// every other git answer is the real repository's own metadata
+// every other git answer is the real repository's own metadata. The verb is
+// read through the choke prefix so a prefixed call stubs identically.
 const gitRunner = (args) => {
-  if (args[0] === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
+  const verb = args[0] === '-c' ? args[2] : args[0];
+  if (verb === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
   return null; // fall through to real git below
 };
 const capOpts = { rootDir, gitRunner: (args) => gitRunner(args) || require('child_process').spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' }) };
@@ -965,7 +974,9 @@ function mkWorld(name) {
     problems.push('unexpected non-script spawn at VERIFY: ' + JSON.stringify(spec.stage));
     return { status: 0, stdout: '{"type":"result"}\n', stderr: '' };
   };
-  const gitRunner = (args) => (args[0] === 'ls-remote'
+  // the leg reads the verb through the choke prefix; bare ls-remote stays
+  // the publish leg's own shape on the raw runner
+  const gitRunner = (args) => ((args[0] === '-c' ? args[2] : args[0]) === 'ls-remote'
     ? { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' }
     : spawnSync('git', args, { cwd: dir, encoding: 'utf8' }));
   return { dir, gitRunner, spawnRunner };
@@ -1869,6 +1880,157 @@ const spawnRunner = (spec) => {
 EOF
 C29_OUT="$(node run-c29.cjs 2>&1 | tail -n 1)"
 t104_eq "crafted crashed-advance snapshot with attacker approvals is refused by the baseline-hash gate" "OK" "$C29_OUT"
+
+# ------------------------------------------------- choke case (T5) --
+# The loop's own git calls run through the choked runner: an injected spy
+# sees only prefixed argv, and the run still ships (the admitted verbs
+# carry the loop's real work).
+t104_case c30
+t104_state THINK > .gos/state.json
+cat > run-c30.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const NEXT = { THINK: 'PLAN', PLAN: 'SHIP' };
+const stateFile = path.join(rootDir, '.gos', 'state.json');
+function setStage(s) {
+  const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  st.current_stage = s;
+  fs.writeFileSync(stateFile, JSON.stringify(st, null, 2));
+}
+const seen = [];
+const gitRunner = (args, cwd) => {
+  seen.push(args);
+  return spawnSync('git', args, { cwd: cwd || rootDir, encoding: 'utf8' });
+};
+const spawnRunner = (spec) => {
+  if (spec.roWorkspace) return { status: 0, stdout: 'review clean\nREDTEAM-FINDINGS: 0\n', stderr: '' };
+  spawnSync('git', ['commit', '--allow-empty', '-m', `chore(task): advance ${spec.stage.toLowerCase()}`], { cwd: rootDir });
+  setStage(NEXT[spec.stage]);
+  return { status: 0, stdout: '{"type":"message","text":"stage work done"}\n{"type":"result"}\n', stderr: '' };
+};
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner, gitRunner }).loop.run().then((r) => {
+  if (r.status !== 'ship') problems.push('choked run did not ship: ' + r.status + '/' + r.reason);
+  if (!seen.length) problems.push('the loop never called the injected git runner');
+  const bare = seen.filter((a) => !(a[0] === '-c' && a[1] === 'core.hooksPath=/dev/null'));
+  if (bare.length) problems.push('unprefixed argv reached the spy: ' + JSON.stringify(bare[0].slice(0, 3)));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T5_C30="$(node run-c30.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: every argv an injected git runner sees starts with the hooks-disabled prefix" "OK" "$T5_C30"
+
+# A planted executable post-checkout hook must never run when the loop
+# leaves the trunk for the per-task work branch (hooks disabled at the
+# argv level, not by trusting the repository's hook directory).
+t104_case c31
+t104_state THINK > .gos/state.json
+git checkout -q -b main
+mkdir -p .git/hooks
+printf '#!/bin/sh\ntouch post-checkout-ran\n' > .git/hooks/post-checkout
+chmod +x .git/hooks/post-checkout
+cat > run-c31.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const NEXT = { THINK: 'PLAN', PLAN: 'SHIP' };
+const stateFile = path.join(rootDir, '.gos', 'state.json');
+function setStage(s) {
+  const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  st.current_stage = s;
+  fs.writeFileSync(stateFile, JSON.stringify(st, null, 2));
+}
+const spawnRunner = (spec) => {
+  if (spec.roWorkspace) return { status: 0, stdout: 'review clean\nREDTEAM-FINDINGS: 0\n', stderr: '' };
+  spawnSync('git', ['commit', '--allow-empty', '-m', `chore(task): advance ${spec.stage.toLowerCase()}`], { cwd: rootDir });
+  setStage(NEXT[spec.stage]);
+  return { status: 0, stdout: '{"type":"message","text":"stage work done"}\n{"type":"result"}\n', stderr: '' };
+};
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner }).loop.run().then((r) => {
+  if (r.status !== 'ship') problems.push('trunk-start run did not ship: ' + r.status + '/' + r.reason);
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T5_C31="$(node run-c31.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: trunk-start run ships on the per-task work branch" "OK" "$T5_C31"
+if [ -f post-checkout-ran ]; then
+  t104_bad "T5: planted executable post-checkout hook stayed silent across the trunk switch"
+else
+  t104_ok "T5: planted executable post-checkout hook stayed silent across the trunk switch"
+fi
+t104_eq "T5: the loop switched onto the work branch (hook exemption is not a skipped switch)" "auto/abc123de" "$(git rev-parse --abbrev-ref HEAD)"
+
+# The shared argv filter: admission matrices for the loop and close
+# policies, default-deny everywhere else.
+t104_case c32
+cat > run-c32.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const { filterGitArgv } = require(path.join(GR, 'bin/lib/core/fsio.cjs'));
+const problems = [];
+const denied = (argv, policy, label) => {
+  const v = filterGitArgv(argv, policy);
+  if (v.ok !== false) problems.push(`${policy}: not denied: ${label}`);
+};
+const admitted = (argv, policy, label) => {
+  const v = filterGitArgv(argv, policy);
+  if (v.ok !== true) problems.push(`${policy}: not admitted: ${label} (${v.reason})`);
+};
+for (const policy of ['loop', 'close']) {
+  denied(['fetch', '.', '+refs/heads/main:refs/remotes/origin/main'], policy, 'leading-plus refspec');
+  denied(['fetch', '.', '--prune', 'refs/heads/main:refs/remotes/origin/main'], policy, 'option in the ref-only fetch shape');
+  denied(['fetch', 'origin'], policy, 'bare fetch');
+  denied(['push', 'origin', 'main'], policy, 'push');
+  denied(['pull'], policy, 'pull');
+  denied(['clone', 'https://x.invalid/r.git'], policy, 'clone');
+  denied(['ls-remote', 'origin'], policy, 'ls-remote');
+  denied(['remote', 'update'], policy, 'remote update');
+  denied(['remote', 'prune', 'origin'], policy, 'remote prune');
+  denied(['reset', '--hard'], policy, 'reset');
+  denied(['stash'], policy, 'stash');
+  denied(['clean', '-fd'], policy, 'clean');
+  denied(['checkout', '-f', 'main'], policy, 'checkout -f');
+  denied(['submodule', 'update', '--init'], policy, 'submodule');
+  admitted(['fetch', '.', 'refs/heads/main:refs/remotes/origin/main'], policy, 'ref-only fetch');
+  admitted(['rev-parse', 'HEAD'], policy, 'rev-parse');
+  admitted(['worktree', 'list', '--porcelain'], policy, 'worktree list');
+  admitted(['remote', 'get-url', 'origin'], policy, 'remote get-url');
+  admitted(['config', '--get', 'core.hooksPath'], policy, 'config --get');
+}
+denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'loop', 'pinned fetch under loop');
+denied(['merge', '--ff-only', 'origin/main'], 'loop', 'merge under loop');
+denied(['checkout', '-b', 'auto/x', 'extra'], 'loop', 'checkout -b with a trailing arg');
+admitted(['checkout', '-b', 'auto/x'], 'loop', 'checkout -b');
+admitted(['worktree', 'prune'], 'loop', 'worktree prune');
+denied(['branch', '-d', 'x'], 'close', 'branch -d');
+denied(['branch', '-D', 'x'], 'close', 'branch -D');
+denied(['checkout', '-m', 'main'], 'close', 'checkout -m');
+denied(['checkout', '--autostash', 'main'], 'close', 'checkout --autostash');
+admitted(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch');
+denied(['fetch', '--no-recurse-submodules', 'up', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch with a mismatched remote');
+admitted(['checkout', 'main'], 'close', 'checkout');
+admitted(['merge', '--ff-only', 'origin/main'], 'close', 'merge --ff-only');
+admitted(['update-ref', 'refs/reaped/x', 'a'.repeat(40)], 'close', 'update-ref revive');
+admitted(['update-ref', '-d', 'refs/heads/x'], 'close', 'update-ref delete local');
+admitted(['update-ref', '-d', 'refs/remotes/origin/x'], 'close', 'update-ref delete tracking');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+T5_C32="$(node run-c32.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: the shared argv filter admits exactly the loop/close verb shapes and denies everything else" "OK" "$T5_C32"
 
 echo "--- T104 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

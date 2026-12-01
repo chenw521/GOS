@@ -13,9 +13,13 @@ function cmdStage(args) {
     const curIdx = nav.stageIndex(state.current_stage);
     const targetIdx = nav.stageIndex(target);
     if (targetIdx >= curIdx) core.die(`${target} is not behind current stage ${state.current_stage}.`);
+    const leavingDone = state.current_stage === 'DONE';
     // Remove stages after target from completed
     state.completed_stages = state.completed_stages.filter(s => nav.stageIndex(s) <= targetIdx);
     state.current_stage = target;
+    // Leaving DONE re-opens the task: the completion stamp must go with it,
+    // or DONE-idle checks keep firing on a live task.
+    if (leavingDone) delete state.completed_at;
     // Record gap that triggered the back
     const reason = args.slice(2).join(' ') || 'discovered during ' + state.current_stage;
  // + the gap reason is sanitized (injection '\n- [' / isolated CR /

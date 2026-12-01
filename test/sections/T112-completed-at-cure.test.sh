@@ -143,6 +143,24 @@ DSTAGE="$(python3 -c "import json;print(json.load(open('.gos/state.json'))['curr
 assert_eq "D3 state not advanced past VERIFY" "VERIFY" "$DSTAGE"
 assert_file "D4 live task dir untouched" ".gos/task/$TID/spec.md"
 
+# ===== E: stage back from an archived DONE clears completed_at =====
+t112_teardown; t112_setup
+GOS_HEADLESS=1 node "$GOS" init 3 "t112 stageback" >/dev/null 2>&1
+node -e "
+const fs=require('fs');
+const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));
+s.current_stage='DONE';
+s.completed_stages=['INTENT','THINK','PLAN','BUILD','REVIEW','VERIFY','SHIP'];
+s.spec_path='.gos/archive/2026-11-11-v9.9.9-task-t112sb/task/abcd1234/spec.md';
+s.completed_at='2026-11-11T00:00:00.000Z';
+fs.writeFileSync('.gos/state.json', JSON.stringify(s,null,2));
+"
+mkdir -p .gos/archive/2026-11-11-v9.9.9-task-t112sb/task/abcd1234
+set +e; EOUT=$(node "$GOS" stage back verify 2>&1); ERC=$?; set -e
+assert_exit "E1 stage back verify exits 0 from an archived DONE" 0 "$ERC"
+assert_eq "E2 completed_at cleared on leaving DONE" "no" "$(node -e "const s=JSON.parse(require('fs').readFileSync('.gos/state.json','utf8'));console.log(s.completed_at?'yes':'no');")"
+assert_eq "E3 stage moved back to VERIFY" "VERIFY" "$(python3 -c "import json;print(json.load(open('.gos/state.json'))['current_stage'])")"
+
 t112_teardown
 echo "--- T112 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]
