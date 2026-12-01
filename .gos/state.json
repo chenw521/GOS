@@ -2,7 +2,7 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "SHIP",
+  "current_stage": "DONE",
   "completed_stages": [
     "INTENT",
     "THINK",
@@ -21,10 +21,11 @@
   },
   "approvals": {
     "THINK": "2026-11-30T07:21:08.805Z",
-    "PLAN": "2026-11-30T09:01:38.029Z"
+    "PLAN": "2026-11-30T09:01:38.029Z",
+    "ARCHIVE": "2026-12-01T11:02:36.067Z"
   },
-  "spec_path": ".gos/task/4e2d4799/spec.md",
-  "plan_path": ".gos/task/4e2d4799/plan.md",
+  "spec_path": ".gos/archive/2026-12-01-publicize-task-branch-close-loop-retire-lande/task/4e2d4799/spec.md",
+  "plan_path": ".gos/archive/2026-12-01-publicize-task-branch-close-loop-retire-lande/task/4e2d4799/plan.md",
   "project": false,
   "requirements": [
     {
@@ -956,113 +957,7 @@
   ],
   "activation_source": "headless",
   "task_head": "4e2d4799b4bd508bff15299d6cef819e651d4714",
-  "checkpoints": [
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "3",
-      "remaining": "1",
-      "at": "2026-11-26T02:08:59.172Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1",
-      "remaining": "cluster2,cluster3,cluster4,cluster5,cluster6-10,record,converge",
-      "at": "2026-11-26T02:33:14.366Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2",
-      "remaining": "cluster3,cluster4,cluster5,cluster6-10,record,converge",
-      "at": "2026-11-26T02:55:12.589Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3",
-      "remaining": "cluster4,cluster5,cluster6-10,record,converge",
-      "at": "2026-11-26T03:09:39.132Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4-base-line",
-      "remaining": "cluster4-guard-placement,cluster5,cluster6-10,record,converge",
-      "at": "2026-11-26T05:03:49.771Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4-base-line,cluster4-guard-placement",
-      "remaining": "cluster5,cluster6-10,record,converge",
-      "at": "2026-11-26T05:40:56.177Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4-base-line,cluster4-guard-placement,cluster5",
-      "remaining": "cluster6,cluster7,cluster8,cluster9-10,record,converge",
-      "at": "2026-11-26T06:05:06.800Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6",
-      "remaining": "cluster7,cluster8,cluster9-10,record,converge",
-      "at": "2026-11-26T06:09:56.354Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7",
-      "remaining": "cluster8,cluster9-10,record,converge",
-      "at": "2026-11-26T06:27:15.280Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7,cluster8",
-      "remaining": "cluster9-10,record,converge",
-      "at": "2026-11-27T02:04:11.403Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "cluster1,cluster2,cluster3,cluster4,cluster5,cluster6,cluster7,cluster8,cluster9-10",
-      "remaining": "record,spec-amend,converge",
-      "at": "2026-11-27T02:28:19.696Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "rounds1-4 dispositioned, spec amended",
-      "remaining": "round5 converge, user approval",
-      "at": "2026-11-27T03:33:45.750Z"
-    },
-    {
-      "stage": "THINK",
-      "unit": "redteam",
-      "done": "rounds1-5 dispositioned, spec amended",
-      "remaining": "round6 converge, user approval",
-      "at": "2026-11-27T04:46:18.505Z"
-    },
-    {
-      "stage": "PLAN",
-      "unit": "plan",
-      "done": "THINK approved and committed 7f6c135",
-      "remaining": "recap, split question, plan.md, plan-attack, user approval",
-      "at": "2026-11-27T06:52:51.118Z"
-    },
-    {
-      "stage": "BUILD",
-      "unit": "all-waves (auto at commit)",
-      "done": "T1,T2,T3,T4,T5,T6,T7,T8,T9,T11,T12,T10,T13,T14,T15,T16,T17,T18,T19,T20",
-      "remaining": "",
-      "at": "2026-12-01T08:12:59.947Z"
-    }
-  ],
+  "checkpoints": [],
   "spec_gate_version": 3,
   "spec_sha256": "c515d01f00d16a808ac7692396dc7a64ae9f6948e8f8979dbc43282c379f59eb",
   "dig_closure_frozen_at": "2026-11-30T07:21:08.965Z",
@@ -1391,5 +1286,6 @@
       }
     }
   },
-  "changelog_user_summary": "add the branch close loop: gos branch close retires landed task branches with dry run by default and a locked human-gated apply, the auto loop closes the branch on an archived DONE exit, the intent commit claims its landing branch and refuses landed ones, and gos auto on --base pins a developer base line"
+  "changelog_user_summary": "add the branch close loop: gos branch close retires landed task branches with dry run by default and a locked human-gated apply, the auto loop closes the branch on an archived DONE exit, the intent commit claims its landing branch and refuses landed ones, and gos auto on --base pins a developer base line",
+  "completed_at": "2026-12-01T11:02:42.749Z"
 }
