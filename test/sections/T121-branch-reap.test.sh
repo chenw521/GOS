@@ -19,7 +19,20 @@
 #       the commit through `git gc --prune=now --aggressive` and the printed
 #       revive argv-array restores the branch at the original sha
 #   C7  JSON shape -- dry-run stdout is strict JSON; per-branch action is
-#       one of delete/manual/keep; revive commands are string argv arrays
+#       one of delete/manual/keep; revive commands are string argv arrays;
+#       every row carries base_name and base_source
+#   C8  base/trunk exemption -- run from a non-base branch, the branch named
+#       by --base and every trunk name read keep (base-named / trunk-name)
+#       whether checked out or not; zero deletions
+#   C9  archived task branch -- a DONE state with completed_at lifts the
+#       active-task exemption: the recorded auto/<id> branch reads delete
+#   C10 unarchived DONE branch -- a DONE state without completed_at keeps
+#       the recorded or derived auto/<id> branch as active-task-unarchived
+#   C11 unused verdict -- a hand-named branch with no commit of its own
+#       reads keep with the reason unused, never deleted
+#   C12 base tag refusal -- --base naming a tag exits 1 with the
+#       branch-only guidance
+#   C13 base dash refusal -- --base=--apply exits 1 with the dash guidance
 # Per case: sandbox HOME + XDG_DATA_HOME + a fresh fixture repo under
 # TESTBASE. Standalone-safe: self-provisions env when not under
 # test/run-sections.sh.
@@ -139,7 +152,7 @@ cd "$T121_DIR"
 # hostname, real boot id, the live section shell pid) blocks --apply only;
 # dry-run needs no lock and still reports verdicts.
 t121_case c3
-git branch doomed HEAD~1
+git branch auto/c3 HEAD~1
 cat > c3-plant.cjs <<'EOF'
 const fs = require('fs');
 const os = require('os');
@@ -204,16 +217,16 @@ cd "$T121_DIR"
 # original sha; the commit survives `git gc --prune=now --aggressive`; the
 # printed revive argv-array restores the branch at exactly that sha.
 t121_case c6
-git branch gone HEAD~1
-C6_SHA="$(git rev-parse gone)"
+git branch auto/c6 HEAD~1
+C6_SHA="$(git rev-parse auto/c6)"
 node "$GOS" branch reap --dry-run --base main > c6-dry.txt 2>/dev/null; C6_DRY_RC=$?
 t121_exit "C6: dry-run flags the landed branch for deletion (exit 0)" 0 "$C6_DRY_RC"
-t121_eq "C6: verdict row reads action delete" "delete" "$(t121_row c6-dry.txt gone action)"
-t121_eq "C6: revive is the argv array [git branch <name> <sha>]" '["git","branch","gone","'"$C6_SHA"'"]' "$(t121_row c6-dry.txt gone revive)"
+t121_eq "C6: verdict row reads action delete" "delete" "$(t121_row c6-dry.txt auto/c6 action)"
+t121_eq "C6: revive is the argv array [git branch <name> <sha>]" '["git","branch","auto/c6","'"$C6_SHA"'"]' "$(t121_row c6-dry.txt auto/c6 revive)"
 node "$GOS" branch reap --apply --base main > c6-apply.txt 2>/dev/null; C6_APPLY_RC=$?
 t121_exit "C6: --apply deletes the branch (exit 0)" 0 "$C6_APPLY_RC"
-if git rev-parse --verify --quiet refs/heads/gone >/dev/null; then t121_bad "C6: branch ref must be gone after --apply"; else t121_ok "C6: branch ref is gone after --apply"; fi
-t121_eq "C6: revive ref pins the original sha" "$C6_SHA" "$(git rev-parse refs/reaped/gone)"
+if git rev-parse --verify --quiet refs/heads/auto/c6 >/dev/null; then t121_bad "C6: branch ref must be auto/c6 after --apply"; else t121_ok "C6: branch ref is auto/c6 after --apply"; fi
+t121_eq "C6: revive ref pins the original sha" "$C6_SHA" "$(git rev-parse refs/reaped/auto/c6)"
 git gc --prune=now --aggressive > c6-gc.log 2>&1; C6_GC_RC=$?
 t121_exit "C6: aggressive gc with prune=now completes" 0 "$C6_GC_RC"
 cat > c6-revive.cjs <<'EOF'
@@ -226,9 +239,9 @@ const r = spawnSync(row.revive[0], row.revive.slice(1), { cwd: process.argv[4], 
 if (r.status !== 0) console.log('STDERR: ' + String(r.stderr || '').slice(0, 200));
 console.log('REVIVE-EXIT=' + r.status);
 EOF
-C6_REVIVE="$(node c6-revive.cjs c6-apply.txt gone "$PWD")"
+C6_REVIVE="$(node c6-revive.cjs c6-apply.txt auto/c6 "$PWD")"
 t121_contains "C6: the printed revive argv runs clean past gc" "REVIVE-EXIT=0" "$C6_REVIVE"
-t121_eq "C6: revived branch points at the original sha" "$C6_SHA" "$(git rev-parse refs/heads/gone)"
+t121_eq "C6: revived branch points at the original sha" "$C6_SHA" "$(git rev-parse refs/heads/auto/c6)"
 cd "$T121_DIR"
 
 # ---------------------------------------------------------------- C7 --
@@ -237,6 +250,7 @@ cd "$T121_DIR"
 # commands; summary counts recount the rows.
 t121_case c7
 git branch landme HEAD~1
+git branch auto/c7 HEAD~1
 git checkout -q -b fresh
 echo fresh-content > fresh.txt
 git add fresh.txt
@@ -259,6 +273,9 @@ const recount = { delete: 0, manual: 0, keep: 0 };
 for (const row of p.branches || []) {
   if (!actions.has(row.action)) problems.push('bad action for ' + row.branch);
   if (!/^[0-9a-f]{40}$/.test(row.sha || '')) problems.push('bad sha for ' + row.branch);
+  if (typeof row.base_name !== 'string' || !row.base_name) problems.push('base_name missing for ' + row.branch);
+  if (typeof row.base_source !== 'string' || !row.base_source) problems.push('base_source missing for ' + row.branch);
+  if (typeof row.fetch !== 'string' || !row.fetch) problems.push('fetch missing for ' + row.branch);
   recount[row.action] += 1;
   if (row.action === 'delete') {
     if (!Array.isArray(row.revive) || !row.revive.every((x) => typeof x === 'string')) {
@@ -271,18 +288,115 @@ for (const row of p.branches || []) {
 for (const k of ['delete', 'manual', 'keep']) {
   if (p.summary[k] !== recount[k]) problems.push('summary.' + k + ' disagrees with rows');
 }
-const expect = { landme: 'delete', fresh: 'manual', 'chain/shape': 'keep', main: 'keep' };
+const expect = { 'auto/c7': 'delete', landme: 'keep', fresh: 'manual', 'chain/shape': 'keep', main: 'keep' };
 for (const [name, action] of Object.entries(expect)) {
   const row = p.branches.find((b) => b.branch === name);
   if (!row) problems.push('missing row ' + name);
   else if (row.action !== action) problems.push(name + ' expected ' + action + ' got ' + row.action);
 }
+const landmeRow = (p.branches || []).find((b) => b.branch === 'landme');
+if (!landmeRow || landmeRow.reason !== 'unused') problems.push('landme reason is not unused');
+if (landmeRow && landmeRow.base_source !== 'local') problems.push('landme base_source is not local');
 console.log(problems.length ? 'T121-BAD ' + problems.join('; ') : 'T121-OK');
 console.log('SUM[delete:' + recount.delete + ',manual:' + recount.manual + ',keep:' + recount.keep + ']');
 EOF
 C7_SHAPE="$(node c7-shape.cjs c7-out.json)"
 t121_contains "C7: stdout is strict JSON with delete/manual/keep actions, argv-array revives, recounted summary" "T121-OK" "$C7_SHAPE"
-t121_contains "C7: verdict mix is exactly delete=1, manual=1, keep=2" "SUM[delete:1,manual:1,keep:2]" "$C7_SHAPE"
+t121_contains "C7: verdict mix is exactly delete=1, manual=1, keep=3" "SUM[delete:1,manual:1,keep:3]" "$C7_SHAPE"
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C8 --
+# Base/trunk exemption, verb-aware checkout: run from the non-base branch
+# `feature`, the branch named by --base and every trunk name read keep with
+# the base-named / trunk-name reasons, checked out (linked worktrees) or
+# not; the root HEAD branch keeps the checkout exemption under reap; zero
+# deletions.
+t121_case c8
+git checkout -q -b feature
+git branch master
+git worktree add "$T121_CASE/wt-main" main > wt1.log 2>&1
+git worktree add "$T121_CASE/wt-master" master > wt2.log 2>&1
+node "$GOS" branch reap --dry-run --base main > c8-out.txt 2>/dev/null; C8_RC=$?
+t121_exit "C8: dry-run from a non-base branch runs clean (exit 0)" 0 "$C8_RC"
+t121_eq "C8: the branch named by --base reads keep/base-named" "base-named" "$(t121_row c8-out.txt main reason)"
+t121_eq "C8: the trunk name master reads keep/trunk-name" "trunk-name" "$(t121_row c8-out.txt master reason)"
+t121_eq "C8: the root HEAD branch keeps the checkout exemption under reap" "worktree-checked-out" "$(t121_row c8-out.txt feature reason)"
+t121_eq "C8: summary has zero deletions" "delete=0,manual=0,keep=3" "$(t121_summary c8-out.txt)"
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C9 --
+# Archived task: a DONE state WITH completed_at has no active-task
+# exemption -- the recorded auto/<id> branch reads delete like any other
+# loop-named branch.
+t121_case c9
+git branch auto/c9 HEAD~1
+mkdir -p .gos
+printf '{"schema_version":6,"decisions":[],"requirements":[],"current_stage":"DONE","completed_at":"2026-06-01T00:00:00.000Z","work_branch":{"name":"auto%%2Fc9","tip":null,"mode":"claimed","base":"main","baseTip":null}}' > .gos/state.json
+node "$GOS" branch reap --dry-run --base main > c9-out.txt 2>/dev/null; C9_RC=$?
+t121_exit "C9: dry-run with an archived DONE state runs clean (exit 0)" 0 "$C9_RC"
+t121_eq "C9: archived task branch reads action delete" "delete" "$(t121_row c9-out.txt auto/c9 action)"
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C10 --
+# Unarchived DONE task: the recorded (C10a) or derived (C10b) auto/<id>
+# branch of a DONE state WITHOUT completed_at reads keep with the reason
+# active-task-unarchived.
+t121_case c10a
+git branch auto/c10a HEAD~1
+mkdir -p .gos
+printf '{"schema_version":6,"decisions":[],"requirements":[],"current_stage":"DONE","work_branch":{"name":"auto%%2Fc10a","tip":null,"mode":"claimed","base":"main","baseTip":null}}' > .gos/state.json
+node "$GOS" branch reap --dry-run --base main > c10a-out.txt 2>/dev/null; C10A_RC=$?
+t121_exit "C10a: dry-run with an unarchived DONE state runs clean (exit 0)" 0 "$C10A_RC"
+t121_eq "C10a: recorded branch reads action keep" "keep" "$(t121_row c10a-out.txt auto/c10a action)"
+t121_eq "C10a: keep reason is active-task-unarchived" "active-task-unarchived" "$(t121_row c10a-out.txt auto/c10a reason)"
+cd "$T121_DIR"
+
+t121_case c10b
+git branch auto/c10b HEAD~1
+mkdir -p .gos
+printf '{"schema_version":6,"decisions":[],"requirements":[],"current_stage":"DONE","phase_name":"c10b: fixture"}' > .gos/state.json
+node "$GOS" branch reap --dry-run --base main > c10b-out.txt 2>/dev/null; C10B_RC=$?
+t121_exit "C10b: dry-run with a derived DONE branch runs clean (exit 0)" 0 "$C10B_RC"
+t121_eq "C10b: derived branch reads action keep" "keep" "$(t121_row c10b-out.txt auto/c10b action)"
+t121_eq "C10b: keep reason is active-task-unarchived" "active-task-unarchived" "$(t121_row c10b-out.txt auto/c10b reason)"
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C11 --
+# Unused verdict: a hand-named branch with no commit of its own reads keep
+# with the reason unused and is never deleted, --apply included.
+t121_case c11
+git branch handoff HEAD~1
+node "$GOS" branch reap --dry-run --base main > c11-out.txt 2>/dev/null; C11_RC=$?
+t121_exit "C11: dry-run on a contained hand-named branch runs clean (exit 0)" 0 "$C11_RC"
+t121_eq "C11: contained hand-named branch reads action keep" "keep" "$(t121_row c11-out.txt handoff action)"
+t121_eq "C11: keep reason is unused" "unused" "$(t121_row c11-out.txt handoff reason)"
+node "$GOS" branch reap --apply --base main > c11-apply.txt 2>/dev/null; C11_APPLY_RC=$?
+t121_exit "C11: --apply completes (exit 0)" 0 "$C11_APPLY_RC"
+if git rev-parse --verify --quiet refs/heads/handoff >/dev/null; then t121_ok "C11: unused branch survives --apply"; else t121_bad "C11: unused branch was deleted by --apply"; fi
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C12 --
+# Base tag refusal: --base naming a tag (resolvable object, not a branch
+# ref) exits 1 with the branch-only guidance, before any verdict.
+t121_case c12
+git tag v1 HEAD
+C12_BEFORE="$(t121_refs)"
+node "$GOS" branch reap --dry-run --base v1 > c12-out.txt 2> c12-err.txt; C12_RC=$?
+t121_exit "C12: --base naming a tag exits 1" 1 "$C12_RC"
+t121_contains "C12: refusal carries the branch-only guidance" "must name a branch" "$(cat c12-err.txt)"
+t121_eq "C12: tag refusal mutates nothing" "$C12_BEFORE" "$(t121_refs)"
+cd "$T121_DIR"
+
+# ---------------------------------------------------------------- C13 --
+# Base dash refusal: the --base= form with a dash-leading value skips the
+# space-form value check, so the resolver refuses it with the dash
+# guidance.
+t121_case c13
+C13_BEFORE="$(t121_refs)"
+node "$GOS" branch reap --dry-run --base=--apply > c13-out.txt 2> c13-err.txt; C13_RC=$?
+t121_exit "C13: --base=--apply exits 1" 1 "$C13_RC"
+t121_contains "C13: refusal carries the dash guidance" "starting with a dash" "$(cat c13-err.txt)"
+t121_eq "C13: dash refusal mutates nothing" "$C13_BEFORE" "$(t121_refs)"
 cd "$T121_DIR"
 
 echo "--- T121 summary: $PASS passed, $FAIL failed ---"

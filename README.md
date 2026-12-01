@@ -144,9 +144,47 @@ gos auto off                    # disable (--purge also removes the machine-loca
 gos auto disposition <runId> --reason "<text>"   # human verdict on a red/unknown CI run
 ```
 
-`run` requires an active non-SHIP task (the error guides to `gos init`) and
-refuses a main checkout — the loop runs on an `auto/<task-id>` work branch,
-so landing on main still goes through a pull request.
+`run` requires an active non-SHIP task (the error guides to `gos init`). The
+loop switches from the base line — the trunk, or the developer branch pinned
+by `gos auto on --base <branch>` — to a work branch `auto/<task-id>` cut from
+it, and the intent commit claims the branch it lands on, so landing on the
+base line still goes through a pull request.
+
+### Branch lifecycle — the base line and `gos branch close`
+
+Two kinds of line. The base line is the trunk, or the developer branch named
+by the pin; the tool never retires it. Everything else is a task line — a
+loop-named `auto/<task-id>` or a hand-named branch — and once its content is
+in the base line, it retires.
+
+`gos auto on --base <branch>` pins the developer base line. The loop and the
+close triggers read the pin, which records the remote, the base, the remote
+URL, the sensitive config key set and the hooks sha; verified drift refetches
+and re-pins before the run continues.
+
+Retiring landed branches is `gos branch close`:
+
+```bash
+gos branch close --base main             # dry run (default): fetch + verdict, no mutation
+gos branch close --apply --base main     # apply: takes the repo lock — a human gate
+gos branch close --apply --json --base main
+```
+
+- Dry run by default: one fetch, then a verdict over every local branch;
+  nothing changes.
+- `--base` names a branch whose history proves content landed — tags, commit
+  ids and dash-leading values are refused.
+- `--apply` is the human gate: it takes the repo lock, fast-forwards the
+  base, switches to it when the branch underfoot is in the delete set, then
+  reaps every landed branch; refused inside a spawned session.
+- Each deleted branch keeps a revive ref `refs/reaped/<branch>` at its old
+  tip, so nothing is unreachable.
+- Exit codes: 0 completed, 1 refused before any mutation, 2 completed with
+  `unknown` or `pending` rows.
+
+An archived DONE run closes its branch automatically (the run ends
+`closed`); a run whose branch is not yet merged ends `done` and names the
+command.
 
 ### Machine-local trust store
 

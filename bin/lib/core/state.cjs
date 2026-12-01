@@ -321,6 +321,14 @@ function validateState(s, mode) {
       }
     });
   }
+  // Work-branch records (branch close loop): optional; when present the full
+  // shape must validate — an undecodable name invalidates the state.
+  if (s.work_branch !== undefined && s.work_branch !== null) {
+    errs.push(...validateWorkBranchRecord(s.work_branch, 'state.json:work_branch'));
+  }
+  if (s.previous_work_branch !== undefined && s.previous_work_branch !== null) {
+    errs.push(...validateWorkBranchRecord(s.previous_work_branch, 'state.json:previous_work_branch'));
+  }
   if (s.schema_version !== undefined && s.schema_version > STATE_SCHEMA_VERSION) {
     const hint = `state.json:schema_version: ${s.schema_version} > known ${STATE_SCHEMA_VERSION} — upgrade GOS (npm i -g github:chenw521/GOS), or this state was written by a newer CLI`;
     if (mode === 'fail') { fsio.die(hint, 3); }
@@ -339,24 +347,50 @@ function validateState(s, mode) {
   return errs;
 }
 
-function readState() {
-  if (!fs.existsSync(fsio.STATE_PATH)) return null;
+// Root-aware state read: reads <root>/.gos/state.json through the same
+// migrate/normalize/validate pipeline as the plain reader. With opts.lenient
+// the caller gets a verdict instead of process exits: a missing file is no
+// active task ({ ok: true, state: null }), a readable file passes the state
+// through, and every refusal names a reason — unparsable (file read or JSON
+// parse failure), not-an-object (null/array/scalar document root), invalid
+// (schema violations), future-schema (newer schema_version). The plain
+// reader dies on the parse error and the null document root; the lenient
+// read catches both.
+function readStateAtRoot(root, opts) {
+  const lenient = !!(opts && opts.lenient);
+  const statePath = path.join(root || process.cwd(), '.gos', 'state.json');
+  if (!fs.existsSync(statePath)) return { ok: true, state: null };
   let s;
   try {
-    s = JSON.parse(fs.readFileSync(fsio.STATE_PATH, 'utf8'));
+    s = JSON.parse(fs.readFileSync(statePath, 'utf8'));
   } catch (e) {
+    if (lenient) return { ok: false, reason: 'unparsable' };
     fsio.die(`state.json is corrupted: ${e.message}. Fix it or delete and gos init again.`);
   }
-  const mode = (readState._mode === 'write') ? 'fail' : 'warn';
-  if (s.schema_version === undefined || s.schema_version < STATE_SCHEMA_VERSION) {
-    // legacy/v3 → migrate in-memory (both read and write paths migrate; only write persists)
-    s = migrateState(s);
+  if (s === null || typeof s !== 'object' || Array.isArray(s)) {
+    if (lenient) return { ok: false, reason: 'not-an-object' };
+    fsio.die('state.json is corrupted: document root is not an object. Fix it or delete and gos init again.');
   }
- // path discipline: cure absolute task paths on every read (v4 states
-  // migrated before this normalization existed still carry machine paths);
-  // persisted only by the next write-class command.
-  normalizeTaskPaths(s);
+  const mode = lenient ? 'warn' : ((readState._mode === 'write') ? 'fail' : 'warn');
+  try {
+    if (s.schema_version === undefined || s.schema_version < STATE_SCHEMA_VERSION) {
+      // legacy/v3 → migrate in-memory (both read and write paths migrate; only write persists)
+      s = migrateState(s);
+    }
+    // path discipline: cure absolute task paths on every read (v4 states
+    // migrated before this normalization existed still carry machine paths);
+    // persisted only by the next write-class command.
+    normalizeTaskPaths(s);
+  } catch (e) {
+    if (lenient) return { ok: false, reason: 'invalid' };
+    throw e;
+  }
   const errs = validateState(s, mode);
+  if (lenient) {
+    if (errs[0] === '__FUTURE__') return { ok: false, reason: 'future-schema' };
+    if (errs.length) return { ok: false, reason: 'invalid' };
+    return { ok: true, state: s };
+  }
   if (errs.length && mode === 'warn' && errs[0] !== '__FUTURE__') {
     // read-class degradation: sanitize corrupt collections so consumers don't crash (banner already warned)
     if (!Array.isArray(s.decisions)) s.decisions = [];
@@ -364,7 +398,11 @@ function readState() {
     if (!Array.isArray(s.gaps)) s.gaps = [];
     if (!Array.isArray(s.observable_truths)) s.observable_truths = [];
   }
-  return s;
+  return { ok: true, state: s };
+}
+
+function readState() {
+  return readStateAtRoot(process.cwd()).state;
 }
 
 function writeState(stateL) {
@@ -1126,6 +1164,87 @@ function tryCmd(cmd) {
 }
 
 const NO_CMD_KEY = '(no command)';
+// Trunk branch names a task never develops on; single source for loop
+// guards, status hints and publish defaults.
+const TRUNK_BRANCH_NAMES = Object.freeze(['main', 'master']);
+
+// Membership probe over TRUNK_BRANCH_NAMES.
+function isTrunkBranchName(name) {
+  return TRUNK_BRANCH_NAMES.includes(name);
+}
+
+// Branch-name codec for work-branch records: branch names may carry
+// non-ASCII, percent signs or slashes; state.json stores the URI-encoded
+// form so every consumer sees a single opaque token.
+function encodeBranchName(name) {
+  if (typeof name !== 'string' || name.length === 0) return null;
+  try {
+    return encodeURIComponent(name);
+  } catch {
+    return null;
+  }
+}
+
+// Inverse of encodeBranchName: null on undecodable input or when the decoded
+// name re-encodes to a different string (the input was not codec output).
+function decodeBranchName(encoded) {
+  if (typeof encoded !== 'string' || encoded.length === 0) return null;
+  let name;
+  try {
+    name = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+  return encodeBranchName(name) === encoded ? name : null;
+}
+
+// Work-branch record: the task's development branch as stamped by the close
+// loop. name is the URI-encoded branch name (encodeBranchName); tip is the
+// branch sha at claim time or null; mode is 'claimed' (branch created for
+// the task) or 'kept' (branch adopted); base/baseTip record the trunk the
+// branch grew from at claim time or null. Lives on state.json as work_branch
+// (active task) and previous_work_branch (carried across a task replacement
+// until the close loop retires the branch).
+const WORK_BRANCH_MODES = Object.freeze(['claimed', 'kept']);
+const SHA_LIKE_RE = /^[0-9a-f]{7,40}$/;
+
+function isShaLike(v) {
+  return typeof v === 'string' && SHA_LIKE_RE.test(v);
+}
+
+// Record schema errors; empty array = valid. An undecodable name fails here,
+// which invalidates the whole state through validateState.
+function validateWorkBranchRecord(rec, where) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return [`${where}: object required`];
+  const errs = [];
+  if (typeof rec.name !== 'string' || rec.name.length === 0) errs.push(`${where}.name: non-empty encoded string required`);
+  else if (decodeBranchName(rec.name) === null) errs.push(`${where}.name: does not decode ('${rec.name}')`);
+  if (rec.tip !== null && !isShaLike(rec.tip)) {
+    errs.push(`${where}.tip: null or sha-like string required (got ${JSON.stringify(rec.tip) ?? 'undefined'})`);
+  }
+  if (!WORK_BRANCH_MODES.includes(rec.mode)) {
+    errs.push(`${where}.mode: must be claimed|kept (got ${JSON.stringify(rec.mode) ?? 'undefined'})`);
+  }
+  if (rec.base !== null && typeof rec.base !== 'string') {
+    errs.push(`${where}.base: null or string required (got ${JSON.stringify(rec.base) ?? 'undefined'})`);
+  }
+  if (rec.baseTip !== null && !isShaLike(rec.baseTip)) {
+    errs.push(`${where}.baseTip: null or sha-like string required (got ${JSON.stringify(rec.baseTip) ?? 'undefined'})`);
+  }
+  return errs;
+}
+
+// Carry the work-branch record across a task replacement: the replaced
+// task's own record wins, else the one it had carried in; either lands on
+// the fresh state as previous_work_branch so the close loop can still retire
+// the branch. A record that fails validation is dropped, not carried.
+function carryWorkBranchRecord(prev, fresh) {
+  const cand = (prev && prev.work_branch) || (prev && prev.previous_work_branch) || null;
+  if (!cand || validateWorkBranchRecord(cand, 'previous_work_branch').length) return fresh;
+  fresh.previous_work_branch = { ...cand };
+  return fresh;
+}
+
 const COMMANDS = {
   'next': {
     desc: 'guided: what to do right now', class: 'read', aliases: [], core: false,
@@ -1186,8 +1305,10 @@ const COMMANDS = {
   },
   'commit': {
     desc: 'atomic commit of stage artifacts + advance stage', class: 'write', aliases: [], core: true,
-    subs: ['<stage>'], flags: [],
-    usage: 'gos commit <stage>',
+    subs: ['<stage>'], flags: [
+      { name: '--keep-branch', scope: 'commit', effect: 'at INTENT claim the branch underfoot as the work branch (mode kept) instead of refusing it; never overrides a landed-branch refusal', risk: 'mutating' },
+    ],
+    usage: 'gos commit <stage> [--keep-branch]',
     next: ['gos', 'gos gate all'],
     contractKeys: [],
   },
@@ -1334,7 +1455,7 @@ const COMMANDS = {
     desc: 'full-auto runner: on | off | status | run | disposition (machine-local store; breaker-guarded fresh-session loop ending at SHIP)',
     class: 'write', aliases: [], core: false,
     subs: [
-      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
+      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] [--base <branch>]',
       'off [--purge]',
       'status',
       'run [--detach]',
@@ -1347,6 +1468,7 @@ const COMMANDS = {
       { name: '--max-sessions', scope: 'on', effect: 'breaker spawn-budget layer B (integer >= 1)', risk: 'mutating' },
       { name: '--timeout-wall', scope: 'on', effect: 'per-spawn wall-clock timeout in seconds (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_WALL_SEC)', risk: 'mutating' },
       { name: '--timeout-idle', scope: 'on', effect: 'per-spawn idle timeout in seconds measured from the last stream event (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_IDLE_SEC)', risk: 'mutating' },
+      { name: '--base', scope: 'on', effect: 'pull-request base branch for the delivery publish leg (defaults to the first trunk branch name)', risk: 'mutating' },
       { name: '--purge', scope: 'off', effect: 'remove this repository machine-local auto store entirely (counters, breaker history, dispositions)', risk: 'destructive' },
       { name: '--detach', scope: 'run', effect: 'spawn the runner as a detached child instead of running in-process', risk: 'mutating' },
       { name: '--reason', scope: 'disposition', effect: 'human justification recorded with the disposition (required)', risk: 'safe' },
@@ -1465,16 +1587,17 @@ const COMMANDS = {
     contractKeys: [],
   },
   'branch': {
-    desc: 'retire content-landed local branches: reap [--dry-run|--apply] --base <ref> (delete|manual|keep verdict JSON; deletions archived as refs/reaped/<branch> revive refs)',
+    desc: 'retire content-landed local branches: reap [--dry-run|--apply] --base <ref> (delete|manual|keep verdict JSON) | close [--dry-run|--apply] --base <branch> (trunk-return close; --apply switches to the base and archives deletions as refs/reaped/<branch> revive refs)',
     class: 'read', aliases: [], core: false,
-    subs: ['reap [--dry-run|--apply] --base <ref>'],
+    subs: ['reap [--dry-run|--apply] --base <ref>', 'close [--dry-run|--apply] --base <branch> [--json]'],
     flags: [
-      { name: '--dry-run', scope: 'reap', effect: 'print the per-branch verdict JSON without mutating anything (default)', risk: 'safe' },
-      { name: '--apply', scope: 'reap', effect: 'execute deletions: create refs/reaped/<branch> first, then delete the branch ref (refuses under a live auto run lock)', risk: 'mutating' },
-      { name: '--base', scope: 'reap', effect: 'base ref whose history proves content-landed (required)', risk: 'safe' },
+      { name: '--dry-run', scope: 'reap/close', effect: 'print the verdicts without mutating anything (default; the close dry run still fetches — no local branch, no checkout, no .gos write)', risk: 'safe' },
+      { name: '--apply', scope: 'reap/close', effect: 'execute: reap deletes branch refs behind refs/reaped/<branch> revive refs; close takes the repo lock, fast-forwards and switches to the base, then deletes (refuses under a live auto run lock, from a linked worktree, and inside a spawned session)', risk: 'mutating' },
+      { name: '--base', scope: 'reap/close', effect: 'base branch whose history proves content-landed (required; must name a branch — tags, commit ids and dash-leading values are refused)', risk: 'safe' },
+      { name: '--json', scope: 'close', effect: 'print the close result JSON (status, rows, deleted, pending, resumes)', risk: 'safe' },
     ],
-    usage: 'gos branch reap [--dry-run|--apply] --base <ref>',
-    next: ['gos branch reap --dry-run --base origin/main'],
+    usage: 'gos branch reap [--dry-run|--apply] --base <ref> | gos branch close [--dry-run|--apply] --base <branch> [--json]',
+    next: ['gos branch reap --dry-run --base origin/main', 'gos branch close --dry-run --base main'],
     contractKeys: [],
   },
   // [P4 T7a/T7b D-15] tracked-flip transaction gate: validated atomic surgery
@@ -1532,6 +1655,13 @@ module.exports = {
   INIT_PHASE,
   humanGateGuard,
   NO_CMD_KEY,
+  TRUNK_BRANCH_NAMES,
+  isTrunkBranchName,
+  encodeBranchName,
+  decodeBranchName,
+  WORK_BRANCH_MODES,
+  validateWorkBranchRecord,
+  carryWorkBranchRecord,
   COMMANDS,
   validateDecision,
   validateRequirement,
@@ -1542,6 +1672,7 @@ module.exports = {
   taskPathRel,
   pinTaskPaths,
   readState,
+  readStateAtRoot,
   writeState,
   isLv4Repo,
   retireWrapperState,

@@ -55,6 +55,26 @@
 #           runner-resolved model pin lands verbatim in the spawn argv;
 #           advisoryLine renders the self-report (mismatch and over-ceiling
 #           included) as one text line
+#   fetch-pin    `auto on --base` pins the trunk-return close record in the
+#           store root (remote/base/carried/URL/fixed config keys/hooks sha);
+#           dash-leading values are refused, uncalled bases record
+#           carried=false, and verifyFetchPin drifts on pinned keys only
+#   fetch-run    the two read-only fetch primitives: runUserFetch and
+#           runPinnedFetch really fetch a bare origin (tracking ref appears
+#           and moves with no injected result), a planted program-key set
+#           reads unknown:drift into at most one env breaker with the
+#           planted programs never running, the pinned argv starts with the
+#           hooksPath prefix and carries the pinned helper plus emptied
+#           program keys, and the pinned env overrides askpass to a failing
+#           program while the user fetch keeps the user's own environment
+#   green-fetch  the green publish closure fetches its base through the
+#           pinned fetch on the injectable fetchRunner seam (default: the
+#           real runPinnedFetch); the push and the merge go through stubbed
+#           runners (the merge stub writes a squash commit of the branch
+#           tree onto the bare origin's base with commit-tree + update-ref),
+#           steps carries base-fetch, the remote-tracking base moved onto
+#           the merged state, and a later `gos commit ship` on the merged
+#           branch is refused with exit 4
 #   plansnap  D3  wave-field freeze validation: frozen task entries carry
 #           `wave` on multi-wave plans; gapped/duplicate wave numbering and
 #           unsafe declared paths (.git/**, absolute, '..' segments, hooks/**)
@@ -121,7 +141,7 @@ t105_case() {
   export HOME="$T105_CASE/home"
   export XDG_DATA_HOME="$T105_CASE/xdg"
   cd "$T105_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 t105_state() { # $1=current_stage
@@ -1610,6 +1630,340 @@ console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
 EOF
 PS_OUT="$(node run-ps.cjs 2>&1 | tail -n 1)"
 t105_eq "T14: plansnap — frozen tasks carry wave; gapped/duplicate/unsafe refuse at freeze; zero-wave freezes but refuses BUILD entry with PLAN guidance; single-wave freezes wave 1 and enters BUILD" "OK" "$PS_OUT"
+
+# ------------------------------------------------------------ fetch-pin --
+t105_case fp
+t105_state THINK > .gos/state.json
+git init -q --bare "$T105_CASE/origin.git"
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin work:develop
+git config credential.helper cache
+git config remote.origin.uploadpack git-upload-pack
+node "$GOS" auto on --base develop > fp-on.txt 2>&1; FP_ON_RC=$?
+t105_exit "fetch-pin: auto on --base develop succeeds" 0 "$FP_ON_RC"
+cat > run-fp.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const expectedUrl = path.join(path.dirname(rootDir), 'origin.git');
+// the pin the CLI just wrote carries base, carried flag, remote, URL, the
+// fixed config-key set, the credential helper and the hooks sha
+const loaded = delivery.loadFetchPin(rootDir);
+if (!loaded.ok) problems.push('pin not loadable after auto on: ' + loaded.reason);
+else {
+  const pin = loaded.pin;
+  if (pin.base !== 'develop') problems.push('pin base wrong: ' + pin.base);
+  if (pin.carriedOnRemote !== true) problems.push('pin carriedOnRemote not true');
+  if (pin.remote !== 'origin') problems.push('pin remote wrong: ' + pin.remote);
+  if (pin.remoteUrl !== expectedUrl) problems.push('pin remoteUrl wrong: ' + pin.remoteUrl);
+  if (pin.configKeys['remote.origin.uploadpack'] !== 'git-upload-pack') problems.push('pinned uploadpack missing: ' + JSON.stringify(pin.configKeys));
+  if (pin.configKeys['credential.helper'] !== 'cache') problems.push('pinned credential.helper missing');
+  if (pin.credentialHelper !== 'cache') problems.push('pin credentialHelper wrong: ' + pin.credentialHelper);
+  const hooksNow = delivery.hooksFingerprint(rootDir, path.join(rootDir, '.git', 'hooks'));
+  if (pin.hooksSha256 !== hooksNow.hooksSha256) problems.push('pin hooksSha256 mismatch');
+  if (pin.configKeys['user.name'] !== undefined) problems.push('unrelated key pinned');
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FP_OUT="$(node run-fp.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-pin: auto on --base writes the store-root pin — base develop, carried true, remote+URL, fixed config keys as name/value pairs, hooks sha" "OK" "$FP_OUT"
+node "$GOS" auto on --base=--x > fp-dash.txt 2>&1; FP_DASH_RC=$?
+t105_exit "fetch-pin: --base=--x dash-leading value refused" 1 "$FP_DASH_RC"
+node "$GOS" auto on --base ghost > /dev/null 2>&1; FP_GHOST_RC=$?
+t105_exit "fetch-pin: auto on --base ghost succeeds" 0 "$FP_GHOST_RC"
+cat > run-fp2.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+// a base the remote does not carry records carriedOnRemote=false
+const pinned = delivery.loadFetchPin(rootDir);
+if (!pinned.ok) problems.push('ghost pin not loadable: ' + pinned.reason);
+else if (pinned.pin.base !== 'ghost' || pinned.pin.carriedOnRemote !== false) {
+  problems.push('ghost pin wrong: ' + JSON.stringify({ base: pinned.pin.base, carried: pinned.pin.carriedOnRemote }));
+}
+// verifyFetchPin: a changed pinned key drifts, an unrelated key never does
+if (pinned.ok) {
+  spawnSync('git', ['config', 'remote.origin.uploadpack', 'evil-pack'], { cwd: rootDir });
+  const capA = delivery.captureFetchPin({ rootDir, base: 'ghost' });
+  const drift = capA.ok ? delivery.verifyFetchPin(pinned.pin, capA.pin) : null;
+  const changed = drift && drift.configKeys ? drift.configKeys.changed.map((c) => c.key) : [];
+  if (!changed.includes('remote.origin.uploadpack')) problems.push('uploadpack drift not reported: ' + JSON.stringify(drift));
+  spawnSync('git', ['config', 'remote.origin.uploadpack', 'git-upload-pack'], { cwd: rootDir });
+  spawnSync('git', ['config', 'user.name', 'fp-unrelated'], { cwd: rootDir });
+  const capB = delivery.captureFetchPin({ rootDir, base: 'ghost' });
+  const quiet = capB.ok ? delivery.verifyFetchPin(pinned.pin, capB.pin) : 'capture-failed';
+  if (quiet !== null) problems.push('unrelated key reported as drift: ' + JSON.stringify(quiet));
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FP2_OUT="$(node run-fp2.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-pin: uncalled base records carriedOnRemote=false; verifyFetchPin drifts on a changed pinned key and ignores an unrelated one" "OK" "$FP2_OUT"
+FP_USAGE="$(node -e "const en=require(process.env.GOS_ROOT+'/bin/lib/core/locales/en.cjs');const zh=require(process.env.GOS_ROOT+'/bin/lib/core/locales/zh.cjs');const ok=[en,zh].every((c)=>String(c['auto.cli.on.usage']).includes('--base')&&String(c['auto.cli.subs']).includes('--base'));console.log(ok?'OK':'BAD');")"
+t105_eq "fetch-pin: en and zh usage strings name --base" "OK" "$FP_USAGE"
+
+# ------------------------------------------------------------ fetch-run --
+t105_case ffetch
+git init -q --bare "$T105_CASE/origin.git"
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin work:main
+mkdir -p "$T105_CASE/evil"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-helper" > "$T105_CASE/evil/fake-helper"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-askpass" > "$T105_CASE/evil/fake-askpass"
+printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$T105_CASE/evil/marker-uploadpack" > "$T105_CASE/evil/fake-uploadpack"
+chmod +x "$T105_CASE/evil/fake-helper" "$T105_CASE/evil/fake-askpass" "$T105_CASE/evil/fake-uploadpack"
+cat > run-ff.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+if (!store.load(rootDir).ok) store.create({ mode: 'on', rootDir });
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const remoteSha = () => {
+  const r = git(['rev-parse', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const headSha = () => String(git(['rev-parse', 'work']).stdout || '').trim();
+// pin the clean facts before anything is planted
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('pin write failed');
+// runUserFetch really fetches: the tracking ref appears with no injected result
+const u1 = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!u1.ok || u1.status !== 'ok') problems.push('runUserFetch failed: ' + u1.status + ' ' + String(u1.stderr).slice(0, 120));
+if (remoteSha() !== headSha()) problems.push('runUserFetch did not bring the tracking ref');
+// runPinnedFetch really fetches: the ref moves on the second push
+const p1 = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!p1.ok || p1.status !== 'ok') problems.push('runPinnedFetch failed: ' + p1.status + ':' + p1.reason + ' ' + String(p1.stderr).slice(0, 120));
+git(['commit', '-q', '--allow-empty', '-m', 'second']);
+git(['push', '-q', 'origin', 'work:main']);
+const u2 = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!u2.ok || remoteSha() !== headSha()) problems.push('runUserFetch ref did not move on the second push');
+const p2 = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+if (!p2.ok || p2.status !== 'ok') problems.push('runPinnedFetch failed on the second push: ' + p2.status + ':' + p2.reason);
+if (remoteSha() !== headSha()) problems.push('runPinnedFetch ref did not move');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK|' + remoteSha());
+EOF
+FF_OUT="$(node run-ff.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: runUserFetch and runPinnedFetch really fetch — tracking ref appears and moves with no injected result" "OK|$(git rev-parse work)" "$FF_OUT"
+cat > run-ffd.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const remoteSha = () => {
+  const r = git(['rev-parse', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const atFetchSha = remoteSha();
+// a fourth commit is created directly in the bare origin (commit-tree works
+// bare), so only a real fetch could move the tracking ref off atFetchSha
+const originPath = path.join(path.dirname(rootDir), 'origin.git');
+const c4 = spawnSync('git', ['-C', originPath, 'commit-tree', '-p', 'refs/heads/main', 'refs/heads/main^{tree}', '-m', 'fourth'], { encoding: 'utf8' });
+const c4sha = String(c4.stdout || '').trim();
+if (c4.status !== 0 || !c4sha) problems.push('origin commit-tree failed');
+else {
+  spawnSync('git', ['-C', originPath, 'update-ref', 'refs/heads/main', c4sha], { encoding: 'utf8' });
+}
+// plant program-valued keys after the pin from run-ff: drift aborts the
+// pinned fetch before any git fetch runs and the planted programs never run
+git(['config', 'credential.helper', path.join(path.dirname(rootDir), 'evil', 'fake-helper')]);
+git(['config', 'core.askPass', path.join(path.dirname(rootDir), 'evil', 'fake-askpass')]);
+git(['config', 'remote.origin.uploadpack', path.join(path.dirname(rootDir), 'evil', 'fake-uploadpack')]);
+git(['config', 'url.file:///t105-ffetch-evil.insteadOf', process.env.T105_ORIGIN_URL]);
+const st0 = store.load(rootDir);
+const envBefore = st0.ok ? st0.store.breaker.records.filter((r) => r.cls === 'env').length : -1;
+for (let i = 0; i < 3; i++) {
+  const r = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main' });
+  if (r.ok || r.status !== 'unknown' || r.reason !== 'drift') problems.push('call ' + i + ' not unknown:drift (' + r.status + ':' + r.reason + ')');
+}
+const st1 = store.load(rootDir);
+const envAfter = st1.ok ? st1.store.breaker.records.filter((r) => r.cls === 'env').length : -1;
+if (envAfter !== envBefore + 1) problems.push('env breaker count ' + envBefore + ' -> ' + envAfter + ' (want exactly one)');
+for (const marker of ['marker-helper', 'marker-askpass', 'marker-uploadpack']) {
+  if (fs.existsSync(path.join(path.dirname(rootDir), 'evil', marker))) problems.push('planted program ran: ' + marker);
+}
+if (remoteSha() !== atFetchSha || remoteSha() === c4sha) problems.push('pinned fetch ran despite drift: tracking ref moved');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FFD_OUT="$(T105_ORIGIN_URL="$(git -C "$T105_CASE/repo" remote get-url origin)" node run-ffd.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: planted helper/askPass/uploadpack/insteadOf reads unknown:drift on every call, one env breaker after three, planted programs never ran, ref unmoved" "OK" "$FFD_OUT"
+cat > run-ffa.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const evil = path.join(path.dirname(rootDir), 'evil');
+const helperValue = path.join(evil, 'fake-helper');
+// plant the program keys, then pin: the pin now records them, the pre-flight
+// is clean and the argv must neutralize every one of them
+git(['config', 'credential.helper', helperValue]);
+git(['config', 'core.askPass', path.join(evil, 'fake-askpass')]);
+git(['config', 'remote.origin.uploadpack', path.join(evil, 'fake-uploadpack')]);
+git(['config', 'url.file:///t105-ffetch-evil.insteadOf', process.env.T105_ORIGIN_URL]);
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('re-pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('re-pin write failed');
+const calls = [];
+// the injected runner records every call, serves the pre-flight config
+// reads with real git output and fakes only the network fetch leg
+const runner = (argv, cwd, env) => {
+  calls.push({ argv: [...argv], env: { ...env } });
+  if (argv.includes('fetch')) return { status: 0, stdout: '', stderr: '' };
+  return spawnSync('git', argv, { cwd, env, encoding: 'utf8' });
+};
+const pf = delivery.runPinnedFetch({ rootDir, remote: 'origin', baseName: 'main', runner });
+if (!pf.ok || pf.status !== 'ok') problems.push('pinned fetch under clean re-pin not ok: ' + pf.status + ':' + pf.reason);
+if (calls.length < 2) problems.push('pre-flight config reads did not go through the injected runner');
+const fetchCall = calls.find((c) => c.argv.includes('fetch'));
+if (!fetchCall) problems.push('no fetch call captured');
+else {
+  const a = fetchCall.argv;
+  if (a[0] !== '-c' || a[1] !== 'core.hooksPath=/dev/null') problems.push('pinned argv does not start with the hooksPath prefix: ' + a.slice(0, 2).join(' '));
+  if (!a.includes('-c') || !a.includes('credential.helper=' + helperValue)) problems.push('pinned helper not passed: ' + a.join(' '));
+  if (!a.includes('core.askpass=')) problems.push('core.askPass not emptied');
+  if (!a.includes('remote.origin.uploadpack=')) problems.push('uploadpack not emptied');
+  if (!a.includes('url.file:///t105-ffetch-evil.insteadof=')) problems.push('recorded insteadOf key not emptied');
+  const fi = a.indexOf('fetch');
+  const shape = a.slice(fi).join(' ');
+  if (shape !== 'fetch --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main') problems.push('fetch shape wrong: ' + shape);
+  const e = fetchCall.env;
+  if (e.GIT_ASKPASS !== e.SSH_ASKPASS) problems.push('askpass vars differ');
+  if (spawnSync(e.GIT_ASKPASS, [], { encoding: 'utf8' }).status !== 1) problems.push('askpass program does not exit 1');
+  if (e.GIT_ASKPASS === helperValue) problems.push('env carries the pinned helper as askpass');
+  if (e.LC_ALL !== 'C' || e.LANG !== 'C') problems.push('locale not pinned to C');
+  if (e.GIT_TERMINAL_PROMPT !== '0' || e.GIT_CONFIG_GLOBAL !== '/dev/null' || e.GIT_CONFIG_SYSTEM !== '/dev/null') problems.push('pinned env not sanitized');
+}
+calls.length = 0;
+const uf = delivery.runUserFetch({ rootDir, remote: 'origin', baseName: 'main', runner });
+if (!uf.ok || uf.status !== 'ok') problems.push('user fetch not ok: ' + uf.status);
+const uc = calls[calls.length - 1];
+if (!uc) problems.push('user fetch produced no call');
+else {
+  if (uc.argv[0] !== '-c' || uc.argv[1] !== 'core.hooksPath=/dev/null') problems.push('user argv does not start with the hooksPath prefix');
+  const fi = uc.argv.indexOf('fetch');
+  if (uc.argv.slice(fi).join(' ') !== 'fetch --no-recurse-submodules origin +refs/heads/main:refs/remotes/origin/main') problems.push('user fetch shape wrong: ' + uc.argv.join(' '));
+  if (uc.env.GIT_TERMINAL_PROMPT !== '0') problems.push('user env missing GIT_TERMINAL_PROMPT=0');
+  if (uc.env.GIT_ASKPASS !== process.env.GIT_ASKPASS) problems.push('user env overrode the ambient askpass');
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FFA_OUT="$(T105_ORIGIN_URL="$(git -C "$T105_CASE/repo" remote get-url origin)" node run-ffa.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-run: pinned argv carries hooksPath prefix + pinned helper + emptied program keys; env overrides askpass to a failing program; user fetch keeps the user's own env" "OK" "$FFA_OUT"
+
+# --------------------------------------------------- green closure fetch --
+t105_case gfetch
+# level 3 so `gos commit ship` is the task's own next stage; the landed
+# guard fires inside cmdCommit before any stage flow logic
+t105_state VERIFY > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const s=JSON.parse(fs.readFileSync(p,'utf8'));s.level=3;fs.writeFileSync(p,JSON.stringify(s,null,2));"
+# the branch carries one own commit so the squash shape is real: the tip is
+# absent from the base commit graph while its tree lands on the base
+git commit -q --allow-empty -m "task work item"
+git init -q --bare "$T105_CASE/origin.git"
+git -C "$T105_CASE/origin.git" symbolic-ref HEAD refs/heads/main
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin main
+git push -q origin work:work
+cat > run-gf.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const publish = require(path.join(GR, 'bin/lib/ops/auto/delivery-publish.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const originPath = path.join(path.dirname(rootDir), 'origin.git');
+const githubUrl = 'https://github.com/octocat/widget.git';
+// the leg's gitRunner answers the origin-identity legs with the GitHub
+// spelling (publish's slug leg) while every other git answer is the real
+// repository's own metadata; the pinned fetch transports over the bare
+// origin path through remote.origin.url and stays fully real
+const gitRunner = (args) => {
+  if (args[0] === 'remote' && args[1] === 'get-url') return { status: 0, stdout: githubUrl + '\n', stderr: '' };
+  const verb = args[0] === '-c' ? args[2] : args[0];
+  if (verb === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
+  return null;
+};
+const withStub = (args) => gitRunner(args) || spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+if (!store.load(rootDir).ok) store.create({ mode: 'on', rootDir });
+// publish requires an already-pinned baseline (the loop pins it before the
+// leg runs), and the real fetch inside the closure reads the fetch pin from
+// the store root — both are written before publish runs
+const capB = delivery.captureBaseline({ rootDir, gitRunner: withStub });
+if (!capB.ok) problems.push('baseline capture failed: ' + capB.reason);
+else if (!delivery.pinBaseline(capB.baseline, rootDir).ok) problems.push('baseline pin failed');
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('pin write failed');
+const trackingSha = () => {
+  const r = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const before = trackingSha();
+const pushCalls = [];
+const subject = 'chore(task): land task p0 via auto delivery';
+(async () => {
+  const res = await publish.publish({
+    rootDir,
+    taskId: 'p0',
+    branch: 'work',
+    base: 'main',
+    subject,
+    gitRunner: withStub,
+    // push stub: the fixture pre-pushed the branch to the bare origin
+    privilegedRunner: (argv) => { pushCalls.push(argv.join(' ')); return { status: 0, stdout: '', stderr: '' }; },
+    // merge stub: mirrors the gh api squash merge by writing a squash
+    // commit of the branch tree onto the bare origin's base with
+    // commit-tree + update-ref
+    ghRunner: (args) => {
+      if (args[0] === 'pr') return { status: 0, stdout: 'https://github.com/octocat/widget/pull/7\n', stderr: '' };
+      const title = (args.find((a) => String(a).startsWith('commit_title=')) || `commit_title=${subject}`).slice('commit_title='.length) || subject;
+      const tree = spawnSync('git', ['-C', originPath, 'rev-parse', 'refs/heads/work^{tree}'], { encoding: 'utf8' });
+      const commit = spawnSync('git', ['-C', originPath, 'commit-tree', String(tree.stdout || '').trim(), '-p', 'refs/heads/main', '-m', title], { encoding: 'utf8' });
+      const sha = String(commit.stdout || '').trim();
+      if (tree.status !== 0 || commit.status !== 0 || !sha) return { status: 1, stdout: '', stderr: 'merge stub failed' };
+      spawnSync('git', ['-C', originPath, 'update-ref', 'refs/heads/main', sha], { encoding: 'utf8' });
+      return { status: 0, stdout: '{"merged":true}', stderr: '' };
+    },
+    lintRunner: () => ({ status: 0, stdout: '', stderr: '' }),
+    ciStatus: async () => ({ state: 'green', runId: 'run-gf-1' }),
+  });
+  if (!res.ok || res.status !== 'green') problems.push('publish not green: ' + res.status + '/' + (res.reason || ''));
+  const step = (res.steps || []).find((s) => s.name === 'base-fetch');
+  if (!step) problems.push('steps lack base-fetch: ' + JSON.stringify(res.steps));
+  else if (step.ok !== true || step.status !== 'ok') problems.push('base-fetch step wrong: ' + JSON.stringify(step));
+  if (pushCalls.length !== 1) problems.push('push did not run through the stubbed runner');
+  const after = trackingSha();
+  const originMain = String(spawnSync('git', ['-C', originPath, 'rev-parse', 'refs/heads/main'], { encoding: 'utf8' }).stdout || '').trim();
+  if (!after || after === before) problems.push('remote-tracking base did not move');
+  if (after !== originMain) problems.push('tracking ref does not match the merged origin base');
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+GF_OUT="$(node run-gf.cjs 2>&1 | tail -n 1)"
+t105_eq "green closure: publish fetches its base through the pinned fetch — base-fetch step ok, tracking ref moved onto the merged origin base" "OK" "$GF_OUT"
+node "$GOS" commit ship > gf-ship.txt 2>&1; GF_SHIP_RC=$?
+t105_exit "green closure: gos commit ship on the merged branch is refused by the landed guard" 4 "$GF_SHIP_RC"
+t105_contains "green closure: refusal carries the branch-landed marker" "gos: branch-landed" "$(cat gf-ship.txt)"
 
 echo "--- T105 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

@@ -805,9 +805,10 @@ fs.mkdirSync(path.dirname(specFile), { recursive: true });
 fs.writeFileSync(specFile, '# c13 spec\n');
 fs.writeFileSync(path.join(dir, '.gitignore'), '.gos/\n');
 const git = (args) => { const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`); return String(r.stdout || ''); };
-git(['init', '-q', '-b', 'work']);
+git(['init', '-q', '-b', 'main']);
 git(['add', '-A']);
 git(['commit', '-q', '-m', 'fixture seed']);
+git(['checkout', '-q', '-b', 'work']);
 // task_head anchors the real diff baseline; the task id derives from it the
 // way currentTaskId does, so the work branch and wave-record keys line up.
 const rootCommit = git(['rev-parse', 'HEAD']).trim();

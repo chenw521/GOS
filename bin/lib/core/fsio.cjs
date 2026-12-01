@@ -169,6 +169,29 @@ function sanitizeEcho(s) {
   return t;
 }
 
+// Display-text choke point for untrusted strings headed to render surfaces:
+// strips OSC sequences (ESC ] ... BEL or ESC \), CSI sequences, residual
+// escape bytes and bare ESC, every C0/C1 control character (a newline becomes
+// a space) and the bidi marks that enable text-direction spoofing, then
+// collapses whitespace runs and cuts to maxCp codepoints with a trailing
+// ellipsis. The cut counts codepoints (Array.from), not UTF-16 units.
+function sanitizeDisplayText(text, maxCp = 200) {
+  let t = String(text == null ? '' : text)
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\][^\x07\x1b]*$/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b[\x20-\x2f]*[\x30-\x7e]|\x1b/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (ch) => (ch === '\n' ? ' ' : ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cps = Array.from(t);
+  if (cps.length > maxCp) t = cps.slice(0, maxCp).join('') + '…';
+  return t;
+}
+
 function sha16(s) {
   return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex').slice(0, 16);
 }
@@ -339,6 +362,116 @@ function gateFail(code, fields) {
 
 function safeGitArgv(args) { try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).toString(); } catch { return ''; } }
 
+// Admitted read-only git verbs shared by the argv-filter policies.
+// symbolic-ref stays read-shaped: one positional names the ref to read,
+// two positionals repoint HEAD and deny.
+const GIT_READONLY_VERBS = ['rev-parse', 'rev-list', 'log', 'merge-base', 'diff', 'status', 'show', 'for-each-ref', 'symbolic-ref'];
+
+// <full-ref>:<full-ref> with no leading plus and no glob characters — the
+// only refspec form the ref-only fetch shape admits (refs/heads/... or
+// refs/remotes/... both sides).
+function fullRefSpecPair(spec) {
+  const s = String(spec);
+  const i = s.indexOf(':');
+  if (i <= 0 || i === s.length - 1) return false;
+  const refRe = /^refs\/(heads|remotes)\/[^\s*?[\]]+$/;
+  return refRe.test(s.slice(0, i)) && refRe.test(s.slice(i + 1));
+}
+
+// config admission: `--get <key>`, `--get-all <key>` or the bare
+// `--local --name-only --list` flag triple.
+function configArgsAdmitted(rest) {
+  if (rest[0] === '--get' || rest[0] === '--get-all') {
+    return rest.length === 2 && !rest[1].startsWith('-');
+  }
+  return rest.length === 3 && rest.every((a) => a.startsWith('-'))
+    && rest.slice().sort().join(' ') === '--list --local --name-only';
+}
+
+// filterGitArgv(argv, policy) — default-deny git argv gate for the loop's
+// choked runner and the branch-close routine. Policy `loop` admits the
+// read-only verbs, checkout <branch> / checkout -b <branch>, worktree prune
+// and exactly one fetch shape: [fetch, ., <full-ref>:<full-ref>]. Policy
+// `close` adds the pinned network fetch shape
+// [fetch, --no-recurse-submodules, <remote>, +refs/heads/<base>:refs/remotes/<remote>/<base>],
+// merge --ff-only <ref> and the update-ref revive/delete forms; checkout
+// additionally loses -m and --autostash there, and any pathspec form (a
+// `--` separator denies) so only a branch checkout passes. Refspec tokens
+// carry no glob characters in either fetch shape. Everything else is
+// denied — push, pull, clone, ls-remote, submodule, remote update/prune,
+// reset, stash, clean and branch -d/-D included. Returns { ok: true } or
+// { ok: false, reason }.
+function filterGitArgv(argv, policy) {
+  if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') {
+    return { ok: false, reason: 'empty-argv' };
+  }
+  if (policy !== 'loop' && policy !== 'close') return { ok: false, reason: 'unknown-policy' };
+  const verb = argv[0];
+  const rest = argv.slice(1);
+  const ok = () => ({ ok: true, reason: 'admitted' });
+  if (GIT_READONLY_VERBS.includes(verb)) {
+    if (verb === 'symbolic-ref') {
+      return rest.filter((a) => !a.startsWith('-')).length <= 1
+        ? ok() : { ok: false, reason: 'denied-symbolic-ref-shape' };
+    }
+    return ok();
+  }
+  if (verb === 'worktree') {
+    if (rest[0] === 'list') return ok();
+    if (rest[0] === 'prune' && policy === 'loop') return ok();
+    return { ok: false, reason: 'denied-worktree-form' };
+  }
+  if (verb === 'branch') {
+    return argv.length === 2 && argv[1] === '--show-current'
+      ? ok() : { ok: false, reason: 'denied-branch-form' };
+  }
+  if (verb === 'config') {
+    return configArgsAdmitted(rest) ? ok() : { ok: false, reason: 'denied-config-form' };
+  }
+  if (verb === 'remote') {
+    if (argv.length === 1) return ok();
+    if (argv.length === 3 && argv[1] === 'get-url' && !argv[2].startsWith('-')) return ok();
+    return { ok: false, reason: 'denied-remote-form' };
+  }
+  if (verb === 'fetch') {
+    if (argv.length === 3 && argv[1] === '.' && fullRefSpecPair(argv[2])) return ok();
+    if (policy === 'close' && argv.length === 4 && argv[1] === '--no-recurse-submodules' && !argv[2].startsWith('-')) {
+      const m = String(argv[3]).match(/^\+refs\/heads\/([^:\s*?[\]]+):refs\/remotes\/([^:\s*?[\]]+)\/([^:\s*?[\]]+)$/);
+      if (m && m[2] === argv[2] && m[1] === m[3]) return ok();
+    }
+    return { ok: false, reason: 'denied-fetch-shape' };
+  }
+  if (verb === 'checkout') {
+    const banned = rest.filter((a) => a === '-f' || a === '--force'
+      || (policy === 'close' && (a === '-m' || a === '--autostash')));
+    if (banned.length) return { ok: false, reason: 'denied-checkout-flag' };
+    if (policy === 'close' && rest.includes('--')) {
+      return { ok: false, reason: 'denied-checkout-shape' };
+    }
+    if (policy === 'loop') {
+      const shapeOk = (argv.length === 2 && !rest[0].startsWith('-'))
+        || (argv.length === 3 && rest[0] === '-b' && !rest[1].startsWith('-'));
+      return shapeOk ? ok() : { ok: false, reason: 'denied-checkout-shape' };
+    }
+    return ok();
+  }
+  if (policy === 'close' && verb === 'merge') {
+    return argv.length === 3 && argv[1] === '--ff-only' && !argv[2].startsWith('-')
+      ? ok() : { ok: false, reason: 'denied-merge-shape' };
+  }
+  if (policy === 'close' && verb === 'update-ref') {
+    if (argv.length === 3 && argv[1] === '-d'
+      && (/^refs\/heads\/\S+$/.test(argv[2]) || /^refs\/remotes\/[^/]+\/\S+$/.test(argv[2]))) {
+      return ok();
+    }
+    if (argv.length === 3 && /^refs\/reaped\/\S+$/.test(argv[1]) && /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(argv[2])) {
+      return ok();
+    }
+    return { ok: false, reason: 'denied-update-ref-shape' };
+  }
+  return { ok: false, reason: `denied-verb:${verb}` };
+}
+
 function symlinkOrJunction(target, linkPath, isDir = true) {
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
   // Idempotent: existing correct symlink = success (re-run friendly)
@@ -371,6 +504,7 @@ module.exports = {
   resolvePath,
   sanitizeSingleLine,
   sanitizeEcho,
+  sanitizeDisplayText,
   escCell,
   escCellMd,
   ask,
@@ -380,6 +514,7 @@ module.exports = {
   gateCmd,
   gateFail,
   safeGitArgv,
+  filterGitArgv,
   symlinkOrJunction,
   shaReachable,
   cryptoEmptySha,

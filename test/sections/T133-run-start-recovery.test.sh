@@ -74,7 +74,7 @@ t133_case() {
   export HOME="$T133_CASE/home"
   export XDG_DATA_HOME="$T133_CASE/xdg"
   cd "$T133_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 # Shared no-task harness: the run refuses no-task after recovery has run, so

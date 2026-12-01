@@ -188,11 +188,18 @@ function autoOn(mods, rest, ui) {
   let idle = null;
   let allowFull = false;
   let resetBreakers = false;
+  let base = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     const val = () => {
       const v = rest[++i];
       if (v == null || v.startsWith('--')) core.die(core.t('auto.cli.on.usage'));
+      return v;
+    };
+    // A dash-leading value is a mistyped flag, never a branch name.
+    const branchVal = () => {
+      const v = rest[++i];
+      if (v == null || v.startsWith('-')) core.die(core.t('auto.cli.on.usage'));
       return v;
     };
     if (a === '--profile') profile = val();
@@ -203,6 +210,12 @@ function autoOn(mods, rest, ui) {
     else if (a === '--timeout-idle') idle = val();
     else if (a === '--allow-full') allowFull = true;
     else if (a === '--reset-breakers') resetBreakers = true;
+    else if (a === '--base') base = branchVal();
+    else if (a.startsWith('--base=')) {
+      const v = a.slice('--base='.length);
+      if (!v || v.startsWith('-')) core.die(core.t('auto.cli.on.usage'));
+      base = v;
+    }
     else core.die(core.t('auto.cli.unknownArg', { sub: 'on', arg: a }));
   }
   for (const k of ['N', 'K', 'B']) {
@@ -284,6 +297,17 @@ function autoOn(mods, rest, ui) {
     console.log(core.t('auto.cli.on.reconfigured', { path: rc.path }));
   }
   if (reenableDisposition) console.log(reenableDisposition);
+
+  // Fetch pin for the trunk-return close verb, written right after the store
+  // create. Best-effort at enable time: a missing remote or offline host
+  // warns here and the close leg refuses later — it never breaks `on`.
+  const pinAttempt = mods.delivery.captureFetchPin({ base });
+  if (pinAttempt.ok) {
+    const wrote = mods.delivery.writeFetchPin(pinAttempt.pin);
+    if (!wrote.ok) console.log(`⚠ ${core.t('auto.cli.on.fetchPinSkipped', { reason: wrote.reason })}`);
+  } else {
+    console.log(`⚠ ${core.t('auto.cli.on.fetchPinSkipped', { reason: pinAttempt.reason })}`);
+  }
 
   // Three-state advisories: none fatal (the store itself already proved
   // writable by the create above).
@@ -465,6 +489,7 @@ function autoStatus(mods, ui) {
         dropped,
         heals: Number.isInteger(rec.heals) ? rec.heals : 0,
       }));
+      for (const line of closedRunLines(cwd)) console.log(line);
     }
     // Clearance summary: the three-tier vocabulary over the delegated-stage
     // approval records, trust-flavored from the live store stamps.
@@ -618,6 +643,24 @@ function autoDisposition(mods, rest, ui) {
 
 module.exports = { cmdAuto, autoResumeLine, dispatchViewLines, clearanceTerms, autoHintProvider };
 
+// Closed-run lines: the branches the latest run retired, read from the run
+// record's top-level closed shape. Plain lines — a closed run is an ok run,
+// so no cross rides them. Empty when the store holds no closed-bearing
+// record or the read fails.
+function closedRunLines(rootDir) {
+  let rec = null;
+  try {
+    const r = store.latestRunRecord(rootDir);
+    if (r.ok && store.isPlainObject(r.record)) rec = r.record;
+  } catch { return []; }
+  if (!rec || !store.isPlainObject(rec.closed)) return [];
+  const deleted = Array.isArray(rec.closed.deleted) ? rec.closed.deleted : [];
+  const pending = Array.isArray(rec.closed.pending) ? rec.closed.pending : [];
+  const lines = [core.t('auto.cli.status.closedRun', { names: deleted.join(', ') || '—' })];
+  if (pending.length) lines.push(core.t('auto.cli.status.closedRunPending', { pending: pending.join(', ') }));
+  return lines;
+}
+
 // Resume tail: one machine-local auto line when a store exists — breaker
 // trip first when present — and silence when auto was never configured here.
 // Called by the entry dispatch after the resume summary (the store API owns
@@ -635,6 +678,7 @@ function autoResumeLine() {
   else console.log(core.t('auto.cli.resume.auto', { mode: st.mode, profile: st.profile }));
   const clearance = clearanceTerms(trackedApprovals(), store.isPlainObject(st.stamps) ? st.stamps : undefined);
   if (clearance.length) console.log(`auto clearance: ${clearance.join(' · ')}`);
+  for (const line of closedRunLines(process.cwd())) console.log(line);
 }
 
 // Nav hint provider: compact auto-loop orientation lines for surfaces that
@@ -669,6 +713,7 @@ function autoHintProvider(ctx = {}) {
     if (lastTrip) {
       lines.push(`breaker TRIPPED ${lastTrip.layer}/${lastTrip.cls}${tripDetailArg(lastTrip.detail)}`);
     }
+    for (const line of closedRunLines(ctx.rootDir || process.cwd())) lines.push(line);
     const dispatch = dispatchViewLines(typeof ctx.tablePath === 'string' ? { tablePath: ctx.tablePath } : {});
     if (dispatch.length) lines.push(`${dispatch[0]} (${dispatch.length - 1} stages)`);
     return { kind: 'mode-on', lines };

@@ -466,10 +466,20 @@ module.exports = {
     why: '循环按阶段推进的是单个活跃任务',
     fix: '先用 {cmd:init} 启动任务，再重新运行',
   },
-  'auto.loop.taskAtEnd': {
+  'auto.loop.taskAtEndDelivered': {
+    what: '任务已处于 {stage} 阶段——auto 循环到此结束（交付环节已落地工作）',
+    why: '合并是工具绝不越过的人工关卡；tip 已被基准线包含的分支即可退役',
+    fix: '用 {cmd:branch} close --apply --base {base} 关闭分支，或开始下一个任务',
+  },
+  'auto.loop.taskAtEndOpen': {
     what: '任务已处于 {stage} 阶段——auto 循环到此结束',
     why: '归档与交付是人工关卡；无交付适配器也能干净终止',
-    fix: '手动完成该阶段（归档/推送），或开始下一个任务',
+    fix: '先落地工作（完成归档、推送并合并 PR），或开始下一个任务',
+  },
+  'auto.loop.doneNotLanded': {
+    what: '任务已完成——当前分支尚未关闭',
+    why: '关闭只退役 tip 已被基准线包含的分支；过早关闭会丢掉未合并的工作',
+    fix: '工作落地后用 {cmd:branch} close --apply --base {base} 关闭分支',
   },
   'auto.loop.hostNotSelectable': {
     what: '主机 {host} 不可用于真实运行',
@@ -522,6 +532,16 @@ module.exports = {
     fix: '等待 pid {pid} 退出（或确认其已死亡）后重新运行',
   },
   'auto.loop.recoveryDrained': 'auto 恢复：回收 {drained} 条丢弃的运行记录、隔离 {corrupt} 行坏数据、回收 {pins} 个 pin、清扫 {spawns} 个残留 spawn 登记、删除 {seeds} 个 auto-seed 目录',
+  'auto.loop.branchLeftover': {
+    what: "运行在起点拒绝：分支 '{branch}' 是其他任务的遗留分支",
+    why: '在已落地或无主的分支上提交会破坏关闭闭环；分支上已有的提交绝不会被移动',
+    fix: '已落地时用 {cmd:branch} close --apply --base {base} 关闭，或用 git checkout {base} 切换，或用 --keep-branch 认领',
+  },
+  'auto.loop.branchUnknown': {
+    what: "分支 '{branch}' 在运行起点无法判定（unknown）",
+    why: '起点守卫对 unknown 仅放行已记录的工作分支与基准线；其余分支按 trunk checkout 处理',
+    fix: '检查基准线与 fetch 后重跑，或用 --keep-branch 认领该分支',
+  },
 
   // ---- auto 模式：批准边界（委派审批） ----
   'auto.ratify.pendingRecorded': '阶段 {stage} 的审批已记为 PENDING（auto）：仅做结构性检查——runner 会在会话退出后依据捕获流戳记完成批准',
@@ -610,6 +630,11 @@ module.exports = {
     why: '没有固定的远程/钩子快照可供校验时，特权 git 拒绝运行',
     fix: '确认仓库配置了 origin 远程且 .git 目录可读后重试',
   },
+  'auto.delivery.fetchPinFailed': {
+    what: '捕获主干返回收尾动词的 fetch pin 失败：{detail}',
+    why: '没有固定远程、基分支、配置键集合与钩子指纹时，收尾动词会拒绝执行',
+    fix: '检查仓库远程与 .git 目录，然后运行 {cmd:auto} on 重新固定',
+  },
 
   // ---- auto 模式：发布腿（PR 交付 + CI 闭环） ----
   'auto.publish.branchRequired': {
@@ -661,9 +686,10 @@ module.exports = {
   'auto.publish.purged': 'auto 运行时存储已移除（{path}）——成本历史仅保留在追踪镜像计数器中',
   // ---- auto mode: CLI surface ----
   'auto.cli.usage': '用法：{cmd:auto} <on|off|status|run|disposition> [参数] — 全自动运行器（机器本地存储；止于 SHIP）',
-  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<说明>" [--by <署名>]',
-  'auto.cli.on.usage': '用法：{cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒]',
+  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--base <分支>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<说明>" [--by <署名>]',
+  'auto.cli.on.usage': '用法：{cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--base <分支>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒]',
   'auto.cli.on.nfsAdvisory': '存储路径位于网络文件系统上（{fstype}，挂载点 {mount}）：共享 home 目录会让不同机器上同路径的克隆发生冲突（跨主机锁过期有 hostname 防护，但该防护看不到另一台机器正在运行本存储）— 建议使用机器本地存储（将 XDG_DATA_HOME 指向本地磁盘）',
+  'auto.cli.on.fetchPinSkipped': '未写入 fetch pin（{reason}）——在 `{cmd:auto} on` 成功固定之前，主干返回收尾动词不可用',
   'auto.cli.on.allowFullWithoutFull': {
     what: '--allow-full 仅适用于 full profile（当前请求 {profile}）',
     why: '能力升级门的存在就是为了抬高沙箱上限必须始终是明确之举',
@@ -704,6 +730,8 @@ module.exports = {
   'auto.cli.status.breakerClean': '熔断器：正常（{n} 条非跳闸记录）',
   'auto.cli.status.breakerTripped': '熔断器：已跳闸 层 {layer}（{cls}）于 {ts}{detail} — 已暂停；需显式 `{cmd:auto} on` 重新启用',
   'auto.cli.status.latestRun': '最近一次运行：{status} · 丢弃记录 {dropped} 条 · pin 自愈 {heals} 次',
+  'auto.cli.status.closedRun': '最近一次运行退役的分支：{names}',
+  'auto.cli.status.closedRunPending': '关闭后仍待处理：{pending}',
   'auto.cli.status.lock': '运行锁：由 {host} 上 pid {pid} 持有',
   'auto.cli.run.detached': 'auto 运行器已脱离运行（pid {pid}）— 用 `{cmd:auto} status` 查看进度；运行日志：{log}',
   'auto.cli.run.report': 'auto 运行：{status}（{reason}）',
@@ -805,8 +833,70 @@ module.exports = {
   'branchReap.err.baseValue': 'branch reap：--base 需要取值（缺值或收到旗标）— {usage}',
   'branchReap.err.noRepo': 'branch reap：当前不在 git 工作树内——请在要收割的仓库中运行',
   'branchReap.err.baseMissing': 'branch reap：基准引用 \'{base}\' 无法解析为一个提交——先 fetch，或把 --base 指向存在的引用',
+  'branchReap.err.baseNotBranch': 'branch reap：--base \'{base}\' 必须命名分支——仅解析 refs/heads/<名称> 或 refs/remotes/<远端>/<名称>；标签与提交号一律拒绝',
+  'branchReap.err.baseDash': 'branch reap：--base 需要分支名——以短横线开头的取值（\'{base}\'）一律拒绝',
   'branchReap.err.replaceRefs': 'branch reap：拒绝执行——refs/replace/* 非空（{n} 个引用）：replace 引用会改写历史，可能伪造“内容已落地”的判定；请先移除再重跑',
   'branchReap.err.grafts': 'branch reap：拒绝执行——info/grafts 非空：grafts 会改写历史，可能伪造“内容已落地”的判定；请先移除 grafts 文件再重跑',
   'branchReap.err.runLockLive': 'branch reap --apply：拒绝执行——auto 运行锁由 {host} 上的 pid {pid} 持有：运行中收割会删掉 runner 脚下的分支（dry-run 无需锁）',
   'branchReap.apply.errors': 'branch reap --apply：{n} 个删除失败——见 JSON 输出中 applied:false 的行',
+
+ // ---- 分支归属检查（脚下的分支属于哪个任务；调用方用 interpolateOnce
+ // 渲染 guidanceKey，参数经净化处理） ----
+  'branchOwnership.baseLine': '当前在基准线 \'{base}\' 上——无需认领或关闭',
+  'branchOwnership.claimed': '分支 \'{branch}\' 未记录为本任务分支——以 tip {tip}、基准 \'{base}\' 认领为工作分支',
+  'branchOwnership.kept': '分支 \'{branch}\' 以 --keep-branch 认领（mode kept），tip {tip}，基准 \'{base}\'',
+  'branchOwnership.leftoverLanded': '分支 \'{branch}\' 已落入 \'{base}\'——提交前先关闭：{cmd:branch} close --apply --base {base}',
+  'branchOwnership.leftoverUnmerged': '分支 \'{branch}\' 属于其他任务且未合并——先用 git checkout {base} 切换，或用 --keep-branch 认领',
+  'branchOwnership.unknownBase': '基准线无法解析（尝试了 \'{base}\'）——拒绝基于不可读的基准判定；先 fetch 或指定可读的基准，或用 --keep-branch 认领该分支',
+  'branchOwnership.unknownFetch': '\'{remote}/{base}\' 的 fetch 失败或已漂移——拒绝基于过期基准判定；重试 fetch，或用 --keep-branch 认领该分支',
+
+ // ---- 提交落地守卫拒绝语，每个阶段一行：Lv3 及以上的 ship、Lv3 以下的
+ // verify、未写 completed_at 的 DONE、已写 completed_at 的 DONE、unknown 警告 ----
+  'commitLanded.ship': '分支 \'{branch}\' 已落入 \'{base}\'——拒绝 ship：合并后再提交会让分支无法退役；先用 {cmd:archive} 归档任务',
+  'commitLanded.verify': '分支 \'{branch}\' 已落入 \'{base}\'——拒绝 verify：合并后再提交会让分支无法退役；先用 {cmd:archive} 归档任务',
+  'commitLanded.done': '分支 \'{branch}\' 已落入 \'{base}\' 且任务处于 DONE 未写 completed_at——先用 {cmd:archive} 归档任务',
+  'commitLanded.doneArchived': '分支 \'{branch}\' 已落入 \'{base}\' 且任务已归档——用 {cmd:branch} close --apply --base {base} 关闭它',
+  'commitLanded.unknown': 'landed 守卫无法读取基准 \'{base}\'——本次提交放行，仅作警告',
+
+ // ---- 落地/关闭提示出口：归档时的提示行与已归档 DONE 的导航行（调用方以
+ // interpolateOnce 渲染，参数先过净化） ----
+  'archiveHint.noRemote': '下一步：落地工作——用纯 git 把当前分支合并进基准分支，然后关闭它：{cmd:branch} close --base {base}',
+  'archiveHint.remote': '下一步：分支 → pull request → squash-merge —— 合并前用 push-lint-squash.sh（`--subject "<candidate>"`）守住标题；引用用 refs #N（除非必须关闭）——关闭关键词写进 PR 正文；合并后关闭分支：{cmd:branch} close --base {base}',
+  'doneHint.landing': '分支 {branch} 仍有未进入 {base} 的提交——先落地（合并进 {base}，有远程时再推送）',
+  'doneHint.closeBranch': '分支 {branch} 仍存在——落地后退役：{cmd:branch} close --apply --base {base}',
+
+ // ---- branch close 例程行注记（close 动词与 loop 侧触发共用的关闭例程；
+ // 调用方以 interpolateOnce 渲染，参数先过净化） ----
+  'branchClose.stateUnreadable': '此根目录的任务状态不可读——关闭按 unknown 处理，不做任何改动（{reason}）',
+  'branchClose.noBranchUnderfoot': '脚下没有可关闭的分支（HEAD 处于游离状态）',
+  'branchClose.baseMissing': '本地基准分支 \'{base}\' 不存在——将从 {ref} 创建',
+  'branchClose.baseCreated': '已从 {ref} 创建本地基准分支 \'{base}\'',
+  'branchClose.ffSkipped': '基准 \'{base}\' 被某个链接工作树检出——跳过快进',
+  'branchClose.ffDiverged': '基准 \'{base}\' 与 {ref} 分叉：本地领先 {n} 个提交——删除照常进行',
+  'branchClose.ffDirty': '\'{base}\' 的快进被脏路径阻止：{paths}',
+  'branchClose.ffUnknown': '\'{base}\' 的快进被拒：{reason}',
+  'branchClose.switchDirty': '切换到 \'{base}\' 被拒——脏路径与分支改动集相交：{paths}',
+  'branchClose.switchRefused': '切换到 \'{base}\' 被拒：{reason}',
+  'branchClose.tipMoved': '\'{branch}\' 在关闭运行期间移动——该行按 unknown 处理，不做删除',
+  'branchClose.headMoved': '关闭运行期间 HEAD 移动——脚下分支按 unknown 处理',
+  'branchClose.deleteFailed': '删除 \'{branch}\' 在 {stage} 阶段失败：{reason}',
+  'branchClose.fetchFailed': '{remote}/{base} 的 fetch 失败——关闭按 unknown 处理，不做任何改动：{reason}',
+  'branchClose.intentCorrupt': 'branch-close 意图记录不可读，已忽略：{path}',
+
+ // ---- branch close 命令层拒绝（close 动词自身的 argv 与环境检查；
+ // 在任何 closeBranches 调用之前由 core.die 打印） ----
+  'branchClose.err.unknownArg': 'branch close：未知参数 \'{arg}\' — {usage}',
+  'branchClose.err.modeExclusive': 'branch close：--dry-run 与 --apply 互斥 — {usage}',
+  'branchClose.err.baseRequired': 'branch close：必须提供 --base <branch> — {usage}',
+  'branchClose.err.baseValue': 'branch close：--base 需要取值 — {usage}',
+  'branchClose.err.baseDash': 'branch close：--base 需要分支名——以短横线开头的取值（\'{base}\'）一律拒绝',
+  'branchClose.err.linkedWorktree': 'branch close --apply：拒绝执行——当前检出位于链接 git 工作树中（各工作树共享同一 .gos 状态与对象库）：请回到主检出再执行关闭',
+
+ // ---- branch close 例程拒绝（closeBranches 的 result.reason，由 close 动词
+ // 渲染；loop 侧触发只携带 reason） ----
+  'branchClose.refusal.base': 'branch close：基准 \'{base}\' 既不是本地分支也不是远程跟踪分支——标签、提交号与无法解析的引用一律拒绝',
+  'branchClose.refusal.worktreeList': 'branch close：工作树列表不可读——所有关闭判定都以它为前提，因此不做任何判定',
+  'branchClose.refusal.inProgress': 'branch close：存在进行中的 merge/rebase/cherry-pick——操作中途的判定不可信；请先完成再重跑',
+  'branchClose.refusal.ambiguousRemote': 'branch close：各远程对 \'{base}\' 的尖端不一致——请显式传入 <remote>/<base>',
+  'branchClose.refusal.lockHeld': 'branch close --apply：拒绝执行——GOS 锁被存活进程持有：请等待其结束（dry run 无需锁）',
 };

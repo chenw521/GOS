@@ -236,7 +236,7 @@ CLI_CASE="$T106_DIR/cli"
 mkdir -p "$CLI_CASE/home" "$CLI_CASE/repo/.gos"
 export HOME="$CLI_CASE/home"
 cd "$CLI_CASE/repo" || exit 1
-git init -q -b work . && git commit -q --allow-empty -m root
+git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 printf '{"schema_version":6,"level":1,"current_stage":"THINK","completed_stages":["INTENT"],"intent":{"summary":"t106 cli fixture","confirmed":true},"task_head":"abc123def0123456789abcdef0123456789abcdef","spec_path":null,"plan_path":null,"requirements":[],"decisions":[],"observable_truths":[],"gaps":[],"checkpoints":[],"approvals":{}}' > .gos/state.json
 
 # Marker + out-of-grants write command with a valid registered entry:
@@ -353,8 +353,9 @@ const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
 const problems = [];
 const world = fs.mkdtempSync(path.join(process.cwd(), 'crash-'));
 fs.mkdirSync(path.join(world, '.gos', 'cache'), { recursive: true });
-spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: world });
+spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: world });
 spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: world });
+spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: world });
 const pre = { schema_version: 6, level: 1, current_stage: 'BUILD', completed_stages: ['INTENT'], intent: { summary: 'c6', confirmed: true }, task_head: 'abc', requirements: [], decisions: [], observable_truths: [], gaps: [], checkpoints: [], approvals: {} };
 // The baseline hash gate hashes the state file bytes as read: the fixture
 // state file and the crash-window snapshot carry identical bytes, so the

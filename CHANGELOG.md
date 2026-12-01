@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add the branch close loop: gos branch close retires landed task branches with dry run by default and a locked human-gated apply, the auto loop closes the branch on an archived DONE exit, the intent commit claims its landing branch and refuses landed ones, and gos auto on --base pins a developer base line (R-01) [2026-12-01]
 - Split section CI into a PR tier running affected sections plus invariants plus the unmarked map:none floor, and a main-push closeout running the map:none complement plus the merge-diff blast closure plus invariants, via the runner --tier rosters with gos-tier:main markers (R-01) [2026-11-25]
 - Add Truth-evidence logs travel with the clone under a tracked evidence directory (D-114) [2026-11-24]
 - Add Auto loop survives a mid-VERIFY kill: a SIGTERM/SIGHUP runner now leaves a killed run record, takes its suite children down, and a restarted run heals the pin worktree and reaches a green record end to end (D-111/D-112/D-113/D-114) [2026-11-24]

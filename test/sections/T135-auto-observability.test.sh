@@ -63,7 +63,7 @@ t135_case() {
   export HOME="$T135_CASE/home"
   export XDG_DATA_HOME="$T135_CASE/xdg"
   cd "$T135_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 # Minimal task state fixture pinned at VERIFY (level 3): the script worker

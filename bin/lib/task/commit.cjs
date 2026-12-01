@@ -10,6 +10,8 @@ const knowledge = require('../knowledge/index.cjs');
 const sibArchive = require('./archive.cjs');
 const sibPlansnap = require('./plansnap.cjs');
 const ratify = require('../ops/auto/ratify.cjs'); // delegated-stage approval boundary (two-phase ratification)
+const delivery = require('../ops/auto/delivery.cjs'); // fetch-pin load for the landed-branch commit guard
+const reap = require('../ops/branch-reap.cjs'); // intent-commit branch ownership check
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -237,7 +239,74 @@ function mergeArchiveWonFields(state) {
   }
 }
 
-function cmdCommit(argv) {
+// Guidance row for a landed-branch refusal, keyed by where the task stands:
+// an archived or unarchived DONE state names the archive step per its
+// completed_at; the archive-carrying stage of the level (SHIP at Lv3+,
+// VERIFY below) carries the rest, so a refusal at a non-carrying stage
+// still names the same archive step.
+function commitLandedStageKey(state) {
+  const cur = String((state && state.current_stage) || '').toUpperCase();
+  const lv = (state && state.level) ?? 0;
+  if (cur === 'DONE') return (state && state.completed_at) ? 'commitLanded.doneArchived' : 'commitLanded.done';
+  if (cur === 'SHIP' && lv >= 3) return 'commitLanded.ship';
+  if (cur === 'VERIFY' && lv < 3) return 'commitLanded.verify';
+  return lv >= 3 ? 'commitLanded.ship' : 'commitLanded.verify';
+}
+
+function refuseCommitLanded(state, branch, baseName) {
+  const row = core.interpolateOnce(core.t(commitLandedStageKey(state)), {
+    branch: core.sanitizeDisplayText(branch),
+    base: core.sanitizeDisplayText(baseName),
+  });
+  console.error('gos: branch-landed');
+  console.error(row);
+  process.exit(4);
+}
+
+// Landed-branch commit guard: after a branch has landed, no commit is
+// created on it. Reads local refs only through the injected runner (the
+// guard never fetches); the pinned base decides, else the base recorded
+// with the work_branch claim, else the first trunk name that resolves.
+// A tip contained in the base never triggers, unless it differs from the
+// claim-time tip — a stage commit on a branch merged by fast-forward or by
+// a merge commit counts as landed; own commits whose content already sits
+// in the base (squash merge) read landed too. An unreadable base passes
+// with a warning. The guard runs before any state write or index touch, so
+// a refusal leaves state.json and the staged set byte-identical.
+function commitLandedGuard(state, gitRunner) {
+  const gitTry = core.toGitTry(gitRunner);
+  if (!gitTry(['rev-parse', '--is-inside-work-tree']).ok) return; // not a git repo — the commit below skips git too
+  const headSha = (() => { const r = gitTry(['rev-parse', '--verify', '--quiet', 'HEAD']); return r.ok ? r.out.trim() : null; })();
+  if (!headSha) return; // unborn HEAD — nothing can be landed yet
+  const record = state && state.work_branch && typeof state.work_branch === 'object' && !Array.isArray(state.work_branch) ? state.work_branch : null;
+  const claimBase = record && typeof record.base === 'string' && record.base.trim() ? record.base.trim() : null;
+  const loaded = delivery.loadFetchPin(core.currentRootRealpath() || process.cwd());
+  const pin = loaded && loaded.ok ? loaded.pin : null;
+  const baseRes = core.resolveBaseLine({ preferRemoteTracking: true, pin, claimBase, gitTry });
+  const unknownPass = () => {
+    const row = core.interpolateOnce(core.t('commitLanded.unknown'), { base: core.sanitizeDisplayText((baseRes && baseRes.baseName) || claimBase || core.TRUNK_BRANCH_NAMES[0]) });
+    console.error(`⚠ ${row}`);
+  };
+  if (baseRes.refused || !baseRes.baseName || !baseRes.verdictRef) { unknownPass(); return; }
+  const headBranch = (() => { const r = gitTry(['branch', '--show-current']); return r.ok ? r.out.trim() : ''; })();
+  if (headBranch && headBranch === baseRes.baseName) return; // the base line underfoot
+  const baseSha = (() => { const r = gitTry(['rev-parse', '--verify', '--quiet', `${baseRes.verdictRef}^{commit}`]); return r.ok ? r.out.trim() : null; })();
+  if (!baseSha) { unknownPass(); return; }
+  const judge = core.judgeBranchLanded({ baseSha, branch: headBranch, sha: headSha, gitTry });
+  if (judge.verdict === 'unknown') { unknownPass(); return; }
+  const recordedName = record && typeof record.name === 'string' ? core.decodeBranchName(record.name) : null;
+  const claimTip = record && typeof record.tip === 'string' && record.tip ? record.tip : null;
+  if (judge.contained) {
+    if (recordedName && headBranch === recordedName && claimTip && headSha !== claimTip) {
+      refuseCommitLanded(state, headBranch, baseRes.baseName);
+    }
+    return; // contained unrecorded, or the claim-time tip itself — never triggers
+  }
+  if (judge.treeLanded) refuseCommitLanded(state, headBranch, baseRes.baseName);
+  // not-landed: the tip carries own commits whose content is absent from the base
+}
+
+function cmdCommit(argv, deps = {}) {
   // --subject "<text>": explicit commit subject (English escape hatch when the
   // intent summary cannot serve as one). Consumed BEFORE <stage> parsing so
   // the subject value is never mistaken for the stage argument.
@@ -246,7 +315,7 @@ function cmdCommit(argv) {
   const subjIdx = args.indexOf('--subject');
   if (subjIdx !== -1) {
     explicitSubject = args[subjIdx + 1];
-    if (!explicitSubject || explicitSubject.startsWith('--')) core.die('Usage: gos commit <stage> [--subject "<english subject>"] [--force] [--refreeze]');
+    if (!explicitSubject || explicitSubject.startsWith('--')) core.die('Usage: gos commit <stage> [--subject "<english subject>"] [--force] [--refreeze] [--keep-branch]');
     args.splice(subjIdx, 2);
   }
   const state = core.readState();
@@ -255,9 +324,10 @@ function cmdCommit(argv) {
  // the stage-monotonicity guard below never reads it
   const forceFlag = args.includes('--force');
   const refreezeFlag = args.includes('--refreeze');
+  const keepBranchFlag = args.includes('--keep-branch');
   const stageArg = args.find((a) => !a.startsWith('--'));
   const stage = (stageArg || state.current_stage || '').toUpperCase();
-  if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze]  (e.g. gos commit think --refreeze)');
+  if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze] [--keep-branch]  (e.g. gos commit think --refreeze)');
   if (refreezeFlag && stage !== 'THINK') core.die('gos commit --refreeze is only legal with the think stage — it re-freezes the spec without advancing the stage');
 
   if (refreezeFlag) {
@@ -273,6 +343,63 @@ function cmdCommit(argv) {
     core.writeState(state);
     console.log(`✓ spec re-frozen: spec_sha256 recomputed (stage ${state.current_stage} unchanged, no commit written)`);
     return;
+  }
+
+  const commitGitRunner = typeof deps.gitRunner === 'function' ? deps.gitRunner : gitRun;
+  commitLandedGuard(state, commitGitRunner);
+
+  // Intent-commit ownership check: which task does the branch underfoot
+  // belong to. Runs for the INTENT stage only, after the landed guard and
+  // only inside a git repo. The base line passes with a notice; a claim
+  // (claimed/kept) rides the stage-advance write as the work_branch record;
+  // every other verdict refuses with the branch-landed marker before any
+  // state mutation, so no commit and no advance exists after a refusal.
+  // --keep-branch turns an unjudgeable branch into a kept claim but never
+  // overrides a landed refusal (the guard above already ran, and the check
+  // keeps landed verdicts refused under the flag).
+  if (stage === 'INTENT') {
+    const gitTry = core.toGitTry(commitGitRunner);
+    if (gitTry(['rev-parse', '--is-inside-work-tree']).ok) {
+      const root = core.currentRootRealpath() || process.cwd();
+      const pinLoad = delivery.loadFetchPin(root);
+      const own = reap.checkBranchOwnership({
+        rootDir: root,
+        state,
+        gitRunner: commitGitRunner,
+        fetchRunner: delivery.runUserFetch,
+        keepBranch: keepBranchFlag,
+        pin: pinLoad && pinLoad.ok ? pinLoad.pin : null,
+      });
+      if (own.verdict === 'base-line') {
+        const row = core.interpolateOnce(core.t('branchOwnership.baseLine'), {
+          base: core.sanitizeDisplayText((own.params && own.params.base) || ''),
+        });
+        console.log(`⚠ ${row}`);
+      } else if (own.verdict === 'claimed' || own.verdict === 'kept') {
+        const claim = own.claim || {};
+        state.work_branch = {
+          name: core.encodeBranchName(claim.name),
+          tip: claim.tip || null,
+          mode: claim.mode === 'kept' ? 'kept' : 'claimed',
+          base: claim.base || null,
+          baseTip: claim.baseTip || null,
+        };
+      } else {
+        const params = {};
+        for (const k of Object.keys(own.params || {})) params[k] = core.sanitizeDisplayText(String(own.params[k]));
+        const row = core.interpolateOnce(core.t(own.guidanceKey), params);
+        if (own.verdict === 'unknown' && own.guidanceKey === 'branchOwnership.unknownBase') {
+          // An unreadable base line is already tolerated by the landed guard
+          // above with a warning; the commit proceeds on the same terms and
+          // no claim is recorded.
+          console.error(`⚠ ${row}`);
+        } else {
+          console.error('gos: branch-landed');
+          console.error(row);
+          process.exit(4);
+        }
+      }
+    }
   }
 
   // ---- commit generator guards: hard checks run BEFORE any state mutation

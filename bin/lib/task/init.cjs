@@ -69,8 +69,17 @@ function cmdInit(args) {
     if (parsed.level !== null) { level = parsed.level; intentText = positional.slice(1).join(' '); }
     else intentText = positional.join(' ');
   }
-  const existing = core.readState();
+  // Presence check goes through the lenient read: an unreadable previous
+  // state (unparsable, not-an-object, invalid, future-schema) refuses a
+  // plain init naming the reason, while --force is the explicit discard
+  // path and may replace it.
+  const prevRead = core.readStateAtRoot(process.cwd(), { lenient: true });
+  const existing = prevRead.ok ? prevRead.state : null;
   const hadHeadHistory = !!(existing && Array.isArray(existing.task_head_history) && existing.task_head_history.length);
+  if (!prevRead.ok && !args.includes('--force')) {
+    console.error(`✗ existing task state is unreadable (${prevRead.reason}) — inspect or repair .gos/state.json, or discard it with a forced re-init (\`gos init --force\`)`);
+    process.exit(1);
+  }
   if (existing && !args.includes('--force')) {
     // gap-reflux #1 (0.11.3): state-first guard HARDENED — an ACTIVE task (not DONE)
     // must never be silently walked over by a fresh init; router/skills route on this
@@ -156,6 +165,9 @@ function cmdInit(args) {
   // (project tasks get phase_name later at claim; core.currentTaskId falls to task_head[0:8].)
  // Stored repo-relative : tracked state must not carry machine paths.
   if (!state.spec_path) core.pinTaskPaths(state);
+  // Branch close loop: the replaced task's work-branch record rides into the
+  // fresh state (same carry discipline as the phase-claim write).
+  core.carryWorkBranchRecord(existing, state);
   core.writeState(state);
 
  // [Phase D ] seed the anchor-network sidecar from birth ( rollout: missing == anomaly)

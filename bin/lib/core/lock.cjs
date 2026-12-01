@@ -69,6 +69,36 @@ function acquireEdgeLock() {
   _edgeRootLock = lp;
 }
 
+// Non-exiting form of acquireEdgeLock for library callers: mirrors the
+// re-entrancy (the main-layer guard and the already-held edge lock path
+// both pass) and returns a result instead of exiting. A live holder reads
+// { ok: false, reason: 'lock-held' }; a dead holder is auto-recovered like
+// acquireLockAt's non-break path. Never breaks a live lock, never exits.
+function tryAcquireEdgeLock() {
+  if (_lockHeld) return { ok: true };
+  const root = mapRootDir();
+  const lp = path.join(root, '.gos', '.lock');
+  if (_edgeRootLockPath === lp) return { ok: true };
+  try {
+    fs.mkdirSync(path.join(root, '.gos'), { recursive: true });
+    if (fs.existsSync(lp)) {
+      let info = null;
+      try { info = JSON.parse(fs.readFileSync(lp, 'utf8')); } catch { /* corrupt */ }
+      const pidDead = !info || !fsio.pidAlive(info.pid);
+      if (!pidDead) return { ok: false, reason: 'lock-held' };
+      console.error(`⚠ stale GOS lock (pid ${info && info.pid} not running) — auto-recovered`);
+      try { fs.unlinkSync(lp); } catch { /* racing */ }
+    }
+    const fd = fs.openSync(lp, 'wx');
+    try { writeLockRecord(fd); } finally { try { fs.closeSync(fd); } catch { /* closed */ } }
+    _edgeRootLockPath = lp;
+    process.on('exit', () => { try { if (_edgeRootLockPath === lp) fs.unlinkSync(lp); } catch { /* gone */ } });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: 'lock-held' };
+  }
+}
+
 function concernsRootLock(P, fn) {
   const lockDir = path.join(P.root, '.gos');
   fs.mkdirSync(lockDir, { recursive: true });
@@ -338,12 +368,14 @@ function setBreakLock(v) { CLI_BREAK_LOCK = v; }
 module.exports = {
   withGlobalAnchorsLock,
   acquireEdgeLock,
+  tryAcquireEdgeLock,
   acquireLockAt,
   acquireLock,
   releaseLock,
   concernsRootLock,
   mapRootDir,
   guardCwd,
+  inLinkedWorktree,
   LOCK_PATH,
   holdsLock,
   breakLockRequested,

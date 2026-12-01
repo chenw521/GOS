@@ -46,8 +46,10 @@ const CLAIMS_LEDGER_KEEP = 1024;
 
 // Human gates refuse first, before any registry lookups — the refusal is
 // about WHAT the command is, not whether the spawn is registered. Grant lists
-// can never negotiate these verbs.
-const HUMAN_GATE_CMDS = new Set(['approve', 'archive', 'push', 'disposition']);
+// can never negotiate these verbs. `branch` gates on --apply only at the
+// verb layer (state.cjs humanGateGuard); here the whole command refuses —
+// a spawned session never drives branch retirement.
+const HUMAN_GATE_CMDS = new Set(['approve', 'archive', 'push', 'disposition', 'branch']);
 
 // Legacy grant-less default: one window covering the assigned advance and the
 // verification verbs. Truth is whitelisted for `verify` only — recording

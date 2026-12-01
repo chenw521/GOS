@@ -64,6 +64,13 @@
 #           sanitized trip details (c27); an ANSI-laden deny trip renders
 #           stripped and spawn-marked (c28); README and gos-verify carry
 #           the mechanical-clearance wording and the script-worker note (c29)
+#   choke case: the loop's own git calls run through the choked runner —
+#           every argv an injected git runner sees carries the hooks-
+#           disabled prefix, a planted executable post-checkout hook never
+#           runs when the loop switches off the trunk onto the work branch,
+#           and the shared argv filter admits exactly the loop/close verb
+#           shapes while denying push/pull/reset/stash/clean and every
+#           other unlisted form
 # Fake host: GOS_AUTO_TEST_FIXTURE=1 activates the registry fixture row
 # (gos-fixture-host; probe answers from recorded data, never a live spawn).
 # Loop spawns run through injected spawnRunner harnesses only — no real host
@@ -129,7 +136,7 @@ t104_case() {
   export HOME="$T104_CASE/home"
   export XDG_DATA_HOME="$T104_CASE/xdg"
   cd "$T104_CASE/repo" || exit 1
-  git init -q -b work . && git commit -q --allow-empty -m root
+  git init -q -b main . && git commit -q --allow-empty -m root && git checkout -q -b work
 }
 
 # Minimal task state fixture on stdout; caller redirects into .gos/state.json.
@@ -323,9 +330,11 @@ const publish = require(path.join(GR, 'bin/lib/ops/auto/delivery-publish.cjs'));
 const rootDir = process.cwd();
 const problems = [];
 // offline origin: ls-remote is the only leg that would touch the network —
-// every other git answer is the real repository's own metadata
+// every other git answer is the real repository's own metadata. The verb is
+// read through the choke prefix so a prefixed call stubs identically.
 const gitRunner = (args) => {
-  if (args[0] === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
+  const verb = args[0] === '-c' ? args[2] : args[0];
+  if (verb === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
   return null; // fall through to real git below
 };
 const capOpts = { rootDir, gitRunner: (args) => gitRunner(args) || require('child_process').spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' }) };
@@ -529,8 +538,9 @@ if (r.iterations.length !== 1 || r.iterations[0].signal !== 'advanced') problems
 const root2 = path.join(path.dirname(rootDir), 'c9b');
 fs.mkdirSync(path.join(root2, '.gos', 'logs'), { recursive: true });
 fs.copyFileSync(stateFile, path.join(root2, '.gos', 'state.json'));
-spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: root2 });
-spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: root2 });
+  spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: root2 });
+  spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: root2 });
+  spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: root2 });
 store.create({ mode: 'on', rootDir: root2, mirrors: { spawnCount: 2, tripCount: 1 } });
 const kept = store.load(root2);
 if (!kept.ok || kept.store.counters.spawnCount !== 2 || kept.store.counters.tripCount !== 1) problems.push('mirror counters did not survive');
@@ -642,8 +652,9 @@ function subrepo(name) {
   const dir = path.join(rootDir, name);
   fs.mkdirSync(path.join(dir, '.gos', 'logs'), { recursive: true });
   fs.copyFileSync(stateFile, path.join(dir, '.gos', 'state.json'));
-  spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: dir });
-  spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: dir });
+  spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'root'], { cwd: dir });
+  spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: dir });
   return dir;
 }
 (async () => {
@@ -883,8 +894,9 @@ function mkWorld(name, verdictFor) {
   fs.copyFileSync(path.join(process.cwd(), '.gos', 'task', 'p0', 'spec.md'), path.join(dir, '.gos', 'task', 'p0', 'spec.md'));
   const base = JSON.parse(fs.readFileSync(path.join(process.cwd(), '.gos', 'state.json'), 'utf8'));
   fs.writeFileSync(path.join(dir, '.gos', 'state.json'), JSON.stringify(base));
-  spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: dir });
+  spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: dir });
   spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: dir });
+  spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: dir });
   const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
   const spawnRunner = (spec) => {
     if (spec.roWorkspace) return { status: 0, stdout: verdictFor(spec.spawnId), stderr: '' };
@@ -957,15 +969,18 @@ function mkWorld(name) {
   fs.mkdirSync(path.join(dir, '.gos', 'logs'), { recursive: true });
   fs.copyFileSync(path.join(process.cwd(), '.gos', 'task', 'p0', 'spec.md'), path.join(dir, '.gos', 'task', 'p0', 'spec.md'));
   fs.writeFileSync(path.join(dir, '.gos', 'state.json'), JSON.stringify(templateState));
-  spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: dir });
+  spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: dir });
   spawnSync('git', ['remote', 'add', 'origin', 'https://github.com/octocat/widget.git'], { cwd: dir });
   spawnSync('git', ['commit', '-q', '--allow-empty', '-m', 'root'], { cwd: dir });
+  spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: dir });
   const spawnRunner = (spec) => {
     if (spec.kind === 'script') return { status: 0, stdout: 'sections pass\n', stderr: '' };
     problems.push('unexpected non-script spawn at VERIFY: ' + JSON.stringify(spec.stage));
     return { status: 0, stdout: '{"type":"result"}\n', stderr: '' };
   };
-  const gitRunner = (args) => (args[0] === 'ls-remote'
+  // the leg reads the verb through the choke prefix; bare ls-remote stays
+  // the publish leg's own shape on the raw runner
+  const gitRunner = (args) => ((args[0] === '-c' ? args[2] : args[0]) === 'ls-remote'
     ? { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' }
     : spawnSync('git', args, { cwd: dir, encoding: 'utf8' }));
   return { dir, gitRunner, spawnRunner };
@@ -1048,8 +1063,9 @@ function mkSub(name, startStage) {
   const base = JSON.parse(templateState);
   base.current_stage = startStage;
   fs.writeFileSync(path.join(dir, '.gos', 'state.json'), JSON.stringify(base));
-  spawnSync('git', ['init', '-q', '-b', 'work', '.'], { cwd: dir });
+  spawnSync('git', ['init', '-q', '-b', 'main', '.'], { cwd: dir });
   spawnSync('git', ['commit', '--allow-empty', '-m', 'root'], { cwd: dir });
+  spawnSync('git', ['checkout', '-q', '-b', 'work'], { cwd: dir });
   return dir;
 }
 (async () => {
@@ -1678,6 +1694,89 @@ EOF
 C24_OUT="$(node run-c24.cjs 2>&1 | tail -n 1)"
 t104_eq "script-stage VERIFY runs zero-host; failing pinned legs score task-failed" "OK" "$C24_OUT"
 
+# ------------------------------------- branch-landed pause (stage exit) -----
+# A stage-exit child that refuses with the landed-branch contract (exit 4 and
+# the `gos: branch-landed` marker on stderr) pauses the run uncounted: the
+# iteration scores signal branch-landed with counted false, the breaker's
+# consecutive counter never moves, and the pause guidance carries the text
+# the child rendered after the marker. First over an injected stage-exit
+# runner, then over the real `gos commit` child on a fixture whose work
+# branch has already landed in its base.
+t104_case c24b
+mkdir -p .gos/task/p0 .gos/logs
+printf '# Spec\n\np0 auto spec\n' > .gos/task/p0/spec.md
+t104_state VERIFY 3 ',"spec_path":".gos/task/p0/spec.md","semantic":{"allowlist":["run-c24b.cjs"]}' > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const st=JSON.parse(fs.readFileSync(p,'utf8'));const {execSync}=require('child_process');st.task_head=execSync('git rev-parse HEAD').toString().trim();fs.writeFileSync(p,JSON.stringify(st,null,2));"
+cat > run-c24b.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const world = process.cwd();
+(async () => {
+  const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+  const probeRunner = () => { throw new Error('host probe must never run for a script stage'); };
+  store.create({ mode: 'on', rootDir: world, limits: { N: 3, K: 9, B: 9 } });
+  const spawnRunner = () => ({ status: 0, stdout: 'sections pass\n', stderr: '' });
+  const stageExitRunner = () => ({ status: 4, stdout: '', stderr: 'gos: branch-landed: branch \'work\' has landed in \'main\' — archive the task first with `gos archive`\n' });
+  const r1 = await loop.createLoop({
+    rootDir: world, host: 'opencode', env, maxIterations: 1, spawnRunner, probeRunner,
+    engineProbe: () => ({ engine: 'bwrap', version: '0.11.0' }),
+    legRunner: () => ({ ok: true, verdict: { ok: true, failures: [] } }),
+    stageExitRunner,
+  }).loop.run();
+  if (r1.ok !== false || r1.paused !== true || r1.reason !== 'branch-landed') problems.push('run did not pause branch-landed: ' + r1.status + '/' + r1.reason);
+  const it = r1.iter;
+  if (!it || it.signal !== 'branch-landed' || it.counted !== false) problems.push('iteration not branch-landed/uncounted: ' + JSON.stringify(it && it.signal) + '/' + JSON.stringify(it && it.counted));
+  if (!(r1.guidance && String(r1.guidance.what || '').includes('archive the task first'))) problems.push('guidance missing the marker text: ' + JSON.stringify(r1.guidance));
+  if (!r1.breaker || r1.breaker.consecutive !== 0) problems.push('breaker consecutive moved: ' + JSON.stringify(r1.breaker && r1.breaker.consecutive));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+C24B_OUT="$(node run-c24b.cjs 2>&1 | tail -n 1)"
+t104_eq "injected stage-exit exit 4 branch-landed pauses uncounted; consecutive untouched" "OK" "$C24B_OUT"
+
+t104_case c24c
+mkdir -p .gos/task/p0 .gos/logs
+printf '# Spec\n\np0 auto spec\n' > .gos/task/p0/spec.md
+T24C_R="$(git rev-parse HEAD)"
+git commit -q --allow-empty -m 'work stage commit'
+git checkout -q main
+git merge -q --no-ff -m 'merge work' work
+git checkout -q work
+t104_state VERIFY 3 ",\"spec_path\":\".gos/task/p0/spec.md\",\"semantic\":{\"allowlist\":[\"run-c24c.cjs\"]},\"work_branch\":{\"name\":\"work\",\"tip\":\"$T24C_R\",\"base\":\"main\",\"baseTip\":\"$T24C_R\",\"mode\":\"claimed\"}" > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const st=JSON.parse(fs.readFileSync(p,'utf8'));const {execSync}=require('child_process');st.task_head=execSync('git rev-parse HEAD').toString().trim();fs.writeFileSync(p,JSON.stringify(st,null,2));"
+cat > run-c24c.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const world = process.cwd();
+(async () => {
+  const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+  const probeRunner = () => { throw new Error('host probe must never run for a script stage'); };
+  store.create({ mode: 'on', rootDir: world, limits: { N: 3, K: 9, B: 9 } });
+  const spawnRunner = () => ({ status: 0, stdout: 'sections pass\n', stderr: '' });
+  const r1 = await loop.createLoop({
+    rootDir: world, host: 'opencode', env, maxIterations: 1, spawnRunner, probeRunner,
+    engineProbe: () => ({ engine: 'bwrap', version: '0.11.0' }),
+    legRunner: () => ({ ok: true, verdict: { ok: true, failures: [] } }),
+  }).loop.run();
+  if (r1.ok !== false || r1.paused !== true || r1.reason !== 'branch-landed') problems.push('run did not pause branch-landed: ' + r1.status + '/' + r1.reason + (r1.detail ? ':' + String(r1.detail).slice(0, 160) : ''));
+  const it = r1.iter;
+  if (!it || it.signal !== 'branch-landed' || it.counted !== false) problems.push('iteration not branch-landed/uncounted: ' + JSON.stringify(it && it.signal) + '/' + JSON.stringify(it && it.counted));
+  if (!(r1.guidance && String(r1.guidance.what || '').includes('archive the task first'))) problems.push('guidance missing the marker text: ' + JSON.stringify(r1.guidance));
+  if (!r1.breaker || r1.breaker.consecutive !== 0) problems.push('breaker consecutive moved: ' + JSON.stringify(r1.breaker && r1.breaker.consecutive));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+C24C_OUT="$(node run-c24c.cjs 2>&1 | tail -n 1)"
+t104_eq "real stage-exit child on a landed branch pauses branch-landed uncounted" "OK" "$C24C_OUT"
+
 # ------------------------------------------- status surfaces case ----------
 # Dispatch view: auto status resolves the stage-dispatch table read-only and
 # prints one compact line per stage (worker form, profile, model slot, verb
@@ -1869,6 +1968,622 @@ const spawnRunner = (spec) => {
 EOF
 C29_OUT="$(node run-c29.cjs 2>&1 | tail -n 1)"
 t104_eq "crafted crashed-advance snapshot with attacker approvals is refused by the baseline-hash gate" "OK" "$C29_OUT"
+
+# ------------------------------------------------------- choke case --
+# The loop's own git calls run through the choked runner: an injected spy
+# sees only prefixed argv, and the run still ships (the admitted verbs
+# carry the loop's real work).
+t104_case c30
+t104_state THINK > .gos/state.json
+cat > run-c30.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const NEXT = { THINK: 'PLAN', PLAN: 'SHIP' };
+const stateFile = path.join(rootDir, '.gos', 'state.json');
+function setStage(s) {
+  const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  st.current_stage = s;
+  fs.writeFileSync(stateFile, JSON.stringify(st, null, 2));
+}
+const seen = [];
+const gitRunner = (args, cwd) => {
+  seen.push(args);
+  return spawnSync('git', args, { cwd: cwd || rootDir, encoding: 'utf8' });
+};
+const spawnRunner = (spec) => {
+  if (spec.roWorkspace) return { status: 0, stdout: 'review clean\nREDTEAM-FINDINGS: 0\n', stderr: '' };
+  spawnSync('git', ['commit', '--allow-empty', '-m', `chore(task): advance ${spec.stage.toLowerCase()}`], { cwd: rootDir });
+  setStage(NEXT[spec.stage]);
+  return { status: 0, stdout: '{"type":"message","text":"stage work done"}\n{"type":"result"}\n', stderr: '' };
+};
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner, gitRunner }).loop.run().then((r) => {
+  if (r.status !== 'ship') problems.push('choked run did not ship: ' + r.status + '/' + r.reason);
+  if (!seen.length) problems.push('the loop never called the injected git runner');
+  const bare = seen.filter((a) => !(a[0] === '-c' && a[1] === 'core.hooksPath=/dev/null'));
+  if (bare.length) problems.push('unprefixed argv reached the spy: ' + JSON.stringify(bare[0].slice(0, 3)));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T5_C30="$(node run-c30.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: every argv an injected git runner sees starts with the hooks-disabled prefix" "OK" "$T5_C30"
+
+# A planted executable post-checkout hook must never run when the loop
+# leaves the trunk for the per-task work branch (hooks disabled at the
+# argv level, not by trusting the repository's hook directory).
+t104_case c31
+t104_state THINK > .gos/state.json
+git checkout -q main
+mkdir -p .git/hooks
+printf '#!/bin/sh\ntouch post-checkout-ran\n' > .git/hooks/post-checkout
+chmod +x .git/hooks/post-checkout
+cat > run-c31.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const NEXT = { THINK: 'PLAN', PLAN: 'SHIP' };
+const stateFile = path.join(rootDir, '.gos', 'state.json');
+function setStage(s) {
+  const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  st.current_stage = s;
+  fs.writeFileSync(stateFile, JSON.stringify(st, null, 2));
+}
+const spawnRunner = (spec) => {
+  if (spec.roWorkspace) return { status: 0, stdout: 'review clean\nREDTEAM-FINDINGS: 0\n', stderr: '' };
+  spawnSync('git', ['commit', '--allow-empty', '-m', `chore(task): advance ${spec.stage.toLowerCase()}`], { cwd: rootDir });
+  setStage(NEXT[spec.stage]);
+  return { status: 0, stdout: '{"type":"message","text":"stage work done"}\n{"type":"result"}\n', stderr: '' };
+};
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner }).loop.run().then((r) => {
+  if (r.status !== 'ship') problems.push('trunk-start run did not ship: ' + r.status + '/' + r.reason);
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T5_C31="$(node run-c31.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: trunk-start run ships on the per-task work branch" "OK" "$T5_C31"
+if [ -f post-checkout-ran ]; then
+  t104_bad "T5: planted executable post-checkout hook stayed silent across the trunk switch"
+else
+  t104_ok "T5: planted executable post-checkout hook stayed silent across the trunk switch"
+fi
+t104_eq "T5: the loop switched onto the work branch (hook exemption is not a skipped switch)" "auto/abc123de" "$(git rev-parse --abbrev-ref HEAD)"
+
+# The shared argv filter: admission matrices for the loop and close
+# policies, default-deny everywhere else.
+t104_case c32
+cat > run-c32.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const { filterGitArgv } = require(path.join(GR, 'bin/lib/core/fsio.cjs'));
+const problems = [];
+const denied = (argv, policy, label) => {
+  const v = filterGitArgv(argv, policy);
+  if (v.ok !== false) problems.push(`${policy}: not denied: ${label}`);
+};
+const admitted = (argv, policy, label) => {
+  const v = filterGitArgv(argv, policy);
+  if (v.ok !== true) problems.push(`${policy}: not admitted: ${label} (${v.reason})`);
+};
+for (const policy of ['loop', 'close']) {
+  denied(['fetch', '.', '+refs/heads/main:refs/remotes/origin/main'], policy, 'leading-plus refspec');
+  denied(['fetch', '.', '--prune', 'refs/heads/main:refs/remotes/origin/main'], policy, 'option in the ref-only fetch shape');
+  denied(['fetch', 'origin'], policy, 'bare fetch');
+  denied(['push', 'origin', 'main'], policy, 'push');
+  denied(['pull'], policy, 'pull');
+  denied(['clone', 'https://x.invalid/r.git'], policy, 'clone');
+  denied(['ls-remote', 'origin'], policy, 'ls-remote');
+  denied(['remote', 'update'], policy, 'remote update');
+  denied(['remote', 'prune', 'origin'], policy, 'remote prune');
+  denied(['reset', '--hard'], policy, 'reset');
+  denied(['stash'], policy, 'stash');
+  denied(['clean', '-fd'], policy, 'clean');
+  denied(['checkout', '-f', 'main'], policy, 'checkout -f');
+  denied(['submodule', 'update', '--init'], policy, 'submodule');
+  admitted(['fetch', '.', 'refs/heads/main:refs/remotes/origin/main'], policy, 'ref-only fetch');
+  admitted(['rev-parse', 'HEAD'], policy, 'rev-parse');
+  admitted(['worktree', 'list', '--porcelain'], policy, 'worktree list');
+  admitted(['remote', 'get-url', 'origin'], policy, 'remote get-url');
+  admitted(['config', '--get', 'core.hooksPath'], policy, 'config --get');
+  denied(['symbolic-ref', 'refs/heads/main', 'refs/heads/other'], policy, 'symbolic-ref repoint');
+  admitted(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], policy, 'symbolic-ref read rung');
+  denied(['fetch', '.', 'refs/heads/*:refs/remotes/origin/all'], policy, 'glob refspec in the ref-only fetch shape');
+  denied(['fetch', '.', 'refs/heads/main?:refs/remotes/origin/q'], policy, 'glob char in the ref-only fetch source');
+}
+  denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'loop', 'pinned fetch under loop');
+  denied(['merge', '--ff-only', 'origin/main'], 'loop', 'merge under loop');
+  denied(['checkout', '-b', 'auto/x', 'extra'], 'loop', 'checkout -b with a trailing arg');
+  admitted(['checkout', '-b', 'auto/x'], 'loop', 'checkout -b');
+  admitted(['worktree', 'prune'], 'loop', 'worktree prune');
+  denied(['branch', '-d', 'x'], 'close', 'branch -d');
+  denied(['branch', '-D', 'x'], 'close', 'branch -D');
+  denied(['checkout', '-m', 'main'], 'close', 'checkout -m');
+  denied(['checkout', '--autostash', 'main'], 'close', 'checkout --autostash');
+  denied(['checkout', 'main', '--', 'file.txt'], 'close', 'close checkout with a path separator');
+  denied(['checkout', '--', 'file.txt'], 'close', 'close checkout of bare paths');
+  admitted(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch');
+  denied(['fetch', '--no-recurse-submodules', 'up', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch with a mismatched remote');
+  denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/*:refs/remotes/origin/*'], 'close', 'pinned fetch with glob chars');
+  admitted(['checkout', 'main'], 'close', 'checkout');
+admitted(['merge', '--ff-only', 'origin/main'], 'close', 'merge --ff-only');
+admitted(['update-ref', 'refs/reaped/x', 'a'.repeat(40)], 'close', 'update-ref revive');
+admitted(['update-ref', '-d', 'refs/heads/x'], 'close', 'update-ref delete local');
+admitted(['update-ref', '-d', 'refs/remotes/origin/x'], 'close', 'update-ref delete tracking');
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+T5_C32="$(node run-c32.cjs 2>&1 | tail -n 1)"
+t104_eq "T5: the shared argv filter admits exactly the loop/close verb shapes and denies everything else" "OK" "$T5_C32"
+
+# ------------------------------------------------- loop-start backstop ----
+# The backstop at the first ensureWorkBranch of a run, before the dispatch
+# stamp: a landed leftover underfoot refuses with guidance and mutates
+# nothing; the base line (pinned base, else trunk) hosts the cut; unknown
+# passes only the recorded work branch (with a stderr note) and handles any
+# other branch like a trunk checkout, cutting the work branch from HEAD.
+t104_landed_world() { # $1=case dir name — main+work fixture with a landed
+                      # auto/deadbeef leftover merged into main
+  t104_case "$1"
+  T33_WSHA="$(git rev-parse work)"
+  T33_MSHA="$(git rev-parse main)"
+  t104_state THINK 1 ",\"work_branch\":{\"name\":\"work\",\"tip\":\"$T33_WSHA\",\"baseTip\":\"$T33_MSHA\",\"base\":\"main\",\"mode\":\"claimed\"}" > .gos/state.json
+  git checkout -q -b auto/deadbeef
+  git commit -q --allow-empty -m "other task work"
+  git checkout -q main
+  git merge -q --ff-only auto/deadbeef
+  git checkout -q auto/deadbeef
+}
+
+t104_landed_world c33
+git for-each-ref > t33-refs-before.txt
+T33_HEAD_BEFORE="$(git rev-parse HEAD)"
+cp .gos/state.json t33-state-before.json
+cat > run-c33.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+let spawns = 0;
+const spawnRunner = () => { spawns += 1; return { status: 0, stdout: '{"type":"result"}\n', stderr: '' }; };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${spawns}`);
+  console.log(`GUIDE ${r.guidance ? String(r.guidance.what) : 'none'}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T33_OUT="$(node run-c33.cjs 2>&1)"
+t104_eq "T7: active task on a landed branch that is not the recorded branch refuses at start" "refused|branch-leftover|0" "$(printf '%s\n' "$T33_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_contains "T7: the refusal guidance names the leftover branch and the base" "branch 'auto/deadbeef' is a leftover" "$T33_OUT"
+t104_eq "T7: the refusal mutates no refs" "$(cat t33-refs-before.txt)" "$(git for-each-ref)"
+t104_eq "T7: the refusal moves no checkout" "$T33_HEAD_BEFORE" "$(git rev-parse HEAD)"
+t104_eq "T7: the refusal leaves state.json byte-identical" "same" "$(cmp -s t33-state-before.json .gos/state.json && echo same || echo differs)"
+
+t104_landed_world c34
+cat > run-c34.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const spawnRunner = () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' });
+const realStamp = store.rollDispatchTableStamp;
+let stampCalls = 0;
+store.rollDispatchTableStamp = (...a) => { stampCalls += 1; return realStamp.apply(store, a); };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${stampCalls}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T34_OUT="$(node run-c34.cjs 2>&1)"
+t104_eq "T7: the backstop runs before the dispatch-table stamp (spy sees no stamp on refusal)" "refused|branch-leftover|0" "$(printf '%s\n' "$T34_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+
+# Advancing harness shared by the posture worlds: THINK -> PLAN -> SHIP on
+# the fake host, result line RES <status>|<reason>. Written once beside the
+# case dirs; every world runs it from its own cwd (rootDir = process.cwd()).
+T104_ADV="$T104_DIR/run-adv.cjs"
+cat > "$T104_ADV" <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const NEXT = { THINK: 'PLAN', PLAN: 'SHIP' };
+const stateFile = path.join(rootDir, '.gos', 'state.json');
+function setStage(s) {
+  const st = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  st.current_stage = s;
+  fs.writeFileSync(stateFile, JSON.stringify(st, null, 2));
+}
+const spawnRunner = (spec) => {
+  if (spec.roWorkspace) return { status: 0, stdout: 'review clean\nREDTEAM-FINDINGS: 0\n', stderr: '' };
+  spawnSync('git', ['commit', '--allow-empty', '-m', `chore(task): advance ${spec.stage.toLowerCase()}`], { cwd: rootDir });
+  setStage(NEXT[spec.stage]);
+  return { status: 0, stdout: '{"type":"message","text":"stage work done"}\n{"type":"result"}\n', stderr: '' };
+};
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner }).loop.run().then((r) => {
+  const branch = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: rootDir, encoding: 'utf8' }).stdout.trim();
+  console.log(`RES ${r.status}|${r.reason}|${branch}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+
+t104_case c35
+t104_state THINK > .gos/state.json
+git branch develop
+git checkout -q develop
+cat > run-c35.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const planted = delivery.writeFetchPin({
+  remote: 'origin', base: 'develop', carriedOnRemote: false,
+  remoteUrl: 'https://fixture.invalid/widget.git', configKeys: {},
+  credentialHelper: null, hooksSha256: '0'.repeat(64),
+  pinnedAtIso: new Date().toISOString(),
+}, process.cwd());
+console.log(planted.ok ? 'PIN-OK' : `PIN-BAD ${planted.reason}`);
+EOF
+t104_eq "T20: the develop pin plants cleanly" "PIN-OK" "$(node run-c35.cjs 2>&1 | tail -n 1)"
+T35_OUT="$(node "$T104_ADV" 2>&1 | tail -n 1 | cut -d" " -f2-)"
+t104_eq "T20: a develop base named by the pin cuts the work branch from develop" "ship|stage-ship|auto/abc123de" "$T35_OUT"
+git merge-base --is-ancestor develop HEAD && T35_ANC=yes || T35_ANC=no
+t104_eq "T20: the cut work branch grew from develop" "yes" "$T35_ANC"
+
+t104_notrunk_master_case() {
+  T104_CASE="$T104_DIR/$1"
+  mkdir -p "$T104_CASE/home" "$T104_CASE/xdg" "$T104_CASE/repo/.gos/logs"
+  export HOME="$T104_CASE/home"
+  export XDG_DATA_HOME="$T104_CASE/xdg"
+  cd "$T104_CASE/repo" || exit 1
+  git init -q -b master . && git commit -q --allow-empty -m root
+}
+
+t104_world_on() { # $1=case dir name $2=branch the world is born on — a
+                  # bare world with no second branch anywhere
+  T104_CASE="$T104_DIR/$1"
+  mkdir -p "$T104_CASE/home" "$T104_CASE/xdg" "$T104_CASE/repo/.gos/logs"
+  export HOME="$T104_CASE/home"
+  export XDG_DATA_HOME="$T104_CASE/xdg"
+  cd "$T104_CASE/repo" || exit 1
+  git init -q -b "$2" . && git commit -q --allow-empty -m root
+}
+
+t104_world_on c36 master
+t104_state THINK > .gos/state.json
+T36_OUT="$(node "$T104_ADV" 2>&1 | tail -n 1 | cut -d" " -f2-)"
+t104_eq "T20: without a pin a master trunk is recognized as the base line" "ship|stage-ship|auto/abc123de" "$T36_OUT"
+git merge-base --is-ancestor master HEAD && T36_ANC=yes || T36_ANC=no
+t104_eq "T20: the cut work branch grew from master" "yes" "$T36_ANC"
+
+t104_case c37
+t104_state THINK > .gos/state.json
+git remote add origin https://fixture.invalid/widget.git
+T37_WSHA="$(git rev-parse work)"
+T37_MSHA="$(git rev-parse main)"
+t104_state THINK 1 ",\"work_branch\":{\"name\":\"work\",\"tip\":\"$T37_WSHA\",\"baseTip\":\"$T37_MSHA\",\"base\":\"main\",\"mode\":\"claimed\"}" > .gos/state.json
+T37_OUT="$(node "$T104_ADV" 2>&1)"
+t104_eq "T38: unknown passes the recorded work branch and the run proceeds on it" "ship|stage-ship|work" "$(printf '%s\n' "$T37_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_contains "T38: the unknown pass carries the stderr note" "could not be judged at loop start" "$T37_OUT"
+
+t104_world_on c38 work
+t104_state THINK > .gos/state.json
+T38_ROOT="$(git rev-parse work)"
+T38_OUT="$(node "$T104_ADV" 2>&1 | tail -n 1 | cut -d" " -f2-)"
+t104_eq "T38: a work branch with no trunk anywhere gets the work branch cut from HEAD" "ship|stage-ship|auto/abc123de" "$T38_OUT"
+t104_eq "T38: commits already on the branch are never moved (work ref unchanged)" "$T38_ROOT" "$(git rev-parse work)"
+
+t104_case c39
+t104_state THINK > .gos/state.json
+T39_OUT="$(node "$T104_ADV" 2>&1 | tail -n 1 | cut -d" " -f2-)"
+t104_eq "T20: a work branch cut from a local main passes the backstop with no switch" "ship|stage-ship|work" "$T39_OUT"
+
+# ------------------------------------------------- terminal DONE verdict --
+# The DONE close duty at both terminal exits: an archived task (DONE with
+# completed_at) gets one ownership check and one underfoot close through
+# the injectable closeBranches handle; landed and partial end `closed`
+# with the top-level closed shape, a leftover verdict refuses with the
+# start-guard guidance and no close call, everything else ends `done`
+# with the close command; SHIP and an unarchived DONE keep the branch.
+t104_case c40
+git commit -q --allow-empty -m "task work"
+T40_TIP="$(git rev-parse work)"
+T40_MAIN="$(git rev-parse main)"
+t104_state DONE 1 ",\"completed_at\":\"2026-01-01T00:00:00.000Z\",\"work_branch\":{\"name\":\"work\",\"tip\":\"$T40_TIP\",\"baseTip\":\"$T40_MAIN\",\"base\":\"main\",\"mode\":\"claimed\"}" > .gos/state.json
+git for-each-ref > t40-refs-before.txt
+cat > run-c40.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const calls = [];
+const closeStub = async (opts) => {
+  calls.push({
+    scope: opts.scope, mode: opts.mode,
+    fetchRunner: typeof opts.fetchRunner === 'function',
+    gitRunner: typeof opts.gitRunner === 'function',
+    lockIsDefault: opts.lock === undefined,
+  });
+  await new Promise((r) => setTimeout(r, 80));
+  return { status: 'landed', reason: null, mode: 'apply', scope: 'underfoot', base: 'main', deleted: ['work'], switched: true, pending: [], rows: [], resumes: 0 };
+};
+const realHeartbeat = store.heartbeatRunLock;
+let heartbeats = 0;
+store.heartbeatRunLock = (...a) => { heartbeats += 1; return realHeartbeat.apply(store, a); };
+const realStamp = store.rollDispatchTableStamp;
+let stamps = 0;
+store.rollDispatchTableStamp = (...a) => { stamps += 1; return realStamp.apply(store, a); };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+const spawnRunner = () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner, heartbeatIntervalMs: 5, closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`CLOSED ${JSON.stringify(r.closed)}`);
+  console.log(`GUIDE ${r.guidance && r.guidance.fix ? r.guidance.fix : 'none'}`);
+  console.log(`SPYCALLS ${calls.length}`);
+  console.log(`SPYOPTS ${JSON.stringify(calls[0] || {})}`);
+  console.log(`HB ${heartbeats}`);
+  console.log(`STAMPS ${stamps}`);
+  const loaded = store.load(rootDir);
+  const rec = loaded.ok ? (loaded.store.runRecords || [])[0] : null;
+  console.log(`REC ${rec ? rec.endState.status : 'none'}|${rec && rec.closed ? JSON.stringify(rec.closed) : 'none'}|${rec && Array.isArray(rec.stages) ? rec.stages.length : -1}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T40_OUT="$(node run-c40.cjs 2>&1)"
+t104_eq "T8: archived DONE on a landed branch ends closed" "closed|stage-done|true" "$(printf '%s\n' "$T40_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_eq "T8: the closed report carries the top-level closed shape" '{"deleted":["work"],"switched":true,"pending":[]}' "$(printf '%s\n' "$T40_OUT" | grep '^CLOSED ' | cut -d' ' -f2-)"
+t104_contains "T8: the closed guidance names the close command" "gos branch close" "$T40_OUT"
+t104_eq "T8: the stub runs once with scope underfoot, mode apply, both runners and the default lock" '1' "$(printf '%s\n' "$T40_OUT" | grep '^SPYCALLS ' | cut -d' ' -f2-)"
+t104_eq "T8: the stub receives the close-shaped options bag" '{"scope":"underfoot","mode":"apply","fetchRunner":true,"gitRunner":true,"lockIsDefault":true}' "$(printf '%s\n' "$T40_OUT" | grep '^SPYOPTS ' | cut -d' ' -f2-)"
+if printf '%s\n' "$T40_OUT" | grep '^HB ' | grep -qE 'HB [1-9]'; then
+  t104_ok "T8: the run-lock heartbeat stays armed while the close runs"
+else
+  t104_bad "T8: the run-lock heartbeat stays armed while the close runs"
+  echo "    actual: $(printf '%s\n' "$T40_OUT" | grep '^HB ')"
+fi
+t104_eq "T8: the early terminal path writes no dispatch-table stamp" "0" "$(printf '%s\n' "$T40_OUT" | grep '^STAMPS ' | cut -d' ' -f2-)"
+t104_eq "T8: the run record carries closed with no stage evidence" 'closed|{"deleted":["work"],"switched":true,"pending":[]}|0' "$(printf '%s\n' "$T40_OUT" | grep '^REC ' | cut -d' ' -f2-)"
+t104_eq "T8: the early terminal path cuts no work branch" "$(cat t40-refs-before.txt)" "$(git for-each-ref)"
+node -e "const s=require(process.env.GOS_ROOT+'/bin/lib/ops/auto/store.cjs'); console.log(s.recordTrip({layer:'B',cls:'task',detail:'fixture trip'},process.cwd()).ok)" > t40-trip.txt 2>&1
+t104_eq "T8: the fixture trip plants" "true" "$(cat t40-trip.txt)"
+GOS_AUTO_TEST_FIXTURE=1 node "$GOS" auto on > t40-on.txt 2>&1; C40_RC=$?
+t104_exit "T8: a run that only closed is not green for the re-enable gate" 1 "$C40_RC"
+t104_contains "T8: the refusal names the closed end state" "end state: closed" "$(cat t40-on.txt)"
+
+t104_case c41
+T41_MAIN="$(git rev-parse main)"
+git checkout -q -b auto/other123
+git commit -q --allow-empty -m "other task work"
+git checkout -q main
+git merge -q --ff-only auto/other123
+git checkout -q auto/other123
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+cat > run-c41.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+let calls = 0;
+const closeStub = () => { calls += 1; return { status: 'landed', deleted: ['auto/other123'], switched: false, pending: [] }; };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`GUIDE ${r.guidance && r.guidance.what ? r.guidance.what : 'none'}`);
+  console.log(`SPYCALLS ${calls}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T41_OUT="$(node run-c41.cjs 2>&1)"
+t104_eq "T8: a leftover verdict ends done with no close call" "done|branch-leftover|false" "$(printf '%s\n' "$T41_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_contains "T8: the leftover guidance names the branch underfoot" "is a leftover of another task" "$T41_OUT"
+t104_eq "T8: the close stub is never called on a leftover verdict" "0" "$(printf '%s\n' "$T41_OUT" | grep '^SPYCALLS ' | cut -d' ' -f2-)"
+
+t104_case c42
+git commit -q --allow-empty -m "unmerged task work"
+T42_TIP="$(git rev-parse work)"
+T42_MAIN="$(git rev-parse main)"
+t104_state DONE 1 ",\"completed_at\":\"2026-01-01T00:00:00.000Z\",\"work_branch\":{\"name\":\"work\",\"tip\":\"$T42_TIP\",\"baseTip\":\"$T42_MAIN\",\"base\":\"main\",\"mode\":\"claimed\"}" > .gos/state.json
+cat > run-c42.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+let calls = 0;
+const closeStub = () => { calls += 1; return { status: 'not-landed', reason: null, mode: 'apply', scope: 'underfoot', base: 'main', deleted: [], switched: false, pending: [], rows: [], resumes: 0 }; };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`GUIDE ${r.guidance && r.guidance.fix ? r.guidance.fix : 'none'}`);
+  console.log(`CLOSED ${r.closed === undefined ? 'absent' : 'present'}`);
+  console.log(`SPYCALLS ${calls}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T42_OUT="$(node run-c42.cjs 2>&1)"
+t104_eq "T8: a not-landed branch ends done as today" "done|stage-done|true" "$(printf '%s\n' "$T42_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_contains "T8: the not-landed guidance carries the close command" "gos branch close" "$T42_OUT"
+t104_eq "T8: the not-landed end carries no closed field" "absent" "$(printf '%s\n' "$T42_OUT" | grep '^CLOSED ' | cut -d' ' -f2-)"
+t104_eq "T8: the close routine still ran once for the not-landed verdict" "1" "$(printf '%s\n' "$T42_OUT" | grep '^SPYCALLS ' | cut -d' ' -f2-)"
+
+t104_case c43
+t104_state DONE > .gos/state.json
+cat > run-c43.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+let calls = 0;
+const closeStub = () => { calls += 1; return { status: 'landed', deleted: ['work'], switched: false, pending: [] }; };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`GUIDE ${r.guidance && r.guidance.fix ? r.guidance.fix : 'none'}`);
+  console.log(`SPYCALLS ${calls}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T43_OUT="$(node run-c43.cjs 2>&1)"
+t104_eq "T8: an unarchived DONE keeps its branch and ends done" "done|stage-done|true" "$(printf '%s\n' "$T43_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_eq "T8: an unarchived DONE never calls the close stub" "0" "$(printf '%s\n' "$T43_OUT" | grep '^SPYCALLS ' | cut -d' ' -f2-)"
+T43_FIX="$(printf '%s\n' "$T43_OUT" | grep '^GUIDE ' | cut -d' ' -f2-)"
+if printf '%s' "$T43_FIX" | grep -q 'branch close'; then
+  t104_bad "T8: the unarchived DONE guidance carries no close command"
+else
+  t104_ok "T8: the unarchived DONE guidance carries no close command"
+fi
+t104_contains "T8: the unarchived DONE guidance names the landing recipe" "merge" "$T43_FIX"
+
+t104_case c44
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+git checkout -q main
+cat > run-c44.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+let calls = 0;
+const closeStub = () => { calls += 1; return { status: 'landed', deleted: [], switched: false, pending: [] }; };
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`GUIDE ${r.guidance && r.guidance.fix ? r.guidance.fix : 'none'}`);
+  console.log(`SPYCALLS ${calls}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T44_OUT="$(node run-c44.cjs 2>&1)"
+t104_eq "T8: a DONE run on the base line keeps the checkout and ends done" "done|stage-done|true" "$(printf '%s\n' "$T44_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_eq "T8: a DONE run on the base line never calls the close stub" "0" "$(printf '%s\n' "$T44_OUT" | grep '^SPYCALLS ' | cut -d' ' -f2-)"
+t104_contains "T8: the base-line DONE guidance still names the close command" "gos branch close" "$T44_OUT"
+
+t104_case c45
+cat > run-c45.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const en = require(path.join(GR, 'bin/lib/core/locales/en.cjs'));
+const zh = require(path.join(GR, 'bin/lib/core/locales/zh.cjs'));
+const problems = [];
+const enDelivered = store.guidanceFor('auto.loop.taskAtEndDelivered', { stage: 'SHIP', base: 'main' });
+const enNotLanded = store.guidanceFor('auto.loop.doneNotLanded', { branch: 'work', base: 'main' });
+const enOpen = store.guidanceFor('auto.loop.taskAtEndOpen', { stage: 'SHIP' });
+if (!enDelivered || !String(enDelivered.fix).includes('gos branch close')) problems.push('delivered lacks the close command');
+if (!enNotLanded || !String(enNotLanded.fix).includes('gos branch close')) problems.push('doneNotLanded lacks the close command');
+if (!enOpen || String(enOpen.fix).includes('branch close')) problems.push('open names the close command');
+if (!enOpen || !/(push|merge)/.test(String(enOpen.fix))) problems.push('open lacks the landing recipe');
+for (const key of ['auto.loop.taskAtEndDelivered', 'auto.loop.doneNotLanded']) {
+  const v = zh[key];
+  if (!v || !String(v.fix).includes('{cmd:branch}')) problems.push(key + ': zh lacks the {cmd:branch} placeholder');
+}
+if (zh['auto.loop.taskAtEndOpen'] && String(zh['auto.loop.taskAtEndOpen'].fix).includes('{cmd:')) problems.push('open zh carries a command token');
+for (const [name, cat] of [['en', en], ['zh', zh]]) {
+  if (cat['auto.loop.taskAtEnd']) problems.push('the old taskAtEnd key still exists in ' + name);
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+t104_eq "T8: the task-at-end trio replaces taskAtEnd with the pinned wording contract" "OK" "$(node run-c45.cjs 2>&1 | tail -n 1)"
+
+t104_case c46
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+cat > run-c46.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const closeStub = () => ({ status: 'landed', deleted: ['work'], switched: true, pending: [] });
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }), closeBranches: closeStub }).loop.run().then((r) => {
+  console.log(`RES ${r.status}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T46_OUT="$(node run-c46.cjs 2>&1)"
+t104_eq "T8: the closed-run fixture ends closed" "closed" "$(printf '%s\n' "$T46_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+T46_AUTO="$(GOS_AUTO_TEST_FIXTURE=1 node "$GOS" auto status 2>&1)"
+t104_contains "T8: auto status prints the closed branches of the latest run" "retired" "$T46_AUTO"
+T46_LINE="$(printf '%s\n' "$T46_AUTO" | grep 'retired' | head -1)"
+t104_contains "T8: the auto status closed line names the retired branch" "work" "$T46_LINE"
+if printf '%s' "$T46_LINE" | grep -q '✗'; then
+  t104_bad "T8: the auto status closed line carries no cross on an ok run"
+else
+  t104_ok "T8: the auto status closed line carries no cross on an ok run"
+fi
+T46_RESUME="$(node "$GOS" resume 2>&1)"
+t104_contains "T8: resume prints the closed branches of the latest run" "retired" "$T46_RESUME"
+T46_NAV="$(node "$GOS" status 2>&1)"
+t104_contains "T8: nav status prints the closed branches of the latest run" "retired" "$T46_NAV"
+if printf '%s\n' "$T46_NAV" | grep 'retired' | grep -q '✗'; then
+  t104_bad "T8: the nav status closed line carries no cross on an ok run"
+else
+  t104_ok "T8: the nav status closed line carries no cross on an ok run"
+fi
+
+# c47: the production composition — loop → real closeBranches → real runner
+# → real git, with no closeBranches injection. An archived DONE task stands
+# on a landed auto/<id> branch whose commits are contained in local main;
+# the terminal close duty deletes the branch, parks the revive ref at the
+# old tip, moves HEAD onto main and records the closed shape on the run.
+t104_case c47
+git checkout -q -b auto/abc123de
+git commit -q --allow-empty -m "task work"
+T47_TIP="$(git rev-parse auto/abc123de)"
+git checkout -q main && git merge -q --ff-only auto/abc123de
+git checkout -q auto/abc123de
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+cat > run-c47.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }) }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`CLOSED ${JSON.stringify(r.closed)}`);
+  console.log(`HEAD ${git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim()}`);
+  console.log(`BRANCH ${git(['rev-parse', '--verify', '--quiet', 'refs/heads/auto/abc123de']).status}`);
+  const reaped = git(['rev-parse', '--verify', '--quiet', 'refs/reaped/auto/abc123de']);
+  console.log(`REAPED ${reaped.status === 0 ? reaped.stdout.trim() : 'missing'}`);
+  const loaded = store.load(rootDir);
+  const rec = loaded.ok ? (loaded.store.runRecords || [])[0] : null;
+  console.log(`REC ${rec ? rec.endState.status : 'none'}|${rec && rec.closed ? JSON.stringify(rec.closed) : 'none'}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T47_OUT="$(node run-c47.cjs 2>&1)"
+t104_eq "T8: the production composition closes a landed task branch" "closed|stage-done|true" "$(printf '%s\n' "$T47_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_eq "T8: the closed report names the deleted task branch" '{"deleted":["auto/abc123de"],"switched":true,"pending":[]}' "$(printf '%s\n' "$T47_OUT" | grep '^CLOSED ' | cut -d' ' -f2-)"
+t104_eq "T8: HEAD sits on the trunk after the close" "main" "$(printf '%s\n' "$T47_OUT" | grep '^HEAD ' | cut -d' ' -f2-)"
+t104_eq "T8: the task branch ref is deleted" "1" "$(printf '%s\n' "$T47_OUT" | grep '^BRANCH ' | cut -d' ' -f2-)"
+t104_eq "T8: the revive ref sits at the old tip" "$T47_TIP" "$(printf '%s\n' "$T47_OUT" | grep '^REAPED ' | cut -d' ' -f2-)"
+t104_eq "T8: the run record carries the closed shape" 'closed|{"deleted":["auto/abc123de"],"switched":true,"pending":[]}' "$(printf '%s\n' "$T47_OUT" | grep '^REC ' | cut -d' ' -f2-)"
 
 echo "--- T104 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

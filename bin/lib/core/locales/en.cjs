@@ -473,10 +473,20 @@ module.exports = {
     why: 'the loop advances one active task stage by stage',
     fix: 'start a task with `gos init` first, then re-run',
   },
-  'auto.loop.taskAtEnd': {
+  'auto.loop.taskAtEndDelivered': {
+    what: 'task is at stage {stage} — the auto loop ends here (the delivery leg landed the work)',
+    why: 'the merge is a human gate the tool never crosses; a branch whose tip the base contains can retire',
+    fix: 'close the branch with `gos branch close --apply --base {base}`, or start the next task',
+  },
+  'auto.loop.taskAtEndOpen': {
     what: 'task is at stage {stage} — the auto loop ends here',
     why: 'archive and delivery are human gates; the loop terminates cleanly with no delivery adapter',
-    fix: 'finish the stage manually (archive/push), or start the next task',
+    fix: 'land the work first (finish the archive, push and merge the pull request), or start the next task',
+  },
+  'auto.loop.doneNotLanded': {
+    what: 'task is done — the branch underfoot is not closed',
+    why: 'the close retires only a branch whose tip the base line already contains; closing earlier would drop unmerged work',
+    fix: 'after the work lands, close the branch with `gos branch close --apply --base {base}`',
   },
   'auto.loop.hostNotSelectable': {
     what: "host '{host}' is not selectable for real runs",
@@ -529,6 +539,16 @@ module.exports = {
     fix: 'wait for pid {pid} to exit (or verify it is dead), then re-run',
   },
   'auto.loop.recoveryDrained': 'auto recovery: drained {drained} dropped run record(s), quarantined {corrupt} bad line(s), recycled {pins} pin(s), swept {spawns} stray spawn entr(y|ies), removed {seeds} auto-seed director(y|ies)',
+  'auto.loop.branchLeftover': {
+    what: "run refused at start: branch '{branch}' is a leftover of another task",
+    why: 'committing onto a landed or unowned branch would break the close loop; commits already on the branch are never moved',
+    fix: 'close it with `gos branch close --apply --base {base}` when landed, or switch with `git checkout {base}`, or claim it with --keep-branch',
+  },
+  'auto.loop.branchUnknown': {
+    what: "branch '{branch}' could not be judged at loop start (unknown)",
+    why: 'the start guard passes unknown only for the recorded work branch and the base line; any other branch is handled like a trunk checkout',
+    fix: 'check the base line and the fetch, then re-run, or claim the branch with --keep-branch',
+  },
 
   // ---- auto mode: ratification boundary (delegated approvals) ----
   'auto.ratify.pendingRecorded': 'stage {stage} approval recorded as PENDING (auto): structural checks only — the runner ratifies it from the captured-stream stamp after this session exits',
@@ -617,6 +637,11 @@ module.exports = {
     why: 'privileged git refuses to run without a pinned remote/hooks snapshot to verify against',
     fix: 'check that the repository has an origin remote and a readable .git directory, then re-run',
   },
+  'auto.delivery.fetchPinFailed': {
+    what: 'capturing the fetch pin for the trunk-return close verb failed: {detail}',
+    why: 'the close verb refuses without a pin of the remote, base, config-key set and hooks fingerprint',
+    fix: 'check the repository remote and .git directory, then re-run `gos auto on` to pin',
+  },
 
   // ---- auto mode: publish leg (PR delivery + CI closure) ----
   'auto.publish.branchRequired': {
@@ -668,9 +693,10 @@ module.exports = {
   'auto.publish.purged': 'auto runtime store removed ({path}) — cost history survives only in tracked mirror counters',
   // ---- auto mode: CLI surface ----
   'auto.cli.usage': 'Usage: {cmd:auto} <on|off|status|run|disposition> [args] — full-auto runner (machine-local store; ends at SHIP)',
-  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<text>" [--by <name>]',
-  'auto.cli.on.usage': 'Usage: {cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
+  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--base <branch>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<text>" [--by <name>]',
+  'auto.cli.on.usage': 'Usage: {cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--base <branch>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
   'auto.cli.on.nfsAdvisory': 'store path sits on a network filesystem ({fstype}, mount {mount}): a shared home lets same-path clones on different machines collide (cross-host lock staleness is hostname-guarded, but that guard cannot see a second machine running against this store) — prefer a machine-local store (point XDG_DATA_HOME at local disk)',
+  'auto.cli.on.fetchPinSkipped': 'fetch pin not written ({reason}) — the trunk-return close verb stays unavailable until `{cmd:auto} on` pins it',
   'auto.cli.on.allowFullWithoutFull': {
     what: '--allow-full only applies to the full profile (requested {profile})',
     why: 'the capability-upgrade gate exists so raising the sandbox ceiling is always a deliberate act',
@@ -711,6 +737,8 @@ module.exports = {
   'auto.cli.status.breakerClean': 'breaker: clean ({n} non-trip record(s))',
   'auto.cli.status.breakerTripped': 'breaker: TRIPPED layer {layer} ({cls}) at {ts}{detail} — paused; explicit re-enable via `{cmd:auto} on`',
   'auto.cli.status.latestRun': 'latest run: {status} · dropped records: {dropped} · pin heals: {heals}',
+  'auto.cli.status.closedRun': 'branches the latest run retired: {names}',
+  'auto.cli.status.closedRunPending': 'still open after the close: {pending}',
   'auto.cli.status.lock': 'run lock: held by pid {pid} on {host}',
   'auto.cli.run.detached': 'auto runner detached (pid {pid}) — follow progress with `{cmd:auto} status`; run log: {log}',
   'auto.cli.run.report': 'auto run: {status} ({reason})',
@@ -813,8 +841,74 @@ module.exports = {
   'branchReap.err.baseValue': 'branch reap: --base needs a value (got none or a flag) — {usage}',
   'branchReap.err.noRepo': 'branch reap: not a git work tree — run from inside the repository being reaped',
   'branchReap.err.baseMissing': 'branch reap: base ref \'{base}\' does not resolve to a commit — fetch first or point --base at an existing ref',
+  'branchReap.err.baseNotBranch': 'branch reap: --base \'{base}\' must name a branch — only refs/heads/<name> or refs/remotes/<remote>/<name> resolve; tags and commit ids are refused',
+  'branchReap.err.baseDash': 'branch reap: --base needs a branch name — a value starting with a dash (\'{base}\') is refused',
   'branchReap.err.replaceRefs': 'branch reap: refusing — refs/replace/* is non-empty ({n} ref(s)): replace refs rewrite history and could fake the content-landed verdict; remove them and re-run',
   'branchReap.err.grafts': 'branch reap: refusing — info/grafts is non-empty: grafts rewrite history and could fake the content-landed verdict; remove the grafts file and re-run',
   'branchReap.err.runLockLive': 'branch reap --apply: refusing — a live auto run lock is held by pid {pid} on {host}: reaping mid-run would delete branches out from under the runner (dry-run needs no lock)',
   'branchReap.apply.errors': 'branch reap --apply: {n} deletion(s) failed — see the applied:false rows in the JSON output',
+
+ // ---- branch ownership check (which task does the branch underfoot belong
+ // to; the caller renders guidanceKey with interpolateOnce and sanitized
+ // params) ----
+  'branchOwnership.baseLine': 'standing on the base line \'{base}\' — nothing to claim or close here',
+  'branchOwnership.claimed': 'branch \'{branch}\' is not recorded for this task — claiming it as the work branch at tip {tip} against base \'{base}\'',
+  'branchOwnership.kept': 'branch \'{branch}\' claimed with --keep-branch (mode kept) at tip {tip} against base \'{base}\'',
+  'branchOwnership.leftoverLanded': 'branch \'{branch}\' has already landed in \'{base}\' — close it before committing: `gos branch close --apply --base {base}`',
+  'branchOwnership.leftoverUnmerged': 'branch \'{branch}\' belongs to another task and is not merged — switch first with `git checkout {base}`, or claim it with --keep-branch',
+  'branchOwnership.unknownBase': 'the base line could not be resolved (looked for \'{base}\') — refusing to judge against an unreadable base; fetch or name a readable base, or claim the branch with --keep-branch',
+  'branchOwnership.unknownFetch': 'the fetch of \'{remote}/{base}\' failed or drifted — refusing to judge against a stale base; retry the fetch, or claim the branch with --keep-branch',
+
+ // ---- commit landed guard refusals, one wording row per stage: ship at
+ // Lv3 and above, verify below Lv3, DONE without completed_at, DONE with
+ // completed_at, and the unknown warning ----
+  'commitLanded.ship': 'branch \'{branch}\' has landed in \'{base}\' — ship refused: a commit created after the merge would make the branch unretirable; archive the task first with `gos archive`',
+  'commitLanded.verify': 'branch \'{branch}\' has landed in \'{base}\' — verify refused: a commit created after the merge would make the branch unretirable; archive the task first with `gos archive`',
+  'commitLanded.done': 'branch \'{branch}\' has landed in \'{base}\' and the task is at DONE without completed_at — archive the task first with `gos archive`',
+  'commitLanded.doneArchived': 'branch \'{branch}\' has landed in \'{base}\' and the task is archived — close it with `gos branch close --apply --base {base}`',
+  'commitLanded.unknown': 'the landed guard could not read the base \'{base}\' — the commit proceeds with this warning',
+
+ // ---- landing/close hint outlets: the archive-time hint and the
+ // archived-DONE nav lines (the caller renders with interpolateOnce over
+ // sanitized params) ----
+  'archiveHint.noRemote': 'Next: land the work — merge this branch into the base branch locally (plain git), then close it: `gos branch close --base {base}`',
+  'archiveHint.remote': 'Next: branch → pull request → squash-merge — guard the subject with push-lint-squash.sh (`--subject "<candidate>"`) before merging; refer with refs #N unless the PR must close it — closing keywords belong in the PR body; after the merge close the branch: `gos branch close --base {base}`',
+  'doneHint.landing': 'branch {branch} still has commits not in {base} — land it first (merge into {base}, push when a remote exists)',
+  'doneHint.closeBranch': 'branch {branch} still exists — retire it after landing: `gos branch close --apply --base {base}`',
+
+ // ---- branch close routine row notes (the shared close routine behind the
+ // close verb and the loop-side triggers; callers render the keys with
+ // interpolateOnce over sanitized params) ----
+  'branchClose.stateUnreadable': 'the task state at this root is unreadable — the close reads unknown and changes nothing ({reason})',
+  'branchClose.noBranchUnderfoot': 'no branch underfoot to close (detached HEAD)',
+  'branchClose.baseMissing': 'the local base \'{base}\' is missing — it would be created from {ref}',
+  'branchClose.baseCreated': 'the local base \'{base}\' was created from {ref}',
+  'branchClose.ffSkipped': 'the base \'{base}\' is checked out in a linked worktree — the fast-forward is skipped',
+  'branchClose.ffDiverged': 'the base \'{base}\' diverged from {ref}: {n} local-only commit(s) — the deletions proceed',
+  'branchClose.ffDirty': 'the fast-forward of \'{base}\' was refused by dirty paths: {paths}',
+  'branchClose.ffUnknown': 'the fast-forward of \'{base}\' was refused: {reason}',
+  'branchClose.switchDirty': 'the switch to \'{base}\' was refused — dirty paths intersect the branch change set: {paths}',
+  'branchClose.switchRefused': 'the switch to \'{base}\' was refused: {reason}',
+  'branchClose.tipMoved': '\'{branch}\' moved while the close ran — its row reads unknown and nothing is deleted',
+  'branchClose.headMoved': 'HEAD moved while the close ran — the branch underfoot reads unknown',
+  'branchClose.deleteFailed': 'the deletion of \'{branch}\' failed at {stage}: {reason}',
+  'branchClose.fetchFailed': 'the fetch of {remote}/{base} failed — the close reads unknown and changes nothing: {reason}',
+  'branchClose.intentCorrupt': 'the branch-close intent record is unreadable and is ignored: {path}',
+
+ // ---- branch close command-level refusals (the close verb's own argv and
+ // environment checks; core.die prints them before any closeBranches call) ----
+  'branchClose.err.unknownArg': 'branch close: unknown argument \'{arg}\' — {usage}',
+  'branchClose.err.modeExclusive': 'branch close: --dry-run and --apply are mutually exclusive — {usage}',
+  'branchClose.err.baseRequired': 'branch close: --base <branch> is required — {usage}',
+  'branchClose.err.baseValue': 'branch close: --base needs a value — {usage}',
+  'branchClose.err.baseDash': 'branch close: --base needs a branch name — a value starting with a dash (\'{base}\') is refused',
+  'branchClose.err.linkedWorktree': 'branch close --apply: refusing — this checkout sits in a linked git worktree (worktrees share one .gos state and one object store): run the close from the main checkout',
+
+ // ---- branch close routine refusals (closeBranches result.reason, rendered
+ // by the close verb; the loop-side triggers carry the reason only) ----
+  'branchClose.refusal.base': 'branch close: the base \'{base}\' names no local branch and no remote-tracking branch — tags, commit ids and unresolvable refs are refused',
+  'branchClose.refusal.worktreeList': 'branch close: the worktree listing is unreadable — every close verdict keys on it, so nothing is judged',
+  'branchClose.refusal.inProgress': 'branch close: a merge, rebase or cherry-pick is in progress — no verdict is trustworthy mid-operation; finish it and re-run',
+  'branchClose.refusal.ambiguousRemote': 'branch close: remotes disagree on the tip of \'{base}\' — pass the remote explicitly as <remote>/<base>',
+  'branchClose.refusal.lockHeld': 'branch close --apply: refusing — the GOS lock is held by a live process: wait for it to finish (a dry run needs no lock)',
 };

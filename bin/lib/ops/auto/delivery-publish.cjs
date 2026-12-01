@@ -6,10 +6,12 @@
 // watch CI on the base branch up to a 45-minute budget. A red run stops for
 // an explicit human disposition; a watch that expires ends in the
 // disposition-unknown outcome and produces the non-counting ci-watch-timeout
-// signal; terminal green writes a closure record of public facts only
+// signal; the green closure fetches the publish base through the pinned
+// fetch (a failed or unknown fetch lands as the base-fetch step and never
+// fails the closure) and writes a closure record of public facts only
 // (run id + status + ts) into the repo-local ledger mirror, with full
 // disposition detail staying in the machine-local store. Every external
-// effect (git, gh, lint, CI status, clock, sleep) is injectable; the
+// effect (git, gh, lint, CI status, fetch, clock, sleep) is injectable; the
 // defaults are real.
 'use strict';
 
@@ -34,7 +36,6 @@ const CI_WATCH_TIMEOUT_SIGNAL = 'ci-watch-timeout';
 
 const DEFAULT_WATCH_TIMEOUT_MS = 45 * 60 * 1000;
 const DEFAULT_POLL_MS = 30 * 1000;
-const DEFAULT_BASE_BRANCH = 'main';
 
 // Repo-local debug mirror for closure and disposition-hash records. Never a
 // trust input; never read back by any gate.
@@ -77,6 +78,13 @@ function defaultLintRunner(subject) {
 
 function defaultSleep(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
+}
+
+// Default base fetch for the green closure: the pinned fetch loads its own
+// pin from the machine-local store, whose recorded remote and base govern
+// the call; the seam arguments only carry the publish context.
+function defaultBaseFetchRunner(fo) {
+  return delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName });
 }
 
 // gh-based CI status for one branch: the newest run is pending until its
@@ -136,7 +144,7 @@ function renderPrBody(ctx = {}) {
   lines.push('');
   lines.push(`- task: ${ctx.taskId != null ? String(ctx.taskId) : '(unknown)'}`);
   lines.push(`- branch: ${String(ctx.branch || '(unknown)')}`);
-  lines.push(`- base: ${String(ctx.base || DEFAULT_BASE_BRANCH)}`);
+  lines.push(`- base: ${String(ctx.base || core.TRUNK_BRANCH_NAMES[0])}`);
   const counts = shipLedgerCounts(ctx.shipLedger);
   if (counts) {
     lines.push('');
@@ -262,12 +270,13 @@ async function watchCi(opts = {}) {
 // ---------- publish flow ----------
 
 // The full publish leg: push -> PR create -> subject lint -> squash merge
-// -> CI watch -> closure/held. The branch defaults to the loop's per-task
-// work branch name; pushes always target the pinned remote URL. Options
+// -> CI watch -> base fetch -> closure/held. The branch defaults to the
+// loop's per-task work branch name; pushes always target the pinned remote
+// URL. Options
 // (all injectable, real defaults): rootDir, taskId or branch, base,
 // baseline, subject (required squash-subject candidate), worker {title,
 // summary}, shipLedger, gitRunner, privilegedRunner, ghRunner, lintRunner,
-// ciStatus, prNumber, now, sleep, timeoutMs, pollMs.
+// ciStatus, fetchRunner, prNumber, now, sleep, timeoutMs, pollMs.
 async function publish(opts = {}) {
   const rootDir = resolveRoot(opts.rootDir);
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
@@ -299,7 +308,7 @@ async function publish(opts = {}) {
       guidance: store.guidanceFor('auto.publish.prCreateFailed', { detail: 'the pinned origin is not a GitHub remote' }),
     };
   }
-  const base = typeof opts.base === 'string' && opts.base ? opts.base : DEFAULT_BASE_BRANCH;
+  const base = typeof opts.base === 'string' && opts.base ? opts.base : core.TRUNK_BRANCH_NAMES[0];
 
   // 1. branch push — privileged, pinned URL, baseline re-verified first.
   const refspec = `refs/heads/${branch}:refs/heads/${branch}`;
@@ -414,6 +423,15 @@ async function publish(opts = {}) {
     return { ok: true, status: 'red-dispositioned', runId, disposition: disp.disposition, closure, ledger: mirror, prNumber, prUrl, steps };
   }
 
+  // The green closure fetches the publish base through the pinned fetch so
+  // the remote-tracking base lands on the merged state before the close-side
+  // verbs read it. The delivery adapter's remote is origin; the base is the
+  // leg's resolved base line. A failed or unknown fetch is recorded as the
+  // base-fetch step with its status and never fails the closure.
+  const fetchRunner = typeof opts.fetchRunner === 'function' ? opts.fetchRunner : defaultBaseFetchRunner;
+  const fetchRes = fetchRunner({ rootDir, remote: 'origin', baseName: base }) || {};
+  steps.push({ name: 'base-fetch', ok: fetchRes.ok === true, status: fetchRes.status || null, reason: fetchRes.reason || null });
+
   const closure = { runId, status: 'green', ts: new Date(now()).toISOString() };
   const mirror = appendLedgerMirror(rootDir, { kind: 'closure', ...closure });
   return { ok: true, status: 'green', runId, closure, ledger: mirror, prNumber, prUrl, steps };
@@ -433,7 +451,6 @@ module.exports = {
   CI_WATCH_TIMEOUT_SIGNAL,
   DEFAULT_WATCH_TIMEOUT_MS,
   DEFAULT_POLL_MS,
-  DEFAULT_BASE_BRANCH,
   PR_TEMPLATE,
   renderQuotedBlock,
   renderPrBody,

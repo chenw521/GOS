@@ -56,15 +56,14 @@ const launcher = require('./launcher.cjs');
 const breakerMod = require('./breaker.cjs');
 const spawnrun = require('./spawnrun.cjs');
 const workers = require('./workers.cjs');
+const delivery = require('./delivery.cjs');
+const reap = require('../branch-reap.cjs');
 const core = require('../../core/index.cjs');
 
 // Environment marker identifying a runner-spawned session: in-spawn commands
 // consume it to know they are machine-generated, and the auto family refuses
 // to run inside such sessions.
 const SPAWN_MARKER_ENV = 'GOS_AUTO_SPAWNED';
-
-// Trunk branches the loop never develops on (PR-only ruling).
-const TRUNK_BRANCHES = Object.freeze(['main', 'master']);
 
 // Stage termini: SHIP ends the loop (archive and delivery stay human gates
 // and work with no delivery adapter), DONE means the task already closed.
@@ -353,8 +352,48 @@ function signalForAdapterFailure(failureClass) {
 
 // ---------- defaults ----------
 
-function loopGitRunner(args, cwd) {
-  return spawnSync('git', args, { encoding: 'utf8', cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+function loopGitRunner(args, cwd, extra) {
+  const env = extra && extra.env ? { ...process.env, ...extra.env } : null;
+  return spawnSync('git', args, {
+    encoding: 'utf8',
+    cwd,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
+    ...(env ? { env } : {}),
+  });
+}
+
+// Choked git runner for the loop's own calls: a denied argv returns a
+// failed spawnSync shape without spawning, and every admitted call is
+// prefixed with hooks disabled and runs with the child locale pinned to C.
+// The loop wraps its effective runner — default or injected — so no call
+// path can run a git verb outside the filter's policy; the publish leg
+// keeps the raw runner by design (its baseline verification runs ls-remote).
+function chokedGitRunner(runner, policy) {
+  const base = typeof runner === 'function' ? runner : loopGitRunner;
+  const name = policy === 'close' ? 'close' : 'loop';
+  return (args, cwd) => {
+    const verdict = core.filterGitArgv(args, name);
+    if (!verdict.ok) {
+      return {
+        status: 1,
+        stdout: '',
+        stderr: `git argv denied by the ${name} policy (${verdict.reason}): ${core.sanitizeSingleLine(JSON.stringify(args))}`,
+      };
+    }
+    return base(['-c', 'core.hooksPath=/dev/null', ...(Array.isArray(args) ? args : [])], cwd, { env: { LC_ALL: 'C', LANG: 'C' } });
+  };
+}
+
+// Runner for the pinned-worktree lifecycle (materialize, heal, recycle):
+// the worktree add/remove/prune verbs live outside both choke policies by
+// design — they mutate only the store's own pin namespace and never touch
+// the network — so handing them the choked runner fails every pin. Hooks
+// stay disabled and the child locale pinned, matching the choke prefix
+// contract; the injected loop runner is not consulted because these calls
+// target the store's worktree namespace, not the repository under test.
+function pinGitRunner(args, cwd) {
+  return loopGitRunner(['-c', 'core.hooksPath=/dev/null', ...(Array.isArray(args) ? args : [])], cwd, { env: { LC_ALL: 'C', LANG: 'C' } });
 }
 
 // Read the task state for one repo root from .gos/state.json. Missing ->
@@ -563,6 +602,9 @@ function defaultCliEntryArgs() {
 //   spawnRunner        (spec, {wallMs}) -> spawnSync shape (sync or promise)
 //   modelResolver      (slot) -> {model} override for the dispatch slots
 //   legRunner          (step, ctx) -> {ok, verdict} pinned-leg override
+//   stageExitRunner    (call) -> spawnSync shape for the script stage-exit
+//                      commit ({file, args, opts} call bag; default runs the
+//                      real child)
 //   tablePath          dispatch table file override (tests pin a fixture
 //                      copy and flip it mid-run)
 //   delivery           options bag for the SHIP publish leg: {subject, base,
@@ -572,6 +614,8 @@ function defaultCliEntryArgs() {
 //   engineProbe        () -> {engine, version?} launcher probe stub
 //   probeRunner        (command, args) -> {ok, out, err} host probe stub
 //                      (script stages never call it)
+//   closeBranches      (opts) -> close result override for the terminal
+//                      DONE duty (default: the shared close routine)
 //   heartbeatIntervalMs run-lock heartbeat cadence during spawn waits
 //   mountsFile/readMounts mount-table override for the network-store refusal
 //   now                () -> epoch ms clock
@@ -711,7 +755,7 @@ function runStartRecovery(ctx) {
   if (drain.error) result.errors.push({ step: 'drain', error: String(drain.error) });
 
   try {
-    const pins = workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner });
+    const pins = workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner: pinGitRunner });
     if (pins && Array.isArray(pins.recycled)) result.recycledPins = pins.recycled;
     const failures = pins && Array.isArray(pins.failures) ? pins.failures : [];
     for (const f of failures) {
@@ -876,7 +920,9 @@ async function runLoop(opts) {
   const env = opts.env || process.env;
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
   const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
-  const gitRunner = typeof opts.gitRunner === 'function' ? opts.gitRunner : loopGitRunner;
+  const rawGitRunner = typeof opts.gitRunner === 'function' ? opts.gitRunner : loopGitRunner;
+  const gitRunner = chokedGitRunner(rawGitRunner);
+  const closeBranches = typeof opts.closeBranches === 'function' ? opts.closeBranches : reap.closeBranches;
 
   // Spawned sessions never run the auto family (the marker is the boundary).
   if (env[SPAWN_MARKER_ENV]) {
@@ -1063,7 +1109,7 @@ async function runLoop(opts) {
   const killHandlers = installKillHandlers({ rootDir, runnerState, recordStages, now });
 
   try {
-    return await drive({ opts, env, now, rootDir, gitRunner, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers });
+    return await drive({ opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers });
   } catch (e) {
     // An in-process throw escapes drive() before its own exit routes run;
     // the run must still leave a record (the re-enable gate reads the
@@ -1089,7 +1135,7 @@ async function runLoop(opts) {
     try {
       // Lazy pin sweep at run end: every worktree this run materialized (and
       // any a crashed run stranded) recycles; failures never mask the result.
-      workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner });
+      workers.lazyRecyclePins(rootDir, { liveRunTags: [], gitRunner: pinGitRunner });
     } catch { /* best effort */ }
     store.releaseRunLock(rootDir);
   }
@@ -1106,9 +1152,19 @@ function currentBranch(gitRunner, rootDir) {
   return r && r.status === 0 ? String(r.stdout || '').trim() : null;
 }
 
-// Branch posture: refuse detached HEAD (commits could not be attributed to a
-// branch), leave any trunk by creating/joining the per-task work branch.
-function ensureWorkBranch(gitRunner, rootDir, taskId) {
+// Branch posture at loop start. Detached HEAD refuses (commits could not be
+// attributed to a branch). Standing on the base line — the pinned base, else
+// the claim's recorded base, else the trunk names — leaves it by creating or
+// joining the per-task work branch. Any other branch runs the ownership
+// backstop with the pinned fetch: the recorded or claimed branch passes
+// where it stands, a leftover refuses the run without touching a branch, a
+// checkout or the task state, and an unknown verdict passes only the
+// recorded work branch (a stderr note) — the base line never reads unknown,
+// it is judged before the fetch — while every other branch is handled like
+// a trunk checkout whose HEAD is the base: the work branch is cut from HEAD,
+// so commits already on the branch are never moved and the checkout alone
+// never writes .gos state. Every checkout runs through the choked runner.
+function ensureWorkBranch(gitRunner, rootDir, taskId, state, fetchPin) {
   const branch = currentBranch(gitRunner, rootDir);
   if (branch == null) {
     return { ok: false, reason: 'detached-head', guidance: store.guidanceFor('auto.loop.detachedHead') };
@@ -1116,26 +1172,62 @@ function ensureWorkBranch(gitRunner, rootDir, taskId) {
   if (branch === 'HEAD') {
     return { ok: false, reason: 'detached-head', branch, guidance: store.guidanceFor('auto.loop.detachedHead') };
   }
-  if (!TRUNK_BRANCHES.includes(branch)) return { ok: true, branch, switched: false };
-  const work = workBranchName(taskId);
-  const exists = gitRunner(['rev-parse', '--verify', '--quiet', work], rootDir);
-  const step = exists && exists.status === 0
-    ? gitRunner(['checkout', work], rootDir)
-    : gitRunner(['checkout', '-b', work], rootDir);
-  if (!step || step.status !== 0) {
+  const rooted = (args) => gitRunner(args, rootDir);
+  const record = store.isPlainObject(state) && store.isPlainObject(state.work_branch) ? state.work_branch : null;
+  const claimBase = record && typeof record.base === 'string' && record.base.trim() ? record.base.trim() : null;
+  const baseRes = core.resolveBaseLine({ gitTry: core.toGitTry(rooted), pin: fetchPin || undefined, claimBase });
+  const cutWorkBranch = (from) => {
+    const work = workBranchName(taskId);
+    const exists = gitRunner(['rev-parse', '--verify', '--quiet', work], rootDir);
+    const step = exists && exists.status === 0
+      ? gitRunner(['checkout', work], rootDir)
+      : gitRunner(['checkout', '-b', work], rootDir);
+    if (!step || step.status !== 0) {
+      return {
+        ok: false, reason: 'work-branch-failed', branch: from, work,
+        detail: String((step && step.stderr) || '').trim() || 'git checkout failed',
+        guidance: store.guidanceFor('auto.loop.workBranchFailed', { branch: from, work }),
+      };
+    }
+    return { ok: true, branch: work, switched: true };
+  };
+  if (!baseRes.refused && baseRes.baseName && branch === baseRes.baseName) {
+    return cutWorkBranch(branch);
+  }
+  const owned = reap.checkBranchOwnership({
+    rootDir,
+    state: store.isPlainObject(state) ? state : null,
+    gitRunner: rooted,
+    fetchRunner: (fo) => delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName, pin: fetchPin || undefined }),
+    spawnMarker: false,
+    pin: fetchPin || undefined,
+  });
+  if (owned.verdict === 'claimed') return { ok: true, branch, switched: false };
+  if (owned.verdict === 'leftover-landed' || owned.verdict === 'leftover-unmerged') {
     return {
-      ok: false, reason: 'work-branch-failed', branch, work,
-      detail: String((step && step.stderr) || '').trim() || 'git checkout failed',
-      guidance: store.guidanceFor('auto.loop.workBranchFailed', { branch, work }),
+      ok: false,
+      reason: 'branch-leftover',
+      branch,
+      guidance: store.guidanceFor('auto.loop.branchLeftover', {
+        branch,
+        base: (owned.params && owned.params.base) || baseRes.baseName || claimBase || core.TRUNK_BRANCH_NAMES[0],
+      }),
     };
   }
-  return { ok: true, branch: work, switched: true };
+  const recordedName = record && typeof record.name === 'string' ? core.decodeBranchName(record.name) : null;
+  if (recordedName && branch === recordedName) {
+    const raw = store.guidanceFor('auto.loop.branchUnknown');
+    const what = core.interpolateOnce(String((raw && raw.what) || 'branch could not be judged'), { branch: core.sanitizeDisplayText(branch) });
+    try { fs.writeSync(2, `⚠ ${core.sanitizeDisplayText(what)}\n`); } catch { /* telemetry only */ }
+    return { ok: true, branch, switched: false };
+  }
+  return cutWorkBranch(branch);
 }
 
 // ---------- the iteration engine ----------
 
 async function drive(ctx) {
-  const { opts, env, now, rootDir, gitRunner, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers } = ctx;
+  const { opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers } = ctx;
 
   // The run's stage-outcome ledger lives on the hoisted runnerState; the
   // local alias keeps every existing push/read site unchanged.
@@ -1189,6 +1281,7 @@ async function drive(ctx) {
       // record stays without it — the handlers install before the budget
       // object exists, and the restart's own record supersedes it as latest.
       if (pinBudget.heals > 0) rec.heals = pinBudget.heals;
+      if (store.isPlainObject(base.closed)) rec.closed = base.closed;
       store.writeRunRecord(rec, rootDir);
     } catch { /* best effort: a record failure never masks the run result */ }
   };
@@ -1196,6 +1289,23 @@ async function drive(ctx) {
   const endPre = (base) => {
     persistRunRecord(base);
     return report(base, { iterations, breaker: null });
+  };
+
+  // Heartbeat during long waits so a long-running wait never makes the
+  // runner's lock look stale. The run lock lives in the store; the repo-root
+  // .gos/.lock this CLI process holds gets its mtime refreshed too. Every
+  // long wait in the loop — main spawns, delegated legs, red-team rounds,
+  // and the terminal close duty — runs under it. (Defined above the early
+  // terminal exit so both terminal exits share it.)
+  const withHeartbeat = async (fn) => {
+    if (!(heartbeatIntervalMs > 0)) return fn();
+    const rootLock = path.join(rootDir, '.gos', '.lock');
+    const iv = setInterval(() => {
+      store.heartbeatRunLock(rootDir);
+      try { fs.utimesSync(rootLock, new Date(), new Date()); } catch { /* not held / gone */ }
+    }, heartbeatIntervalMs);
+    if (typeof iv.unref === 'function') iv.unref();
+    try { return await fn(); } finally { clearInterval(iv); }
   };
 
   // Task must be active; a task already at a terminus ends the loop cleanly
@@ -1209,12 +1319,113 @@ async function drive(ctx) {
   const taskId = core.currentTaskId(taskState) || 'task';
   runnerState.taskId = taskId;
 
+  // One shared terminal exit for both termini (at loop start and after the
+  // iterations): the run ends as today, plus the DONE close duty — only an
+  // archived task (DONE with completed_at) gets it; SHIP and an unarchived
+  // DONE keep the branch. A base-line checkout and a tip this run itself
+  // created skip the duty; otherwise, under withHeartbeat, the ownership
+  // check runs first — a leftover verdict ends the run `done` with the
+  // start-guard guidance and no close call — then the close routine runs
+  // once with scope underfoot, mode apply, the resolved base name, the
+  // pinned fetch and the raw effective runner (the routine self-chokes
+  // through the close policy); the lock is the routine's default. Landed
+  // and partial end the run `closed` with the top-level closed shape on the
+  // report and the run record; every other close verdict ends `done` with
+  // the close command. The early terminal path writes no dispatch-table
+  // stamp and cuts no work branch. Nothing waits: one fetch per leg, no
+  // polling.
+  const terminalExitWithClose = async (stage, exitCtx) => {
+    const delivered = exitCtx && exitCtx.delivery != null ? exitCtx.delivery : null;
+    const shipped = stage === 'SHIP';
+    const baseShape = (status, guidance, extra) => ({
+      ok: true, status, reason: `stage-${stage.toLowerCase()}`,
+      deliveryAdapter: delivered != null,
+      ...(delivered ? { delivery: delivered } : {}),
+      guidance, ...extra,
+    });
+    // SHIP without a green delivery, or an unarchived DONE: the landing
+    // recipe, no close duty.
+    if (shipped && delivered == null) {
+      return baseShape('ship', store.guidanceFor('auto.loop.taskAtEndOpen', { stage }));
+    }
+    if (!shipped && !(store.isPlainObject(taskState) && taskState.completed_at)) {
+      return baseShape('done', store.guidanceFor('auto.loop.taskAtEndOpen', { stage }));
+    }
+    const branch = currentBranch(gitRunner, rootDir);
+    const rooted = (args) => gitRunner(args, rootDir);
+    const pinLoaded = delivery.loadFetchPin(rootDir);
+    const fetchPin = pinLoaded.ok ? pinLoaded.pin : null;
+    const record = store.isPlainObject(taskState.work_branch) ? taskState.work_branch : null;
+    const claimBase = record && typeof record.base === 'string' && record.base.trim() ? record.base.trim() : null;
+    const baseRes = core.resolveBaseLine({ gitTry: core.toGitTry(rooted), pin: fetchPin || undefined, claimBase });
+    const baseName = (!baseRes.refused && baseRes.baseName) || claimBase || core.TRUNK_BRANCH_NAMES[0];
+    if (shipped) {
+      return baseShape('ship', store.guidanceFor('auto.loop.taskAtEndDelivered', { stage, base: baseName }));
+    }
+    const doneNotLanded = () => baseShape('done', store.guidanceFor('auto.loop.doneNotLanded', { branch, base: baseName }));
+    // No branch underfoot, or the base line itself: nothing to retire here.
+    if (branch == null || branch === 'HEAD' || branch === baseName) return doneNotLanded();
+    // A tip this run itself created cannot have landed yet — the close
+    // would be a wasted fetch; the run ends `done` with the command.
+    const tip = readHead(gitRunner, rootDir);
+    const ownHeads = new Set(iterations
+      .filter((it) => it && it.advanced === true && typeof it.head === 'string' && it.head)
+      .map((it) => it.head));
+    if (tip && ownHeads.has(tip)) return doneNotLanded();
+    const outcome = await withHeartbeat(async () => {
+      const owned = reap.checkBranchOwnership({
+        rootDir,
+        state: taskState,
+        gitRunner: rooted,
+        fetchRunner: (fo) => delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName, pin: fetchPin || undefined }),
+        spawnMarker: false,
+        pin: fetchPin || undefined,
+      });
+      if (owned.verdict === 'leftover-landed' || owned.verdict === 'leftover-unmerged') {
+        return {
+          leftover: true,
+          guidance: store.guidanceFor('auto.loop.branchLeftover', {
+            branch,
+            base: (owned.params && owned.params.base) || baseName,
+          }),
+        };
+      }
+      return {
+        res: await closeBranches({
+          rootDir,
+          scope: 'underfoot',
+          mode: 'apply',
+          base: baseName,
+          gitRunner: rawGitRunner,
+          fetchRunner: (fo) => delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName, pin: fetchPin || undefined }),
+        }),
+      };
+    });
+    if (outcome.leftover) {
+      // The branch underfoot belongs elsewhere: end `done` with the
+      // start-guard guidance, no close call, nothing mutated.
+      return {
+        ok: false, status: 'done', reason: 'branch-leftover', branch,
+        deliveryAdapter: delivered != null,
+        guidance: outcome.guidance,
+      };
+    }
+    const res = outcome.res;
+    if (res && (res.status === 'landed' || res.status === 'partial')) {
+      return baseShape('closed', store.guidanceFor('auto.loop.taskAtEndDelivered', { stage, base: baseName }), {
+        closed: {
+          deleted: Array.isArray(res.deleted) ? res.deleted : [],
+          switched: res.switched === true,
+          pending: Array.isArray(res.pending) ? res.pending : [],
+        },
+      });
+    }
+    return doneNotLanded();
+  };
+
   const stage0 = String(taskState.current_stage || '').toUpperCase();
   if (TERMINAL_STAGES.includes(stage0)) {
-    return endPre({
-      ok: true, status: stage0 === 'SHIP' ? 'ship' : 'done', reason: `stage-${stage0.toLowerCase()}`,
-      deliveryAdapter: false, guidance: store.guidanceFor('auto.loop.taskAtEnd', { stage: stage0 }),
-    });
+    return endPre(await terminalExitWithClose(stage0, null));
   }
 
   // Dispatch table: load once under the run lock (every bound validated by
@@ -1227,6 +1438,23 @@ async function drive(ctx) {
   }
   const tableFile = tableLoad.file;
   const dispatchTable = tableLoad.table;
+
+  // Branch posture before the stamp: the checkout the posture step may
+  // perform can never change the table the stamp records. A refusal leaves
+  // through endPre — below this point nothing has stamped, no breaker
+  // exists and no iteration is on the ledger.
+  const pinLoaded = delivery.loadFetchPin(rootDir);
+  const fetchPin = pinLoaded.ok ? pinLoaded.pin : null;
+  const branched = ensureWorkBranch(gitRunner, rootDir, taskId, taskState, fetchPin);
+  if (!branched.ok) {
+    return endPre({
+      ok: false, status: 'refused', reason: branched.reason,
+      branch: branched.branch || null, work: branched.work || null,
+      detail: branched.detail || null, guidance: branched.guidance,
+    });
+  }
+  const loopBranch = branched.branch;
+
   const tableSha = hashFileSha256(tableFile);
   if (tableSha == null) {
     return endPre({ ok: false, status: 'error', reason: 'dispatch-table-unreadable', file: tableFile });
@@ -1252,13 +1480,6 @@ async function drive(ctx) {
     persistRunRecord(base);
     return report(base, { iterations, breaker: breakerView() });
   };
-
-  // Never develop on the trunk: create/join the per-task work branch.
-  const branched = ensureWorkBranch(gitRunner, rootDir, taskId);
-  if (!branched.ok) {
-    return endWith({ ok: false, status: 'refused', reason: branched.reason, branch: branched.branch, work: branched.work || null, detail: branched.detail, guidance: branched.guidance });
-  }
-  const loopBranch = branched.branch;
 
   // Timeout policy (wall/idle): store-config defaults from `auto on
   // --timeout-*`, env overrides still win, fail-closed on malformed values.
@@ -1286,7 +1507,7 @@ async function drive(ctx) {
     if (!pinState.tried) {
       pinState.tried = true;
       if (loopStartCommit) {
-        const m = workers.materializePin(rootDir, { loopStartCommit, gitRunner, runTag: `${runTag}-pin` });
+        const m = workers.materializePin(rootDir, { loopStartCommit, gitRunner: pinGitRunner, runTag: `${runTag}-pin` });
         if (m.ok) pinState.pin = { runTag: m.runTag, rootDir };
         else console.error(`⚠ auto pin: worktree materialization failed (${m.reason}${m.detail ? ': ' + m.detail : ''}) — pinned legs degrade this run`);
       }
@@ -1310,7 +1531,7 @@ async function drive(ctx) {
   const loadLeg = (relPath, liveRequire) => {
     const pin = getPin();
     if (pin) {
-      const r = workers.loadPinnedModuleWithHeal(pin, relPath, { rootDir, gitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget });
+      const r = workers.loadPinnedModuleWithHeal(pin, relPath, { rootDir, gitRunner: pinGitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget });
       if (r.ok) {
         if (r.healed) {
           try { fs.writeSync(2, `pin-heal: runTag=${pin.runTag} heals=${pinBudget.heals}/${pinBudget.cap}\n`); } catch { /* telemetry only */ }
@@ -1349,26 +1570,9 @@ async function drive(ctx) {
 
   // Crash-safe delegation: a previous runner may have died between a
   // delegated advance and its ratification, leaving a PENDING approval no
-  // in-memory leg will ever clear. The store stamps carry the pairing —
-  // Heartbeat during spawn waits so a long-running spawn never makes the
-  // runner's lock look stale. The run lock lives in the store; the repo-root
-  // .gos/.lock this CLI process holds gets its mtime refreshed too, so a
-  // long-lived runner never looks abandoned to a concurrent reader. Every
-  // long wait in the loop — main spawns, delegated legs, red-team rounds —
-  // runs under it.
-  const withHeartbeat = async (fn) => {
-    if (!(heartbeatIntervalMs > 0)) return fn();
-    const rootLock = path.join(rootDir, '.gos', '.lock');
-    const iv = setInterval(() => {
-      store.heartbeatRunLock(rootDir);
-      try { fs.utimesSync(rootLock, new Date(), new Date()); } catch { /* not held / gone */ }
-    }, heartbeatIntervalMs);
-    if (typeof iv.unref === 'function') iv.unref();
-    try { return await fn(); } finally { clearInterval(iv); }
-  };
-
+  // in-memory leg will ever clear. The store stamps carry the pairing.
    // recover the leg from the latest stamp of that stage and run the full
-   // delegation sequence now, before any new spawn extends the task.
+  // delegation sequence now, before any new spawn extends the task.
   {
     const modRatify = legRatify();
     const orphan = modRatify.advanceBlocker(taskState.approvals);
@@ -1392,13 +1596,6 @@ async function drive(ctx) {
        iterations.push({ spawnId: orphanLeg.spawnId, stage: orphanLeg.stage, signal: 'orphan-legs', delegation: legRes.summary });
      }
    }
-
-  // Heartbeat during spawn waits so a long-running spawn never makes the
-  // runner's lock look stale. The run lock lives in the store; the repo-root
-  // .gos/.lock this CLI process holds gets its mtime refreshed too, so a
-  // long-lived runner never looks abandoned to a concurrent reader.
-  // (withHeartbeat lives above the orphan-leg recovery — every long wait in
-  // the loop shares it.)
 
   // seedRoots was materialized once per RUN in runLoop (sanitized host
   // config); the compose below consumes it for every spawn.
@@ -1537,11 +1734,7 @@ async function drive(ctx) {
         }
         delivery = pub;
       }
-      return endWith({
-        ok: true, status: stage === 'SHIP' ? 'ship' : 'done', reason: `stage-${stage.toLowerCase()}`,
-        deliveryAdapter: delivery != null, ...(delivery ? { delivery } : {}),
-        guidance: store.guidanceFor('auto.loop.taskAtEnd', { stage }),
-      });
+      return endWith(await terminalExitWithClose(stage, { delivery }));
     }
 
     // ---- iteration ceiling ----
@@ -1941,6 +2134,25 @@ async function drive(ctx) {
   }
 }
 
+// Guidance for a branch-landed refusal: the text after the
+// `gos: branch-landed` marker on the child's stderr — same line when the
+// marker carries a colon suffix, else the next non-empty line (the real
+// child renders the marker and the guidance on separate lines). No marker
+// line reads null, so a plain exit 4 never scores branch-landed.
+const BRANCH_LANDED_MARKER_RE = /^gos: branch-landed(?::\s*(.*))?$/;
+function branchLandedGuidance(stderrText) {
+  const lines = String(stderrText || '').split('\n');
+  const idx = lines.findIndex((l) => BRANCH_LANDED_MARKER_RE.test(l.trim()));
+  if (idx < 0) return null;
+  const sameLine = lines[idx].trim().match(BRANCH_LANDED_MARKER_RE);
+  if (sameLine && sameLine[1] && sameLine[1].trim()) return sameLine[1].trim();
+  for (let i = idx + 1; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (t) return t;
+  }
+  return '';
+}
+
 // One script-worker stage iteration (VERIFY): the dispatch plan's Class P
 // steps run as pinned legs and its Class S steps compose as fixed-argv
 // script spawns through the registered channel. No host is probed and no
@@ -1993,7 +2205,7 @@ async function scriptIteration(a) {
         catch (e) { leg = { ok: false, reason: 'leg-threw', detail: e instanceof Error ? e.message : String(e) }; }
       } else {
         const loaded = pin
-          ? workers.loadPinnedModuleWithHeal(pin, step.module, { rootDir, gitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget })
+          ? workers.loadPinnedModuleWithHeal(pin, step.module, { rootDir, gitRunner: pinGitRunner, expectedLoopStartCommit: loopStartCommit, budget: pinBudget })
           : { ok: false, reason: 'pin-unavailable' };
         if (loaded.ok) {
           if (loaded.healed) {
@@ -2165,17 +2377,38 @@ async function scriptIteration(a) {
     [baselineEnvName]: baselineSha,
   };
   if (dirtyBaseline) childEnv.GOS_AUTO_DIRTY_BASELINE = dirtyBaseline;
+  const stageExitCall = {
+    file: defaultCliEntry(),
+    args: [...defaultCliEntryArgs(), 'commit', String(stage).toLowerCase()],
+    opts: { cwd: rootDir, env: childEnv, encoding: 'utf8', timeout: tp.wallSec * 1000 + 30000 },
+  };
+  const runStageExit = typeof opts.stageExitRunner === 'function'
+    ? opts.stageExitRunner
+    : (call) => spawnSync(call.file, call.args, call.opts);
   let child;
   try {
-    child = spawnSync(defaultCliEntry(), [...defaultCliEntryArgs(), 'commit', String(stage).toLowerCase()], {
-      cwd: rootDir, env: childEnv, encoding: 'utf8', timeout: tp.wallSec * 1000 + 30000,
-    });
+    child = runStageExit(stageExitCall);
   } catch (e) {
     child = { status: null, stdout: '', stderr: e instanceof Error ? e.message : String(e) };
   }
   try { store.removeSpawn(exitSpawnId, rootDir); } catch { /* gone */ }
   if (lockWritten) { try { fs.unlinkSync(lockFile); } catch { /* gone */ } }
   if (!child || child.status !== 0) {
+    const landedGuidance = child && child.status === 4
+      ? branchLandedGuidance(String((child && child.stderr) || ''))
+      : null;
+    if (landedGuidance != null) {
+      // Landed-branch refusal: the task stands on a branch that already
+      // reached its base, so the advance can never be legitimate again.
+      // The iteration stays uncounted (no recordOutcome), the breaker
+      // counters are untouched, and the run pauses for a human.
+      iter.signal = 'branch-landed';
+      iter.counted = false;
+      iter.detail = `advance commit refused branch-landed: ${landedGuidance}`.slice(0, 400);
+      const pause = { ok: false, status: 'paused', paused: true, reason: 'branch-landed', stage, iter };
+      if (landedGuidance) pause.guidance = { what: landedGuidance };
+      return { err: endWith(pause) };
+    }
     iter.signal = 'task-failed';
     iter.detail = `advance commit exited rc=${child ? child.status : 'none'}${String((child && child.stderr) || '').trim() ? ': ' + String(child.stderr).trim().slice(0, 240) : ''}`;
     iter.counted = true;
@@ -2480,12 +2713,12 @@ async function publishLeg({ opts, rootDir, taskId, taskState, now, withHeartbeat
 
 module.exports = {
   SPAWN_MARKER_ENV,
-  TRUNK_BRANCHES,
   TERMINAL_STAGES,
   WORK_BRANCH_PREFIX,
   DEFAULT_HEARTBEAT_INTERVAL_MS,
   spawnEnvTemplate,
   loopSpawnRunner,
+  chokedGitRunner,
   workBranchName,
   identityOf,
   identityDiff,

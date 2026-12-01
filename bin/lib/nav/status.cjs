@@ -79,6 +79,7 @@ function doneHint(state) {
       if (parked.length > 3) lines.push(`(+${parked.length - 3} more parked — \`gos phase list\`)`);
       if (!pend.length && !parked.length) lines.push(core.CONTRACTS.command_contracts.doneHintAllDone);
     }
+    for (const line of archivedBranchHintLines(state)) lines.push(line);
   } else {
  // DONE+unarchived splits by the REAL gate state — the model/user must
     // not guess whether the archive approval is pending (user gate) or ready to run.
@@ -89,15 +90,53 @@ function doneHint(state) {
  // -guard compliance: execFileSync argv form only, NO shell-assembled git calls.
     try {
       const br = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (br && br !== 'main' && br !== 'master') {
+      if (br && !core.isTrunkBranchName(br)) {
         let ahead = NaN;
-        try { ahead = parseInt(execFileSync('git', ['rev-list', '--count', 'main..HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10); } catch { /* no main */ }
-        if (Number.isNaN(ahead)) { try { ahead = parseInt(execFileSync('git', ['rev-list', '--count', 'master..HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10); } catch { /* no master either */ } }
+        // The first trunk name that exists locally builds the range.
+        for (const trunk of core.TRUNK_BRANCH_NAMES) {
+          try {
+            ahead = parseInt(execFileSync('git', ['rev-list', '--count', `${trunk}..HEAD`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10);
+            if (!Number.isNaN(ahead)) break;
+          } catch { /* trunk ref absent locally — try the next */ }
+        }
         if (!Number.isNaN(ahead) && ahead > 0) lines.push(`⚠ branch \`${br}\` is ${ahead} commit(s) ahead of main — merge+push before global sync (npm i -g consumes main)`);
       }
     } catch { /* non-git — skip silently */ }
   }
   return lines.join('\n');
+}
+
+// Archived-DONE branch duty: the task's recorded (or, absent a record, the
+// derived) branch still needs retiring once its commits are contained in the
+// base line. While commits sit outside the base the hint names landing
+// first; whenever the branch still exists locally it names the close verb
+// with the resolved base. The base name comes from the shared base-line
+// resolver (no pin, hooks-neutral reader at the repo root); every git read
+// failure keeps the hint silent rather than guessing.
+function archivedBranchHintLines(state) {
+  const lines = [];
+  let branch = null;
+  const rec = state.work_branch;
+  if (rec && typeof rec.name === 'string' && rec.name) branch = core.decodeBranchName(rec.name);
+  if (!branch) {
+    try {
+      const br = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      if (br && br !== 'HEAD') branch = br;
+    } catch { /* non-git — no branch to name */ }
+  }
+  if (!branch) return lines;
+  const git = core.gitTryAt(core.currentRootRealpath() || process.cwd());
+  const res = core.resolveBaseLine({ pin: null, gitTry: git });
+  const base = (!res.refused && res.baseName) || core.TRUNK_BRANCH_NAMES[0];
+  if (branch === base) return lines;
+  if (!git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok) return lines;
+  const count = git(['rev-list', '--count', `${base}..refs/heads/${branch}`]);
+  const ahead = count.ok ? Number.parseInt(count.out.trim(), 10) : NaN;
+  if (Number.isInteger(ahead) && ahead > 0) {
+    lines.push(core.interpolateOnce(core.t('doneHint.landing'), { branch: core.sanitizeDisplayText(branch), base: core.sanitizeDisplayText(base) }));
+  }
+  lines.push(core.interpolateOnce(core.t('doneHint.closeBranch'), { branch: core.sanitizeDisplayText(branch), base: core.sanitizeDisplayText(base) }));
+  return lines;
 }
 
 function structuredNextActions(state) {

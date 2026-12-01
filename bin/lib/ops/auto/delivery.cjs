@@ -461,6 +461,424 @@ function runPrivilegedGit(args, opts = {}) {
   };
 }
 
+// ---------- fetch pin ----------
+
+// Store-root file for the trunk-return close pin. Separate from the delivery
+// baseline: the pin rides `auto on`, its push wiring stays deferred.
+const FETCH_PIN_FILE = 'fetch-pin.json';
+
+// Default ls-remote runner for pin capture: the sanitized privileged
+// environment (global/system config neutralized, GIT_TERMINAL_PROMPT=0, ssh
+// pinned to no config) with a 60 second ceiling so a wedged remote cannot
+// hang `auto on`.
+function defaultLsRemoteRunner(args, cwd) {
+  return spawnSync('git', args, {
+    encoding: 'utf8',
+    cwd,
+    timeout: 60 * 1000,
+    env: privilegedGitEnv(process.env),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+// The fixed config-key set a trunk-return must re-verify: credential,
+// transport and trust levers. Section and variable names match
+// case-insensitively (git canonicalizes them); the subsection part is
+// preserved verbatim. `remote.<pinned>.*` only keeps the URL and transport
+// overrides of the pinned remote itself.
+function keptFetchPinKey(key, remote) {
+  const k = String(key || '').toLowerCase();
+  const dot = k.indexOf('.');
+  if (dot < 0) return false;
+  const sec = k.slice(0, dot);
+  const rest = k.slice(dot + 1);
+  if (sec === 'credential') return true;
+  if (sec === 'core' && ['sshcommand', 'gitproxy', 'askpass', 'fsmonitor', 'alternaterefscommand'].includes(rest)) return true;
+  if (sec === 'http') return true;
+  if (sec === 'url' && (rest.endsWith('.insteadof') || rest.endsWith('.pushinsteadof'))) return true;
+  if (sec === 'protocol' && rest.endsWith('.allow')) return true;
+  if (sec === 'include' || sec === 'includeif') return true;
+  if (sec === 'remote' && rest.startsWith(`${remote}.`)) {
+    const leaf = rest.slice(remote.length + 1);
+    return ['url', 'pushurl', 'proxy', 'mirror', 'uploadpack', 'receivepack', 'vcs'].includes(leaf);
+  }
+  return false;
+}
+
+// Enumerate local config keys with --name-only --list, keep the fixed key
+// set and read each kept key's values (--get-all; multi-valued keys join
+// with newlines). Returns a name -> value map.
+function captureFetchPinConfigKeys(gitRunner, rootDir, remote) {
+  const names = gitRunner(['config', '--local', '--name-only', '--list'], rootDir);
+  const keys = names && names.status === 0
+    ? String(names.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean)
+    : [];
+  const out = {};
+  for (const key of keys) {
+    if (!keptFetchPinKey(key, remote)) continue;
+    const vals = gitRunner(['config', '--get-all', key], rootDir);
+    out[key] = vals && vals.status === 0 ? String(vals.stdout || '').trim() : '';
+  }
+  return out;
+}
+
+// Pin the trunk-return facts for the close verb: which remote and base the
+// task returns to, whether the remote carries that base, the remote URL,
+// the fixed config-key set, the pinned credential helper and the active
+// hooks fingerprint. The remote HEAD is deliberately not recorded — the
+// close verb reads it fresh at close time. Options: rootDir, gitRunner,
+// base (the `--base` value), lsRemoteRunner.
+function captureFetchPin(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
+  const gitRunner = typeof opts.gitRunner === 'function' ? opts.gitRunner : deliveryGitRunner;
+  const lsRemoteRunner = typeof opts.lsRemoteRunner === 'function' ? opts.lsRemoteRunner : defaultLsRemoteRunner;
+  const baseOpt = typeof opts.base === 'string' && opts.base.trim() ? opts.base.trim() : null;
+
+  const remotesOut = gitRunner(['remote'], rootDir);
+  const remotes = remotesOut && remotesOut.status === 0
+    ? String(remotesOut.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean)
+    : [];
+
+  // Remote: the prefix of a `remote/name` base wins, else the single
+  // configured remote, else the conventional origin.
+  let remote = 'origin';
+  let baseName = baseOpt;
+  if (baseName && baseName.includes('/')) {
+    const prefix = baseName.slice(0, baseName.indexOf('/'));
+    if (remotes.includes(prefix)) remote = prefix;
+  } else if (remotes.length === 1) {
+    remote = remotes[0];
+  }
+
+  const urlRes = gitRunner(['config', '--get', `remote.${remote}.url`], rootDir);
+  const remoteUrl = urlRes && urlRes.status === 0 ? String(urlRes.stdout || '').trim() : '';
+  if (!remoteUrl) {
+    return { ok: false, status: 'error', reason: 'no-remote-url', guidance: store.guidanceFor('auto.delivery.fetchPinFailed', { detail: `remote ${remote} has no URL` }) };
+  }
+
+  // A `remote/name` base checks the name after the remote prefix on the
+  // remote itself.
+  let carriedRef = baseName;
+  if (carriedRef && carriedRef.startsWith(`${remote}/`)) carriedRef = carriedRef.slice(remote.length + 1);
+
+  // Base name: the explicit --base value, else the remote default branch
+  // from one symref probe, else the first trunk name.
+  if (!baseName) {
+    const sym = lsRemoteRunner(['ls-remote', '--symref', remoteUrl, 'HEAD'], rootDir);
+    if (sym && sym.status === 0) {
+      const line = String(sym.stdout || '').split('\n').find((l) => l.includes('\tref: refs/heads/'));
+      if (line) baseName = String(line.split('\tref: refs/heads/')[1] || '').trim();
+    }
+    if (!baseName) baseName = core.TRUNK_BRANCH_NAMES[0];
+  }
+
+  // carriedOnRemote: does the remote advertise the base ref?
+  let carriedOnRemote = false;
+  const listing = lsRemoteRunner(['ls-remote', remoteUrl], rootDir);
+  if (listing && listing.status === 0) {
+    const refs = String(listing.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    carriedOnRemote = refs.some((l) => l.split('\t')[1] === `refs/heads/${carriedRef}`);
+  }
+
+  const configKeys = captureFetchPinConfigKeys(gitRunner, rootDir, remote);
+  const credentialHelper = Object.prototype.hasOwnProperty.call(configKeys, 'credential.helper')
+    ? configKeys['credential.helper']
+    : null;
+
+  const gitDir = resolveGitDir(gitRunner, rootDir);
+  const hooksDir = gitDir ? resolveHooksDir(gitRunner, rootDir, gitDir) : null;
+  if (!hooksDir) {
+    return { ok: false, status: 'error', reason: 'hooks-dir-unresolvable', guidance: store.guidanceFor('auto.delivery.fetchPinFailed', { detail: 'hooks directory not resolvable' }) };
+  }
+  const fp = hooksFingerprint(rootDir, hooksDir);
+
+  return {
+    ok: true,
+    pin: {
+      remote,
+      base: baseName,
+      carriedOnRemote,
+      remoteUrl,
+      configKeys,
+      credentialHelper,
+      hooksSha256: fp.hooksSha256,
+      pinnedAtIso: new Date().toISOString(),
+    },
+  };
+}
+
+function fetchPinFile(rootDir) {
+  const root = store.storeRoot(rootDir);
+  return root == null ? null : path.join(root, FETCH_PIN_FILE);
+}
+
+function validFetchPin(p) {
+  return store.isPlainObject(p)
+    && typeof p.remote === 'string' && p.remote.length > 0
+    && typeof p.base === 'string' && p.base.length > 0
+    && typeof p.carriedOnRemote === 'boolean'
+    && typeof p.remoteUrl === 'string' && p.remoteUrl.length > 0
+    && store.isPlainObject(p.configKeys)
+    && Object.entries(p.configKeys).every(([k, v]) => typeof k === 'string' && k.length > 0 && typeof v === 'string')
+    && (p.credentialHelper === null || typeof p.credentialHelper === 'string')
+    && hex64(p.hooksSha256)
+    && typeof p.pinnedAtIso === 'string' && p.pinnedAtIso.length > 0;
+}
+
+function writeFetchPin(pin, rootDir) {
+  const file = fetchPinFile(rootDir);
+  if (file == null) {
+    return { ok: false, status: 'error', reason: 'no-data-home', guidance: store.guidanceFor('auto.delivery.fetchPinFailed', { detail: 'no XDG data home resolvable' }) };
+  }
+  if (!validFetchPin(pin)) {
+    return { ok: false, status: 'error', reason: 'invalid-pin' };
+  }
+  try { core.writeAtomicJson(file, pin); }
+  catch (e) {
+    return { ok: false, status: 'error', reason: 'write-failed', path: file, detail: e.message, guidance: store.guidanceFor('auto.delivery.fetchPinFailed', { detail: 'fetch pin write failed' }) };
+  }
+  return { ok: true, path: file };
+}
+
+function loadFetchPin(rootDir) {
+  const file = fetchPinFile(rootDir);
+  if (file == null) return { ok: false, status: 'error', reason: 'no-data-home' };
+  let raw;
+  try { raw = fs.readFileSync(file, 'utf8'); }
+  catch { return { ok: false, status: 'error', reason: 'no-pin', path: file }; }
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch { return { ok: false, status: 'error', reason: 'corrupt-pin', path: file }; }
+  if (!validFetchPin(parsed)) {
+    return { ok: false, status: 'error', reason: 'corrupt-pin', path: file };
+  }
+  return { ok: true, path: file, pin: parsed };
+}
+
+function fetchPinDriftDetail(drift) {
+  const parts = [];
+  if (drift.remoteUrl) parts.push(`remote url ${drift.remoteUrl.from} -> ${drift.remoteUrl.to}`);
+  if (drift.configKeys) {
+    for (const c of drift.configKeys.changed) parts.push(`config ${c.key} ${c.from} -> ${c.to}`);
+    if (drift.configKeys.added.length) parts.push(`config keys added: ${drift.configKeys.added.join(', ')}`);
+    if (drift.configKeys.removed.length) parts.push(`config keys removed: ${drift.configKeys.removed.join(', ')}`);
+  }
+  if (drift.hooksSha256) parts.push('active executable hooks changed');
+  return parts.join('; ');
+}
+
+// Pure comparison of a pinned fetch pin against a fresh capture: the remote
+// URL, every recorded config key and the hooks fingerprint. The remote HEAD
+// is never part of the comparison — the close verb reads it fresh. Returns
+// null when identical, else a report naming every moved key.
+function verifyFetchPin(pinned, current) {
+  const drift = {};
+  if (String(pinned.remoteUrl || '') !== String(current.remoteUrl || '')) {
+    drift.remoteUrl = { from: pinned.remoteUrl, to: current.remoteUrl };
+  }
+  const from = store.isPlainObject(pinned.configKeys) ? pinned.configKeys : {};
+  const to = store.isPlainObject(current.configKeys) ? current.configKeys : {};
+  const changed = [];
+  const added = [];
+  const removed = [];
+  for (const k of Object.keys(from)) {
+    if (!Object.prototype.hasOwnProperty.call(to, k)) removed.push(k);
+    else if (from[k] !== to[k]) changed.push({ key: k, from: from[k], to: to[k] });
+  }
+  for (const k of Object.keys(to)) {
+    if (!Object.prototype.hasOwnProperty.call(from, k)) added.push(k);
+  }
+  if (changed.length || added.length || removed.length) drift.configKeys = { changed, added, removed };
+  if (String(pinned.hooksSha256 || '') !== String(current.hooksSha256 || '')) {
+    drift.hooksSha256 = { from: pinned.hooksSha256, to: current.hooksSha256 };
+  }
+  if (!Object.keys(drift).length) return null;
+  drift.detail = fetchPinDriftDetail(drift);
+  return drift;
+}
+
+// ---------- read-only fetch primitives ----------
+
+// Program handed to GIT_ASKPASS and SSH_ASKPASS on the pinned fetch: exits 1
+// so a credential prompt always fails instead of blocking or answering.
+const FAILING_ASKPASS_PROGRAM = '/bin/false';
+
+// Ceiling for one fetch call: a wedged remote cannot hold the caller longer.
+const FETCH_TIMEOUT_CEILING_MS = 60 * 1000;
+
+// Clamp a caller timeout onto the ceiling; absent or invalid reads the
+// ceiling itself.
+function fetchTimeoutCeiling(timeoutMs) {
+  const n = Number(timeoutMs);
+  if (!Number.isFinite(n) || n <= 0) return FETCH_TIMEOUT_CEILING_MS;
+  return Math.min(Math.floor(n), FETCH_TIMEOUT_CEILING_MS);
+}
+
+// Default spawn for both fetch primitives: caller-built argv/env, the
+// clamped timeout applied here.
+function defaultFetchRunner(argv, cwd, env, timeoutMs) {
+  return spawnSync('git', argv, { encoding: 'utf8', cwd, env, timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// Environment for the pinned fetch: the privileged neutralization plus
+// askpass programs that fail and the locale pinned to C so git output
+// parses regardless of the ambient locale.
+function pinnedFetchEnv(baseEnv) {
+  return {
+    ...privilegedGitEnv(baseEnv),
+    GIT_ASKPASS: FAILING_ASKPASS_PROGRAM,
+    SSH_ASKPASS: FAILING_ASKPASS_PROGRAM,
+    LC_ALL: 'C',
+    LANG: 'C',
+  };
+}
+
+// The program-valued config keys emptied on the pinned fetch command line:
+// values that name a program to execute or rewrite the fetch URL.
+function fetchProgramKeyNeutralized(key, remote) {
+  const k = String(key || '').toLowerCase();
+  const dot = k.indexOf('.');
+  if (dot < 0) return false;
+  const sec = k.slice(0, dot);
+  const rest = k.slice(dot + 1);
+  if (sec === 'core' && ['sshcommand', 'gitproxy', 'askpass', 'fsmonitor', 'alternaterefscommand'].includes(rest)) return true;
+  if (sec === 'url' && (rest.endsWith('.insteadof') || rest.endsWith('.pushinsteadof'))) return true;
+  if (sec === 'protocol' && rest.endsWith('.allow')) return true;
+  if (sec === 'remote' && rest.startsWith(`${remote}.`)) {
+    const leaf = rest.slice(remote.length + 1);
+    return ['uploadpack', 'receivepack', 'vcs'].includes(leaf);
+  }
+  return false;
+}
+
+// Command-line -c entries for the pinned fetch: the pinned credential helper
+// passed explicitly, every recorded program-valued key emptied.
+function pinnedFetchConfigArgs(pin) {
+  const out = [];
+  if (typeof pin.credentialHelper === 'string') out.push('-c', `credential.helper=${pin.credentialHelper}`);
+  for (const key of Object.keys(pin.configKeys || {})) {
+    if (!fetchProgramKeyNeutralized(key, pin.remote)) continue;
+    out.push('-c', `${key}=`);
+  }
+  return out;
+}
+
+// Local-only re-capture for pin verification: remote URL, the fixed config
+// key set and the hooks fingerprint. No ls-remote leg — the remote HEAD is
+// never part of the comparison and the fetch itself stays the only network
+// call.
+function captureFetchPinLocal(gitRunner, rootDir, remote) {
+  const urlRes = gitRunner(['config', '--get', `remote.${remote}.url`], rootDir);
+  const remoteUrl = urlRes && urlRes.status === 0 ? String(urlRes.stdout || '').trim() : '';
+  const configKeys = captureFetchPinConfigKeys(gitRunner, rootDir, remote);
+  const credentialHelper = Object.prototype.hasOwnProperty.call(configKeys, 'credential.helper')
+    ? configKeys['credential.helper']
+    : null;
+  const gitDir = resolveGitDir(gitRunner, rootDir);
+  const hooksDir = gitDir ? resolveHooksDir(gitRunner, rootDir, gitDir) : null;
+  const fp = hooksDir ? hooksFingerprint(rootDir, hooksDir) : { hooksSha256: '' };
+  return {
+    remote,
+    base: '',
+    carriedOnRemote: false,
+    remoteUrl,
+    configKeys,
+    credentialHelper,
+    hooksSha256: fp.hooksSha256,
+    pinnedAtIso: '',
+  };
+}
+
+// Repositories whose pinned-fetch drift already produced an env-class
+// breaker record in this process: one record per repository, repeats add
+// nothing.
+const fetchDriftBreakerRoots = new Set();
+
+function recordFetchDriftBreakerOnce(rootDir) {
+  if (fetchDriftBreakerRoots.has(rootDir)) return { ok: true, once: true };
+  fetchDriftBreakerRoots.add(rootDir);
+  return store.recordBreaker({ cls: 'env' }, rootDir);
+}
+
+// The fetch of the command-line forms, in the user's own environment: the
+// hooks prefix ahead of the explicit-refspec fetch, only GIT_TERMINAL_PROMPT
+// forced, the user's config and env otherwise live. Options: rootDir,
+// remote, baseName (a `remote/name` value strips the remote prefix), runner,
+// timeoutMs, env. Returns { ok, status, rc, stdout, stderr, argv, drift }
+// and never exits.
+function runUserFetch(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
+  const timeoutMs = fetchTimeoutCeiling(opts.timeoutMs);
+  const exec = typeof opts.runner === 'function'
+    ? opts.runner
+    : (argv, cwd, env) => defaultFetchRunner(argv, cwd, env, timeoutMs);
+  const remote = String(opts.remote || 'origin');
+  let carried = String(opts.baseName || '');
+  if (carried.startsWith(`${remote}/`)) carried = carried.slice(remote.length + 1);
+  const argv = privilegedGitArgs(['fetch', '--no-recurse-submodules', remote, `+refs/heads/${carried}:refs/remotes/${remote}/${carried}`]);
+  const env = { ...(opts.env || process.env), GIT_TERMINAL_PROMPT: '0' };
+  const res = exec(argv, rootDir, env);
+  return {
+    ok: !!(res && res.status === 0),
+    status: res && res.status === 0 ? 'ok' : 'git-failed',
+    rc: res ? res.status : null,
+    stdout: String((res && res.stdout) || ''),
+    stderr: String((res && res.stderr) || ''),
+    argv,
+    drift: null,
+  };
+}
+
+// The loop's fetch: the loaded pin (or an explicitly passed one) is
+// re-verified against a local re-capture with every pre-flight git call on
+// the injected runner; a missing pin or any drift reads unknown and aborts
+// before the network into at most one env-class breaker record. The fetch
+// itself carries the pinned remote and base, the program-valued pinned keys
+// emptied on the command line, the pinned credential helper passed
+// explicitly and the failing-askpass sanitized environment. Options:
+// rootDir, remote, baseName (unused — the pin's recorded facts govern), pin
+// (optional, bypasses the store-root read), runner, timeoutMs, env. Returns
+// { ok, status, reason, stdout, stderr }.
+function runPinnedFetch(opts = {}) {
+  const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
+  const timeoutMs = fetchTimeoutCeiling(opts.timeoutMs);
+  const exec = typeof opts.runner === 'function'
+    ? opts.runner
+    : (argv, cwd, env) => defaultFetchRunner(argv, cwd, env, timeoutMs);
+  let pin = store.isPlainObject(opts.pin) && validFetchPin(opts.pin) ? opts.pin : null;
+  if (!pin) {
+    const loaded = loadFetchPin(rootDir);
+    if (!loaded.ok) {
+      return { ok: false, status: 'unknown', reason: loaded.reason, stdout: '', stderr: '' };
+    }
+    pin = loaded.pin;
+  }
+  const gitRunner = (args, cwd) => exec(args, cwd, privilegedGitEnv(process.env));
+  const fresh = captureFetchPinLocal(gitRunner, rootDir, pin.remote);
+  const drift = verifyFetchPin(pin, fresh);
+  if (drift) {
+    const rec = recordFetchDriftBreakerOnce(rootDir);
+    return {
+      ok: false, status: 'unknown', reason: 'drift', drift,
+      stdout: '', stderr: '',
+      breaker: rec && rec.ok ? { ok: true, record: rec.record } : { ok: false, reason: rec && rec.reason },
+    };
+  }
+  let carried = pin.base;
+  if (carried.startsWith(`${pin.remote}/`)) carried = carried.slice(pin.remote.length + 1);
+  const fetchArgs = ['fetch', '--no-recurse-submodules', pin.remote, `+refs/heads/${carried}:refs/remotes/${pin.remote}/${carried}`];
+  const argv = privilegedGitArgs(pinnedFetchConfigArgs(pin).concat(fetchArgs));
+  const res = exec(argv, rootDir, pinnedFetchEnv(opts.env || process.env));
+  const ok = !!(res && res.status === 0);
+  return {
+    ok,
+    status: ok ? 'ok' : 'git-failed',
+    reason: null,
+    stdout: String((res && res.stdout) || ''),
+    stderr: String((res && res.stderr) || ''),
+  };
+}
+
 module.exports = {
   PROBE_HOST,
   PROBE_STATES,
@@ -477,4 +895,11 @@ module.exports = {
   privilegedGitArgs,
   verifyBaseline,
   runPrivilegedGit,
+  hooksFingerprint,
+  captureFetchPin,
+  writeFetchPin,
+  loadFetchPin,
+  verifyFetchPin,
+  runUserFetch,
+  runPinnedFetch,
 };
