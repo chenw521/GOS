@@ -2,13 +2,14 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "VERIFY",
+  "current_stage": "SHIP",
   "completed_stages": [
     "INTENT",
     "THINK",
     "PLAN",
     "BUILD",
-    "REVIEW"
+    "REVIEW",
+    "VERIFY"
   ],
   "intent": {
     "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",
@@ -445,32 +446,57 @@
     {
       "id": "T1",
       "description": "gos branch close --dry-run --base origin/main, run while standing on a landed task branch, marks that branch delete and the trunk keep, and mutates nothing",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T091615Z-full21557.log",
+        "replay": true
+      }
     },
     {
       "id": "T2",
       "description": "gos branch close --apply --base origin/main on a landed branch switches to the trunk, deletes the branch, leaves refs/reaped/<branch> at the old tip and prunes stale remote-tracking refs",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T3",
       "description": "gos branch reap --dry-run never returns delete for the branch named by --base or for any trunk name, checked out or not",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T121\"]",
+        "output_excerpt": "✓ C1: non-empty refs/replace refuses outright (exit 1) (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104500Z-full3744.log",
+        "replay": true
+      }
     },
     {
       "id": "T4",
       "description": "with a DONE and completed_at state, a landed auto/<id> branch is no longer exempt as the active task and reads delete",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T121\"]",
+        "output_excerpt": "✓ C1: non-empty refs/replace refuses outright (exit 1) (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104500Z-full3744.log",
+        "replay": true
+      }
     },
     {
       "id": "T5",
       "description": "--base naming something other than a branch (a tag or a commit id) is refused by reap and close with guidance",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T6",
@@ -484,14 +510,24 @@
     {
       "id": "T7",
       "description": "gos auto run with an active task standing on a landed non-task branch closes it and creates the work branch from the trunk; when landing cannot be proven it refuses with guidance and mutates nothing",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T104\"]",
+        "output_excerpt": "✓ T2: auto on creates the store (advisories non-fatal) (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104539Z-full15409.log",
+        "replay": true
+      }
     },
     {
       "id": "T8",
       "description": "a run lock held by the calling process itself never blocks reap --apply, while a lock held by another live process still does",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T9",
@@ -541,20 +577,35 @@
     {
       "id": "T14",
       "description": "the archive hint without a remote names a plain-git landing recipe and gos branch close --base main, and that command runs in a remote-less fixture; with a remote it names the pull request flow and gos branch close --base origin/main",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T76\"]",
+        "output_excerpt": "✓ aggregate push exits 0 (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105225Z-full13139.log",
+        "replay": true
+      }
     },
     {
       "id": "T15",
       "description": "gos commit ship is refused on a branch already landed in the trunk, with guidance to run gos archive",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T51\"]",
+        "output_excerpt": "✓ A1 no changes → exit 1 (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105238Z-full27094.log",
+        "replay": true
+      }
     },
     {
       "id": "T16",
       "description": "the trunk name list has one home in core; the loop, status and the reaper read it and no other literal copy remains under bin",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T17",
@@ -568,38 +619,68 @@
     {
       "id": "T18",
       "description": "gos auto run at stage DONE standing on a task line runs one verdict and never waits: a landed branch is closed and the run reports closed with the reaped branch; a not-landed branch ends the run as done with the close command. Verify: T104 with an injected fetch result.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T104\"]",
+        "output_excerpt": "✓ T2: auto on creates the store (advisories non-fatal) (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104539Z-full15409.log",
+        "replay": true
+      }
     },
     {
       "id": "T19",
       "description": "gos commit intent on a leftover branch is refused with the close command and no commit is created; with --keep-branch the claim is recorded and the commit lands; on a fresh hand-named branch the branch is claimed. Verify: a commit-chain test on three fixtures.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T139\"]",
+        "output_excerpt": "✓ init --force replaces an INTENT task (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105323Z-full21920.log",
+        "replay": true
+      }
     },
     {
       "id": "T20",
       "description": "with the pin naming a developer branch as the base line, a task started on it gets auto/<task-id> cut from it and the verdict judges against it; without a pin the trunk names are used. Verify: T104 with a develop base fixture and a master-trunk fixture.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T104\"]",
+        "output_excerpt": "✓ T2: auto on creates the store (advisories non-fatal) (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104539Z-full15409.log",
+        "replay": true
+      }
     },
     {
       "id": "T21",
       "description": "gos auto on writes the pin; the loop's fetch runs against a bare origin for real, with no injected result; a credential helper planted in the local config never runs. Verify: T105 with a bare origin and a planted helper.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T105\"]",
+        "output_excerpt": "✓ AB: marker commit without the approvals baseline fails closed (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105406Z-full28919.log",
+        "replay": true
+      }
     },
     {
       "id": "T22",
       "description": "a hand-named branch with no commit outside the base reads unused in reap and in close, and is neither deleted nor switched away from. Verify: T121 case.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T121\"]",
+        "output_excerpt": "✓ C1: non-empty refs/replace refuses outright (exit 1) (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104500Z-full3744.log",
+        "replay": true
+      }
     },
     {
       "id": "T23",
       "description": "standing on a landed branch in the root worktree, the dry-run marks it would_delete and apply switches then deletes it; the same branch checked out in a linked worktree stays keep. Verify: T121 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T24",
@@ -622,14 +703,22 @@
     {
       "id": "T26",
       "description": "close --apply holds .gos/.lock while dry-run does not; an argv filter rejects reset, stash, clean, pull and branch -D; planted post-checkout and post-merge hooks never run. Verify: T121 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T27",
       "description": "after this task merges, gos branch close --apply --base origin/main run from the pulled trunk retires auto/4e2d4799 and leaves refs/reaped/auto/4e2d4799. Verify: the command on this repository.",
       "verified": false,
-      "evidence": null
+      "evidence": null,
+      "waived": true,
+      "waive_reason": "verification requires the merged trunk; the command retires auto/4e2d4799 only after this task merges — recheck on this repository post-merge",
+      "waived_at": "2026-12-01T10:56:21.478Z"
     },
     {
       "id": "T28",
@@ -643,14 +732,24 @@
     {
       "id": "T29",
       "description": "a close interrupted after the switch or between deletions leaves an intent record at .gos/cache/branch-close-intent.json, and the next close run re-runs the verdict and deletes only branches that still read landed at the recorded sha. Verify: T121 kill-window cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T30",
       "description": "every git call made by the loop and by the close routine carries -c core.hooksPath=/dev/null, and a network verb outside the fetch primitive is rejected by the argv choke point; planted post-checkout hooks in ensureWorkBranch and in close never run. Verify: T104 and T121 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T31",
@@ -664,32 +763,57 @@
     {
       "id": "T32",
       "description": "the DONE verdict and the sweep exemption key on DONE plus completed_at: an unarchived DONE task's recorded branch reads keep with reason active-task-unarchived, and gos stage back from DONE clears completed_at; every verdict row carries base_source, read from the remote-tracking ref after the fetch or from the local ref when no remote carries the base. Verify: T104 and T121 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T104\"]",
+        "output_excerpt": "✓ T2: auto on creates the store (advisories non-fatal) (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104539Z-full15409.log",
+        "replay": true
+      }
     },
     {
       "id": "T33",
       "description": "gos branch reap --apply run while standing on a landed branch in the root worktree leaves the branch and HEAD intact: the checkout exemption is kept under reap and dropped only for close. Verify: T138 case.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T121\"]",
+        "output_excerpt": "✓ C1: non-empty refs/replace refuses outright (exit 1) (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T104500Z-full3744.log",
+        "replay": true
+      }
     },
     {
       "id": "T34",
       "description": "a hand-named branch whose own commits cancel out (a change and its revert) reads not landed, and a real squash merge whose result tree equals the tree of an older base commit reads landed. Verify: T138 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T35",
       "description": "close exits 0 when it completed, 1 when it refused before any mutation, and 2 when it completed with unknown or pending rows; a failed switch leaves the branch underfoot pending and never deletes it. Verify: T138 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T36",
       "description": "after a green publish-leg closure the base fetch has run, so gos commit ship is refused on the merged branch; a landed-branch or ownership refusal inside the loop's stage-exit commit exits 4 and pauses the run uncounted with reason branch-landed. Verify: T105 and T104 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T105\"]",
+        "output_excerpt": "✓ AB: marker commit without the approvals baseline fails closed (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105406Z-full28919.log",
+        "replay": true
+      }
     },
     {
       "id": "T37",
@@ -703,8 +827,13 @@
     {
       "id": "T38",
       "description": "an unknown verdict never mutates: the command prints its unknown rows and exits 2, the intent-commit check refuses with guidance and --keep-branch proceeds, the loop-start backstop passes with a stderr note, and the DONE verdict ends as done with the command. Verify: one case per trigger in T138 and T104.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T39",
@@ -718,56 +847,101 @@
     {
       "id": "T40",
       "description": "a failed or unreadable git worktree list makes the whole close read unknown with exit 1 before any mutation; the argv choke point rejects fetch with a leading plus, with any option, and a bare remote fetch. Verify: T138 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T41",
       "description": "the carry helper keeps ownership across a replaced task at any stage and across two consecutive init --force calls; a branch name is stored with encodeURIComponent and read back with decodeURIComponent, a decode failure reading corrupt. Verify: T138 cases, including a raw percent-bearing name.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T139\"]",
+        "output_excerpt": "✓ init --force replaces an INTENT task (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105323Z-full21920.log",
+        "replay": true
+      }
     },
     {
       "id": "T42",
       "description": "in a repository without a remote the fetch is skipped, every row carries fetch skipped and base_source local, and gos branch close --base main runs; a missing local base is created by the ref-only fast-forward with a base_created row. Verify: T138 and T76 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T43",
       "description": "C1 resolves its base from the base name recorded with the work_branch claim and from the pin, so a trunk named develop without a symbolic remote HEAD is still guarded. Verify: a T138 commit-chain fixture.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T51\"]",
+        "output_excerpt": "✓ A1 no changes → exit 1 (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105238Z-full27094.log",
+        "replay": true
+      }
     },
     {
       "id": "T44",
       "description": "a config key that names a program (core.askPass, remote.<pinned>.uploadpack and the rest of the fixed key set) planted in the local config never runs during the pinned fetch, which reads unknown. Verify: T105 with a planted uploadpack and askPass.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T105\"]",
+        "output_excerpt": "✓ AB: marker commit without the approvals baseline fails closed (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105406Z-full28919.log",
+        "replay": true
+      }
     },
     {
       "id": "T45",
       "description": "run from a subdirectory of the repository, gos branch close reads the root state and its exemptions hold; --apply refuses from a linked worktree. Verify: T138 cases from a subdirectory.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T46",
       "description": "for an archived task on a branch with commits not contained in the base, the DONE hint of gos status and gos next names landing and then gos branch close --apply --base <base>, and the close is named whenever the recorded or derived branch still exists. Verify: T26.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T26\"]",
+        "output_excerpt": "✓ next at archived DONE exits 0 (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105541Z-full215.log",
+        "replay": true
+      }
     },
     {
       "id": "T47",
       "description": "README in both languages states that the loop switches from the base line to a work branch, corrects the statement at README.md:147-149, and documents gos branch close. Verify: grep both files.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T138\"]",
+        "output_excerpt": "✓ plain read still exits non-zero on a null document root (exit 1)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105643Z-full25224.log",
+        "replay": true
+      }
     },
     {
       "id": "T48",
       "description": "a failed or drifted fetch in the intent-commit check reads unknown and the check refuses; a recorded work branch whose claim-time tip was a commit of its own, is contained in the base and has a current tip that differs is refused with the close command by the backstop and the DONE verdict; a fresh claim carrying one unmerged commit passes. Verify: T139 and T104 cases.",
-      "verified": false,
-      "evidence": null
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T139\"]",
+        "output_excerpt": "✓ init --force replaces an INTENT task (exit 0)",
+        "artifact_path": ".gos/cache/section-runs/20261201T105323Z-full21920.log",
+        "replay": true
+      }
     }
   ],
   "gaps": [
@@ -1216,5 +1390,6 @@
         "waves": 8
       }
     }
-  }
+  },
+  "changelog_user_summary": "add the branch close loop: gos branch close retires landed task branches with dry run by default and a locked human-gated apply, the auto loop closes the branch on an archived DONE exit, the intent commit claims its landing branch and refuses landed ones, and gos auto on --base pins a developer base line"
 }
