@@ -2,12 +2,13 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "REVIEW",
+  "current_stage": "VERIFY",
   "completed_stages": [
     "INTENT",
     "THINK",
     "PLAN",
-    "BUILD"
+    "BUILD",
+    "REVIEW"
   ],
   "intent": {
     "summary": "branch close loop: retire landed task branches at task end through a trunk-return close verb wired into the publish leg, the archive hint and the loop start guard, with reaper fixes that exempt the base branch and stop exempting archived tasks",

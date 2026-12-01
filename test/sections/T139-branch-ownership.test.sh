@@ -315,7 +315,7 @@ git checkout -q -b feat/rec
 TIP="$(git rev-parse HEAD)"
 STATE_JSON="$(printf '{"work_branch":{"name":"feat%%2Frec","tip":"%s","mode":"claimed","base":"main","baseTip":"%s"}}' "$TIP" "$TIP")"
 OUT="$(OWN_STATE="$STATE_JSON" t139_own_drive)"
-t139_eq "recorded fresh claim passes with its claim" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/rec\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/rec\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+t139_eq "recorded fresh claim passes with its claim" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/rec\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/rec\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\",\"baseTip\":\"$TIP\"},\"fetchCalls\":1}" "$OUT"
 
 # ===== O3: recorded branch landed at its own claim-time tip and moved =====
 t139_own_case own-record-landed
@@ -337,7 +337,7 @@ git commit -q --allow-empty -m own-t3
 CUR_TIP="$(git rev-parse HEAD)"
 STATE_JSON="$(printf '{"work_branch":{"name":"feat%%2Ffresh","tip":"%s","mode":"claimed","base":"main","baseTip":"%s"}}' "$BASE_TIP" "$BASE_TIP")"
 OUT="$(OWN_STATE="$STATE_JSON" t139_own_drive)"
-t139_eq "fresh claim carrying one unmerged commit passes" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+t139_eq "fresh claim carrying one unmerged commit passes" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"feat/fresh\",\"tip\":\"$CUR_TIP\",\"mode\":\"claimed\",\"base\":\"main\",\"baseTip\":\"$BASE_TIP\"},\"fetchCalls\":1}" "$OUT"
 
 # ===== O5: auto/<other> landed =====
 t139_own_case own-auto-landed
@@ -376,14 +376,14 @@ t139_own_case own-auto-fresh
 git checkout -q -b auto/t139id
 TIP="$(git rev-parse HEAD)"
 OUT="$(OWN_STATE='{"phase_name":"t139id: ownership matrix"}' t139_own_drive)"
-t139_eq "own fresh auto/<id> with no commit is claimed" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"auto/t139id\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"auto/t139id\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+t139_eq "own fresh auto/<id> with no commit is claimed" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"auto/t139id\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"auto/t139id\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\",\"baseTip\":\"$TIP\"},\"fetchCalls\":1}" "$OUT"
 
 # ===== O10: fresh hand-named branch =====
 t139_own_case own-hand-claimed
 git checkout -q -b hand-feat
 TIP="$(git rev-parse HEAD)"
 OUT="$(t139_own_drive)"
-t139_eq "fresh hand-named branch is claimed with its tip and mode" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-feat\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-feat\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+t139_eq "fresh hand-named branch is claimed with its tip and mode" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-feat\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-feat\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\",\"baseTip\":\"$TIP\"},\"fetchCalls\":1}" "$OUT"
 
 # ===== O11: unresolvable base =====
 t139_own_case own-base-unresolvable
@@ -412,14 +412,14 @@ t139_own_case own-spawn-local
 git checkout -q -b hand-marker
 TIP="$(git rev-parse HEAD)"
 OUT="$(OWN_MARKER=1 t139_own_drive)"
-t139_eq "spawn marker reads local refs only without a fetch call" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-marker\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-marker\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\"},\"fetchCalls\":0}" "$OUT"
+t139_eq "spawn marker reads local refs only without a fetch call" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-marker\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-marker\",\"tip\":\"$TIP\",\"mode\":\"claimed\",\"base\":\"main\",\"baseTip\":\"$TIP\"},\"fetchCalls\":0}" "$OUT"
 
 # ===== O15: --keep-branch over a claimable branch =====
 t139_own_case own-keep-claim
 git checkout -q -b hand-keep2
 TIP="$(git rev-parse HEAD)"
 OUT="$(OWN_KEEP=1 t139_own_drive)"
-t139_eq "keep-branch claims a fresh branch with mode kept" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-keep2\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-keep2\",\"tip\":\"$TIP\",\"mode\":\"kept\",\"base\":\"main\"},\"fetchCalls\":1}" "$OUT"
+t139_eq "keep-branch claims a fresh branch with mode kept" "{\"verdict\":\"claimed\",\"key\":\"branchOwnership.claimed\",\"params\":{\"branch\":\"hand-keep2\",\"tip\":\"$TIP\",\"base\":\"main\"},\"claim\":{\"name\":\"hand-keep2\",\"tip\":\"$TIP\",\"mode\":\"kept\",\"base\":\"main\",\"baseTip\":\"$TIP\"},\"fetchCalls\":1}" "$OUT"
 
 # ===== O16: pin names the base line =====
 t139_own_case own-pin-base
@@ -517,7 +517,7 @@ E2_TIP="$(git rev-parse HEAD)"
 set +e; OUT=$(node "$GOS" commit intent --keep-branch 2>&1); RC=$?; set +e
 t139_exit "keep-branch commit intent lands" 0 "$RC"
 t139_contains "keep-branch run advances the stage" "advanced" "$OUT"
-t139_eq "keep-branch claim recorded with mode kept" "feat%2Fkeep|$E2_TIP|kept|main|null" "$(t139_work_branch_row)"
+t139_eq "keep-branch claim recorded with mode kept" "feat%2Fkeep|$E2_TIP|kept|main|$(git rev-parse "$E2_TIP^")" "$(t139_work_branch_row)"
 
 # ===== E3: --keep-branch on a landed branch is still refused =====
 t139_e_case e-keep-landed
@@ -541,7 +541,7 @@ git checkout -q -b hand-e2e
 E4_TIP="$(git rev-parse HEAD)"
 set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
 t139_exit "fresh hand-named branch commit intent lands" 0 "$RC"
-t139_eq "hand-named branch claimed with its tip" "hand-e2e|$E4_TIP|claimed|main|null" "$(t139_work_branch_row)"
+t139_eq "hand-named branch claimed with its tip" "hand-e2e|$E4_TIP|claimed|main|$E4_TIP" "$(t139_work_branch_row)"
 
 # ===== E5: on the base line a notice prints and the commit lands =====
 t139_e_case e-baseline
@@ -556,14 +556,14 @@ git checkout -q -b 'feat/100%'
 t139_commit_file e6 'e6-own'
 set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
 t139_exit "percent-name branch commit intent lands" 0 "$RC"
-t139_eq "percent name stored encoded" "feat%2F100%25|$(git rev-parse 'feat/100%^')|claimed|main|null" "$(t139_work_branch_row)"
+t139_eq "percent name stored encoded" "feat%2F100%25|$(git rev-parse 'feat/100%^')|claimed|main|$(git rev-parse main)" "$(t139_work_branch_row)"
 t139_e_case e-nonascii
 T139_E6_BRANCH="$(node -e 'process.stdout.write("\u5206\u652F-\u03C0")')"
 git checkout -q -b "$T139_E6_BRANCH"
 t139_commit_file e6b 'e6b-own'
 set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
 t139_exit "non-ASCII branch commit intent lands" 0 "$RC"
-t139_eq "non-ASCII name stored encoded" "$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$T139_E6_BRANCH")|$(git rev-parse "$T139_E6_BRANCH^")|claimed|main|null" "$(t139_work_branch_row)"
+t139_eq "non-ASCII name stored encoded" "$(node -e 'console.log(encodeURIComponent(process.argv[1]))' "$T139_E6_BRANCH")|$(git rev-parse "$T139_E6_BRANCH^")|claimed|main|$(git rev-parse main)" "$(t139_work_branch_row)"
 E6_DEC="$(node -e '
   const mod = require(process.env.GOS_ROOT + "/bin/lib/core/state.cjs");
   const fs = require("fs");

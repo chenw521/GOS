@@ -358,6 +358,7 @@ function loopGitRunner(args, cwd, extra) {
     encoding: 'utf8',
     cwd,
     stdio: ['ignore', 'pipe', 'pipe'],
+    maxBuffer: 64 * 1024 * 1024,
     ...(env ? { env } : {}),
   });
 }
@@ -921,10 +922,6 @@ async function runLoop(opts) {
   const rootDir = opts.rootDir ? path.resolve(String(opts.rootDir)) : (core.currentRootRealpath() || process.cwd());
   const rawGitRunner = typeof opts.gitRunner === 'function' ? opts.gitRunner : loopGitRunner;
   const gitRunner = chokedGitRunner(rawGitRunner);
-  // The terminal close duty shares the choke mechanism under the close
-  // policy: the routine's mutation verbs (fast-forward, checkout, ref
-  // deletes) live outside the loop policy on purpose.
-  const closeGitRunner = chokedGitRunner(rawGitRunner, 'close');
   const closeBranches = typeof opts.closeBranches === 'function' ? opts.closeBranches : reap.closeBranches;
 
   // Spawned sessions never run the auto family (the marker is the boundary).
@@ -1112,7 +1109,7 @@ async function runLoop(opts) {
   const killHandlers = installKillHandlers({ rootDir, runnerState, recordStages, now });
 
   try {
-    return await drive({ opts, env, now, rootDir, gitRunner, closeGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers });
+    return await drive({ opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers });
   } catch (e) {
     // An in-process throw escapes drive() before its own exit routes run;
     // the run must still leave a record (the re-enable gate reads the
@@ -1230,7 +1227,7 @@ function ensureWorkBranch(gitRunner, rootDir, taskId, state, fetchPin) {
 // ---------- the iteration engine ----------
 
 async function drive(ctx) {
-  const { opts, env, now, rootDir, gitRunner, closeGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers } = ctx;
+  const { opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers } = ctx;
 
   // The run's stage-outcome ledger lives on the hoisted runnerState; the
   // local alias keeps every existing push/read site unchanged.
@@ -1329,8 +1326,9 @@ async function drive(ctx) {
   // created skip the duty; otherwise, under withHeartbeat, the ownership
   // check runs first — a leftover verdict ends the run `done` with the
   // start-guard guidance and no close call — then the close routine runs
-  // once with scope underfoot, mode apply, the pinned fetch and the
-  // close-policy choked runner; the lock is the routine's default. Landed
+  // once with scope underfoot, mode apply, the resolved base name, the
+  // pinned fetch and the raw effective runner (the routine self-chokes
+  // through the close policy); the lock is the routine's default. Landed
   // and partial end the run `closed` with the top-level closed shape on the
   // report and the run record; every other close verdict ends `done` with
   // the close command. The early terminal path writes no dispatch-table
@@ -1397,7 +1395,8 @@ async function drive(ctx) {
           rootDir,
           scope: 'underfoot',
           mode: 'apply',
-          gitRunner: closeGitRunner,
+          base: baseName,
+          gitRunner: rawGitRunner,
           fetchRunner: (fo) => delivery.runPinnedFetch({ rootDir: fo.rootDir, remote: fo.remote, baseName: fo.baseName, pin: fetchPin || undefined }),
         }),
       };

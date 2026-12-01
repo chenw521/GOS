@@ -2098,19 +2098,26 @@ for (const policy of ['loop', 'close']) {
   admitted(['worktree', 'list', '--porcelain'], policy, 'worktree list');
   admitted(['remote', 'get-url', 'origin'], policy, 'remote get-url');
   admitted(['config', '--get', 'core.hooksPath'], policy, 'config --get');
+  denied(['symbolic-ref', 'refs/heads/main', 'refs/heads/other'], policy, 'symbolic-ref repoint');
+  admitted(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], policy, 'symbolic-ref read rung');
+  denied(['fetch', '.', 'refs/heads/*:refs/remotes/origin/all'], policy, 'glob refspec in the ref-only fetch shape');
+  denied(['fetch', '.', 'refs/heads/main?:refs/remotes/origin/q'], policy, 'glob char in the ref-only fetch source');
 }
-denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'loop', 'pinned fetch under loop');
-denied(['merge', '--ff-only', 'origin/main'], 'loop', 'merge under loop');
-denied(['checkout', '-b', 'auto/x', 'extra'], 'loop', 'checkout -b with a trailing arg');
-admitted(['checkout', '-b', 'auto/x'], 'loop', 'checkout -b');
-admitted(['worktree', 'prune'], 'loop', 'worktree prune');
-denied(['branch', '-d', 'x'], 'close', 'branch -d');
-denied(['branch', '-D', 'x'], 'close', 'branch -D');
-denied(['checkout', '-m', 'main'], 'close', 'checkout -m');
-denied(['checkout', '--autostash', 'main'], 'close', 'checkout --autostash');
-admitted(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch');
-denied(['fetch', '--no-recurse-submodules', 'up', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch with a mismatched remote');
-admitted(['checkout', 'main'], 'close', 'checkout');
+  denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'loop', 'pinned fetch under loop');
+  denied(['merge', '--ff-only', 'origin/main'], 'loop', 'merge under loop');
+  denied(['checkout', '-b', 'auto/x', 'extra'], 'loop', 'checkout -b with a trailing arg');
+  admitted(['checkout', '-b', 'auto/x'], 'loop', 'checkout -b');
+  admitted(['worktree', 'prune'], 'loop', 'worktree prune');
+  denied(['branch', '-d', 'x'], 'close', 'branch -d');
+  denied(['branch', '-D', 'x'], 'close', 'branch -D');
+  denied(['checkout', '-m', 'main'], 'close', 'checkout -m');
+  denied(['checkout', '--autostash', 'main'], 'close', 'checkout --autostash');
+  denied(['checkout', 'main', '--', 'file.txt'], 'close', 'close checkout with a path separator');
+  denied(['checkout', '--', 'file.txt'], 'close', 'close checkout of bare paths');
+  admitted(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch');
+  denied(['fetch', '--no-recurse-submodules', 'up', '+refs/heads/main:refs/remotes/origin/main'], 'close', 'pinned fetch with a mismatched remote');
+  denied(['fetch', '--no-recurse-submodules', 'origin', '+refs/heads/*:refs/remotes/origin/*'], 'close', 'pinned fetch with glob chars');
+  admitted(['checkout', 'main'], 'close', 'checkout');
 admitted(['merge', '--ff-only', 'origin/main'], 'close', 'merge --ff-only');
 admitted(['update-ref', 'refs/reaped/x', 'a'.repeat(40)], 'close', 'update-ref revive');
 admitted(['update-ref', '-d', 'refs/heads/x'], 'close', 'update-ref delete local');
@@ -2535,6 +2542,48 @@ if printf '%s\n' "$T46_NAV" | grep 'retired' | grep -q '✗'; then
 else
   t104_ok "T8: the nav status closed line carries no cross on an ok run"
 fi
+
+# c47: the production composition — loop → real closeBranches → real runner
+# → real git, with no closeBranches injection. An archived DONE task stands
+# on a landed auto/<id> branch whose commits are contained in local main;
+# the terminal close duty deletes the branch, parks the revive ref at the
+# old tip, moves HEAD onto main and records the closed shape on the run.
+t104_case c47
+git checkout -q -b auto/abc123de
+git commit -q --allow-empty -m "task work"
+T47_TIP="$(git rev-parse auto/abc123de)"
+git checkout -q main && git merge -q --ff-only auto/abc123de
+git checkout -q auto/abc123de
+t104_state DONE 1 ',"completed_at":"2026-01-01T00:00:00.000Z"' > .gos/state.json
+cat > run-c47.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+store.create({ mode: 'on', rootDir, limits: { N: 3, K: 5, B: 30 } });
+loop.createLoop({ rootDir, host: 'gos-fixture-host', env, maxIterations: 5, spawnRunner: () => ({ status: 0, stdout: '{"type":"result"}\n', stderr: '' }) }).loop.run().then((r) => {
+  console.log(`RES ${r.status}|${r.reason}|${r.ok}`);
+  console.log(`CLOSED ${JSON.stringify(r.closed)}`);
+  console.log(`HEAD ${git(['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim()}`);
+  console.log(`BRANCH ${git(['rev-parse', '--verify', '--quiet', 'refs/heads/auto/abc123de']).status}`);
+  const reaped = git(['rev-parse', '--verify', '--quiet', 'refs/reaped/auto/abc123de']);
+  console.log(`REAPED ${reaped.status === 0 ? reaped.stdout.trim() : 'missing'}`);
+  const loaded = store.load(rootDir);
+  const rec = loaded.ok ? (loaded.store.runRecords || [])[0] : null;
+  console.log(`REC ${rec ? rec.endState.status : 'none'}|${rec && rec.closed ? JSON.stringify(rec.closed) : 'none'}`);
+}).catch((e) => { console.error(e); process.exit(1); });
+EOF
+T47_OUT="$(node run-c47.cjs 2>&1)"
+t104_eq "T8: the production composition closes a landed task branch" "closed|stage-done|true" "$(printf '%s\n' "$T47_OUT" | grep '^RES ' | cut -d' ' -f2-)"
+t104_eq "T8: the closed report names the deleted task branch" '{"deleted":["auto/abc123de"],"switched":true,"pending":[]}' "$(printf '%s\n' "$T47_OUT" | grep '^CLOSED ' | cut -d' ' -f2-)"
+t104_eq "T8: HEAD sits on the trunk after the close" "main" "$(printf '%s\n' "$T47_OUT" | grep '^HEAD ' | cut -d' ' -f2-)"
+t104_eq "T8: the task branch ref is deleted" "1" "$(printf '%s\n' "$T47_OUT" | grep '^BRANCH ' | cut -d' ' -f2-)"
+t104_eq "T8: the revive ref sits at the old tip" "$T47_TIP" "$(printf '%s\n' "$T47_OUT" | grep '^REAPED ' | cut -d' ' -f2-)"
+t104_eq "T8: the run record carries the closed shape" 'closed|{"deleted":["auto/abc123de"],"switched":true,"pending":[]}' "$(printf '%s\n' "$T47_OUT" | grep '^REC ' | cut -d' ' -f2-)"
 
 echo "--- T104 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

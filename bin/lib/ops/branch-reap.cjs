@@ -43,9 +43,9 @@
 // fast-forwarded three ways, a dirty-path-gated switch to the base, the
 // deletions with the revive ref first, and the tracking-ref prune of the
 // deleted branches only. Every git call of the routine passes the
-// close-policy argv filter and runs with hooks neutralized through
-// core.hooksPath=/dev/null, so a planted hook can never act on a close
-// run; a denied argv reads as a failed git call. The apply bookkeeping
+// close-policy argv filter, runs with hooks neutralized through
+// core.hooksPath=/dev/null and rooted at the repo root through -C; a
+// denied argv reads as a failed git call. The apply bookkeeping
 // keeps the branch-close intent record under
 // .gos/cache/branch-close-intent.json: written after the lock and before
 // the first mutation, removed once every recorded row is gone or no longer
@@ -69,7 +69,7 @@ const USAGE = 'gos branch reap [--dry-run|--apply] --base <branch>';
 // rewrite of them.
 function gitOutNoReplace(argv) {
   const env = Object.assign({}, process.env, { GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C', LANG: 'C' });
-  return execFileSync('git', argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).toString();
+  return execFileSync('git', argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, env }).toString();
 }
 
 function gitTryNoReplace(argv) {
@@ -479,7 +479,7 @@ function checkBranchOwnership(opts) {
       return row('leftover-landed', null, { branch: headBranch, base: baseRes.baseName });
     }
     const mode = record.mode === 'kept' ? 'kept' : 'claimed';
-    const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName };
+    const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName, baseTip: baseSha };
     return row('claimed', claim, { branch: headBranch, tip: headTip || '', base: baseRes.baseName });
   }
 
@@ -512,7 +512,8 @@ function checkBranchOwnership(opts) {
   // own-commit floor: a branch whose content already sits in the base as a
   // tree match refuses as a landed leftover; every other branch — including
   // this task's own fresh auto/<id> with zero own commits — is claimed as
-  // the work branch with its claim-time tip and claim mode.
+  // the work branch with its claim-time tip, the claim-time base tip and
+  // the claim mode.
   const judge = core.judgeBranchLanded({ baseSha, branch: headBranch, sha: headTip, gitTry });
   if (judge.verdict === 'unknown') {
     const claim = { name: headBranch, tip: headTip, mode: 'kept', base: baseRes.baseName };
@@ -522,7 +523,7 @@ function checkBranchOwnership(opts) {
     return row('leftover-landed', null, { branch: headBranch, base: baseRes.baseName });
   }
   const mode = keepBranch ? 'kept' : 'claimed';
-  const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName };
+  const claim = { name: headBranch, tip: headTip, mode, base: baseRes.baseName, baseTip: baseSha };
   return row('claimed', claim, { branch: headBranch, tip: headTip || '', base: baseRes.baseName });
 }
 
@@ -534,16 +535,18 @@ function checkBranchOwnership(opts) {
 function closeDefaultRunner(root) {
   return (argv) => {
     const env = Object.assign({}, process.env, { GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C', LANG: 'C' });
-    return execFileSync('git', ['-C', root, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env }).toString();
+    return execFileSync('git', ['-C', root, ...argv], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, env }).toString();
   };
 }
 
-// The close argv choke: every git call passes the close-policy argv filter
-// and runs with hooks neutralized, so a planted hook can never act on a
-// close run. A leading -C pair rides past the filter, which judges the
-// command word on; a denied argv reads as a failed git call and the
-// caller's failure handling takes over.
-function closeGitTry(gitTry) {
+// The close argv choke: every git call passes the close-policy argv filter,
+// runs with hooks neutralized and is rooted at the repo root through a -C
+// pair riding after the hooks prefix, so a planted hook can never act on a
+// close run and no caller cwd can redirect it. A leading -C pair in the
+// callee's own argv rides past the filter, which judges the command word
+// on; a denied argv reads as a failed git call and the caller's failure
+// handling takes over.
+function closeGitTry(gitTry, root) {
   return (argv) => {
     const lead = [];
     let rest = argv;
@@ -553,7 +556,7 @@ function closeGitTry(gitTry) {
     }
     const gate = core.filterGitArgv(rest, 'close');
     if (!gate.ok) return { ok: false, out: '', err: `argv-filter: ${gate.reason}` };
-    return gitTry(['-c', 'core.hooksPath=/dev/null', ...lead, ...rest]);
+    return gitTry(['-c', 'core.hooksPath=/dev/null', '-C', root, ...lead, ...rest]);
   };
 }
 
@@ -734,8 +737,9 @@ function closeBranches(opts) {
   const mode = o.mode === 'apply' ? 'apply' : 'dry-run';
   const scope = o.scope === 'underfoot' ? 'underfoot' : 'sweep';
   const root = o.rootDir || core.currentRootRealpath() || process.cwd();
-  const rawTry = core.toGitTry(typeof o.gitRunner === 'function' ? o.gitRunner : closeDefaultRunner(root));
-  const gitTry = closeGitTry(rawTry);
+  const closeRunner = typeof o.gitRunner === 'function' ? o.gitRunner : closeDefaultRunner(root);
+  const rawTry = core.toGitTry((argv) => closeRunner(argv, root));
+  const gitTry = closeGitTry(rawTry, root);
   const fetch = typeof o.fetchRunner === 'function' ? o.fetchRunner : delivery.runUserFetch;
   const acquireLock = typeof o.lock === 'function' ? o.lock : core.tryAcquireEdgeLock;
   const now = typeof o.now === 'function' ? o.now : () => new Date().toISOString();
@@ -1186,8 +1190,8 @@ function printCloseResult(result) {
   let head = `branch close (${result.mode}) base=${result.base || '?'} status=${result.status}`;
   if (result.reason) head += ` reason=${result.reason}`;
   if (result.resumes > 0) head += ` resumes=${result.resumes}`;
-  if (result.deleted.length > 0) head += ` deleted=${result.deleted.join(',')}`;
-  if (result.pending.length > 0) head += ` pending=${result.pending.join(',')}`;
+  if (result.deleted.length > 0) head += ` deleted=${result.deleted.map((n) => core.sanitizeDisplayText(n)).join(',')}`;
+  if (result.pending.length > 0) head += ` pending=${result.pending.map((n) => core.sanitizeDisplayText(n)).join(',')}`;
   console.log(head);
   for (const row of result.rows) printCloseRow(row);
 }

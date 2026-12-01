@@ -382,7 +382,7 @@ function cmdCommit(argv, deps = {}) {
           tip: claim.tip || null,
           mode: claim.mode === 'kept' ? 'kept' : 'claimed',
           base: claim.base || null,
-          baseTip: null,
+          baseTip: claim.baseTip || null,
         };
       } else {
         const params = {};

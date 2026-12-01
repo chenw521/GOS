@@ -363,16 +363,18 @@ function gateFail(code, fields) {
 function safeGitArgv(args) { try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).toString(); } catch { return ''; } }
 
 // Admitted read-only git verbs shared by the argv-filter policies.
-// symbolic-ref is guarded separately: two positional args can repoint HEAD.
-const GIT_READONLY_VERBS = ['rev-parse', 'rev-list', 'log', 'merge-base', 'diff', 'status', 'show', 'for-each-ref'];
+// symbolic-ref stays read-shaped: one positional names the ref to read,
+// two positionals repoint HEAD and deny.
+const GIT_READONLY_VERBS = ['rev-parse', 'rev-list', 'log', 'merge-base', 'diff', 'status', 'show', 'for-each-ref', 'symbolic-ref'];
 
-// <full-ref>:<full-ref> with no leading plus — the only refspec form the
-// ref-only fetch shape admits (refs/heads/... or refs/remotes/... both sides).
+// <full-ref>:<full-ref> with no leading plus and no glob characters — the
+// only refspec form the ref-only fetch shape admits (refs/heads/... or
+// refs/remotes/... both sides).
 function fullRefSpecPair(spec) {
   const s = String(spec);
   const i = s.indexOf(':');
   if (i <= 0 || i === s.length - 1) return false;
-  const refRe = /^refs\/(heads|remotes)\/\S+$/;
+  const refRe = /^refs\/(heads|remotes)\/[^\s*?[\]]+$/;
   return refRe.test(s.slice(0, i)) && refRe.test(s.slice(i + 1));
 }
 
@@ -393,9 +395,11 @@ function configArgsAdmitted(rest) {
 // `close` adds the pinned network fetch shape
 // [fetch, --no-recurse-submodules, <remote>, +refs/heads/<base>:refs/remotes/<remote>/<base>],
 // merge --ff-only <ref> and the update-ref revive/delete forms; checkout
-// additionally loses -m and --autostash there. Everything else is denied —
-// push, pull, clone, ls-remote, submodule, remote update/prune, reset,
-// stash, clean and branch -d/-D included. Returns { ok: true } or
+// additionally loses -m and --autostash there, and any pathspec form (a
+// `--` separator denies) so only a branch checkout passes. Refspec tokens
+// carry no glob characters in either fetch shape. Everything else is
+// denied — push, pull, clone, ls-remote, submodule, remote update/prune,
+// reset, stash, clean and branch -d/-D included. Returns { ok: true } or
 // { ok: false, reason }.
 function filterGitArgv(argv, policy) {
   if (!Array.isArray(argv) || argv.length === 0 || typeof argv[0] !== 'string') {
@@ -432,7 +436,7 @@ function filterGitArgv(argv, policy) {
   if (verb === 'fetch') {
     if (argv.length === 3 && argv[1] === '.' && fullRefSpecPair(argv[2])) return ok();
     if (policy === 'close' && argv.length === 4 && argv[1] === '--no-recurse-submodules' && !argv[2].startsWith('-')) {
-      const m = String(argv[3]).match(/^\+refs\/heads\/([^:\s]+):refs\/remotes\/([^:\s]+)\/([^:\s]+)$/);
+      const m = String(argv[3]).match(/^\+refs\/heads\/([^:\s*?[\]]+):refs\/remotes\/([^:\s*?[\]]+)\/([^:\s*?[\]]+)$/);
       if (m && m[2] === argv[2] && m[1] === m[3]) return ok();
     }
     return { ok: false, reason: 'denied-fetch-shape' };
@@ -441,6 +445,9 @@ function filterGitArgv(argv, policy) {
     const banned = rest.filter((a) => a === '-f' || a === '--force'
       || (policy === 'close' && (a === '-m' || a === '--autostash')));
     if (banned.length) return { ok: false, reason: 'denied-checkout-flag' };
+    if (policy === 'close' && rest.includes('--')) {
+      return { ok: false, reason: 'denied-checkout-shape' };
+    }
     if (policy === 'loop') {
       const shapeOk = (argv.length === 2 && !rest[0].startsWith('-'))
         || (argv.length === 3 && rest[0] === '-b' && !rest[1].startsWith('-'));

@@ -249,7 +249,10 @@ const events = [];
 const fetchCalls = [];
 const errs = [];
 let lockCount = 0;
-const bare = (argv) => (argv[0] === '-c' && argv[1] === 'core.hooksPath=/dev/null') ? argv.slice(2) : argv;
+const bare = (argv) => {
+  let a = (argv[0] === '-c' && argv[1] === 'core.hooksPath=/dev/null') ? argv.slice(2) : argv;
+  return (a[0] === '-C') ? a.slice(2) : a;
+};
 const gitRunner = (argv) => {
   events.push({ kind: 'git', argv });
   const cmd = bare(argv);
@@ -309,7 +312,10 @@ t138_evindex() { # $1=close-json $2=predicate name → first matching event inde
   node -e '
     const v = JSON.parse(process.argv[1]);
     const which = process.argv[2];
-    const bare = (e) => (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
+    const bare = (e) => {
+      let a = (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
+      return (a && a[0] === "-C") ? a.slice(2) : a;
+    };
     const mutates = (e) => e.kind === "git" && (
       (bare(e)[0] === "fetch" && bare(e)[1] === ".") ||
       bare(e)[0] === "merge" || bare(e)[0] === "checkout" || bare(e)[0] === "update-ref");
@@ -327,8 +333,11 @@ t138_evargv() { # $1=close-json $2=index → the argv joined (or the event kind)
     const v = JSON.parse(process.argv[1]);
     const e = v.events[Number(process.argv[2])];
     if (!e) { console.log("NO-EVENT"); process.exit(0); }
-    const bare = (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
-    console.log(e.argv ? bare.join(" ") : e.kind);
+    const stripped = (() => {
+      let a = (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
+      return (a && a[0] === "-C") ? a.slice(2) : a;
+    })();
+    console.log(e.argv ? stripped.join(" ") : e.kind);
   ' "$1" "$2"
 }
 
