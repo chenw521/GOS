@@ -473,10 +473,20 @@ module.exports = {
     why: 'the loop advances one active task stage by stage',
     fix: 'start a task with `gos init` first, then re-run',
   },
-  'auto.loop.taskAtEnd': {
+  'auto.loop.taskAtEndDelivered': {
+    what: 'task is at stage {stage} — the auto loop ends here (the delivery leg landed the work)',
+    why: 'the merge is a human gate the tool never crosses; a branch whose tip the base contains can retire',
+    fix: 'close the branch with `gos branch close --apply --base {base}`, or start the next task',
+  },
+  'auto.loop.taskAtEndOpen': {
     what: 'task is at stage {stage} — the auto loop ends here',
     why: 'archive and delivery are human gates; the loop terminates cleanly with no delivery adapter',
-    fix: 'finish the stage manually (archive/push), or start the next task',
+    fix: 'land the work first (finish the archive, push and merge the pull request), or start the next task',
+  },
+  'auto.loop.doneNotLanded': {
+    what: 'task is done — the branch underfoot is not closed',
+    why: 'the close retires only a branch whose tip the base line already contains; closing earlier would drop unmerged work',
+    fix: 'after the work lands, close the branch with `gos branch close --apply --base {base}`',
   },
   'auto.loop.hostNotSelectable': {
     what: "host '{host}' is not selectable for real runs",

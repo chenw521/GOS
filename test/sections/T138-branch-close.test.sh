@@ -53,6 +53,15 @@
 #       a planted record naming this pid does
 #   C20 sanitized printing of an escape-sequence branch name, and reap
 #       --apply keeps the landed hand-named branch of an unarchived DONE task
+#   C21 the close argv choke -- every captured argv starts with the hooks
+#       prefix and planted post-checkout / post-merge hooks never run in
+#       apply
+#   C22 a failed worktree list refuses with zero mutation
+#   C23 the intent record -- a kill after the switch leaves the record and
+#       the resume run deletes the recorded-at-sha and the unrecorded
+#       landed branches while a moved recorded branch is kept; a dry run
+#       reports resumes and writes nothing; a corrupt record is ignored
+#       with a stderr note
 # Per case: sandbox HOME + XDG_DATA_HOME + a fixture dir under TESTBASE.
 # Standalone-safe: self-provisions env when not under test/run-sections.sh.
 
@@ -199,7 +208,9 @@ t138_adapt() { # $1=shapes json
 # real git against the fixture repo; the stub fetch and the stub lock record
 # their calls into the same ordered event list, so call order and the
 # never-passed runner key stay observable. Scenario json keys: {mode, scope,
-# base, branch, lockOk, fetchOk}.
+# base, branch, lockOk, fetchOk, failWorktree, exitOn}. stderr written by the
+# routine is captured into the errs array. exitOn names a bare verb (after
+# the hooks prefix) at which the spy simulates a hard kill.
 t138_write_driver() {
   cat > "$T138_DIR/t138-close-driver.cjs" <<'EOF'
 const path = require('path');
@@ -209,14 +220,21 @@ const root = process.argv[2];
 const sc = JSON.parse(process.argv[3] || '{}');
 const events = [];
 const fetchCalls = [];
+const errs = [];
 let lockCount = 0;
+const bare = (argv) => (argv[0] === '-c' && argv[1] === 'core.hooksPath=/dev/null') ? argv.slice(2) : argv;
 const gitRunner = (argv) => {
   events.push({ kind: 'git', argv });
+  const cmd = bare(argv);
+  if (sc.failWorktree && cmd[0] === 'worktree' && cmd[1] === 'list') {
+    return { status: 1, stdout: '', stderr: 'injected worktree list failure' };
+  }
   const r = spawnSync('git', argv, {
     cwd: root, encoding: 'utf8',
     env: Object.assign({}, process.env, { GIT_NO_REPLACE_OBJECTS: '1', LC_ALL: 'C', LANG: 'C' }),
     stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024,
   });
+  if (sc.exitOn && cmd[0] === sc.exitOn) process.exit(67);
   return { status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
 };
 const fetchRunner = (o) => {
@@ -233,10 +251,13 @@ const lock = () => {
 };
 const opts = { rootDir: root, base: sc.base, mode: sc.mode || 'dry-run', scope: sc.scope || 'sweep', gitRunner, fetchRunner, lock };
 if (sc.branch) opts.branch = sc.branch;
+const origErr = process.stderr.write;
+process.stderr.write = (chunk, enc, cb) => { errs.push(String(chunk)); return origErr.call(process.stderr, chunk, enc, cb); };
 let result = null;
 let threw = null;
 try { result = reap.closeBranches(opts); } catch (e) { threw = String((e && e.stack) || e); }
-process.stdout.write(JSON.stringify({ result, threw, events, fetch: fetchCalls, lockCalls: lockCount }) + '\n');
+process.stderr.write = origErr;
+process.stdout.write(JSON.stringify({ result, threw, events, fetch: fetchCalls, lockCalls: lockCount, errs }) + '\n');
 EOF
 }
 
@@ -261,14 +282,15 @@ t138_evindex() { # $1=close-json $2=predicate name → first matching event inde
   node -e '
     const v = JSON.parse(process.argv[1]);
     const which = process.argv[2];
+    const bare = (e) => (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
     const mutates = (e) => e.kind === "git" && (
-      (e.argv[0] === "fetch" && e.argv[1] === ".") ||
-      e.argv[0] === "merge" || e.argv[0] === "checkout" || e.argv[0] === "update-ref");
+      (bare(e)[0] === "fetch" && bare(e)[1] === ".") ||
+      bare(e)[0] === "merge" || bare(e)[0] === "checkout" || bare(e)[0] === "update-ref");
     const i = v.events.findIndex((e) => (
       which === "fetch" ? e.kind === "fetch"
       : which === "lock" ? e.kind === "lock"
       : which === "mut" ? mutates(e)
-      : e.kind === "git" && e.argv.join(" ").includes(which)));
+      : e.kind === "git" && bare(e).join(" ").includes(which)));
     console.log(i === -1 ? "NONE" : String(i));
   ' "$1" "$2"
 }
@@ -277,8 +299,32 @@ t138_evargv() { # $1=close-json $2=index → the argv joined (or the event kind)
   node -e '
     const v = JSON.parse(process.argv[1]);
     const e = v.events[Number(process.argv[2])];
-    console.log(!e ? "NO-EVENT" : (e.argv ? e.argv.join(" ") : e.kind));
+    if (!e) { console.log("NO-EVENT"); process.exit(0); }
+    const bare = (e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null") ? e.argv.slice(2) : e.argv;
+    console.log(e.argv ? bare.join(" ") : e.kind);
   ' "$1" "$2"
+}
+
+t138_allprefixed() { # $1=close-json → ALL | count of git events missing the hooks prefix
+  node -e '
+    const v = JSON.parse(process.argv[1]);
+    const gitEvents = (v.events || []).filter((e) => e.kind === "git");
+    const bad = gitEvents.filter((e) => !(e.argv && e.argv[0] === "-c" && e.argv[1] === "core.hooksPath=/dev/null")).length;
+    console.log(gitEvents.length > 0 && bad === 0 ? "ALL" : String(bad));
+  ' "$1"
+}
+
+t138_intent() { # $1=repo-dir → one-line intent-record summary | NO-FILE | CORRUPT
+  node -e '
+    const fs = require("fs"), path = require("path");
+    const f = path.join(process.argv[1], ".gos", "cache", "branch-close-intent.json");
+    let raw;
+    try { raw = fs.readFileSync(f, "utf8"); } catch { console.log("NO-FILE"); process.exit(0); }
+    let rec;
+    try { rec = JSON.parse(raw); } catch { console.log("CORRUPT"); process.exit(0); }
+    const rows = (rec.rows || []).map((r) => r.branch + "@" + r.sha).sort().join(",");
+    console.log("schema=" + rec.schema + " base=" + rec.base + " rows=" + rows);
+  ' "$1"
 }
 
 t138_rowfield() { # $1=close-json $2=branch $3=field
@@ -699,7 +745,7 @@ t138_eq "C13: status is partial" "partial" "$(t138_jget "$C13_OUT" result.status
 t138_eq "C13: the underfoot row reads pending" "pending" "$(t138_rowfield "$C13_OUT" auto/w1 action)"
 t138_eq "C13: the underfoot row names the dirty-switch note" "branchClose.switchDirty" "$(t138_rowfield "$C13_OUT" auto/w1 note)"
 t138_eq "C13: the branch underfoot is not deleted" "auto/w1" "$(git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null && echo auto/w1 || echo GONE)"
-t138_eq "C13: the dirty file still reads dirty" "?? f.txt" "$(git -C "$T138_CASE/repo" status --porcelain | head -1)"
+t138_grep "C13: the dirty file still reads dirty" "?? f.txt" "$(git -C "$T138_CASE/repo" status --porcelain)"
 t138_eq "C13: the other landed branch is deleted" "auto/old" "$(t138_jget "$C13_OUT" result.deleted.0)"
 t138_eq "C13: pending names the blocked branch" "auto/w1" "$(t138_jget "$C13_OUT" result.pending.0)"
 t138_eq "C13: switched stays false" "false" "$(t138_jget "$C13_OUT" result.switched)"
@@ -885,6 +931,147 @@ else
   t138_bad "C20b: the unarchived DONE hand-named branch was deleted"
 fi
 t138_contains "C20b: the keep reason is active-task-unarchived" "active-task-unarchived" "$(cat "$T138_CASE/repo/c20b-out.txt")"
+cd "$T138_DIR"
+
+echo "--- C21: the close argv choke — hooks prefix, planted hooks never run ---"
+t138_case "c21a"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C21_SENT="$T138_CASE/repo/.git/sentinel-post-checkout"
+mkdir -p "$T138_CASE/repo/.git/hooks"
+printf '#!/bin/sh\ntouch %s\n' "$C21_SENT" > "$T138_CASE/repo/.git/hooks/post-checkout"
+chmod +x "$T138_CASE/repo/.git/hooks/post-checkout"
+git -C "$T138_CASE/repo" checkout -q main
+if [ -f "$C21_SENT" ]; then t138_ok "C21a: control — the plain checkout fires the planted post-checkout"; else
+  t138_bad "C21a: control — the planted post-checkout did not fire"; fi
+git -C "$T138_CASE/repo" checkout -q auto/w1
+rm -f "$C21_SENT"
+C21A_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C21a: status is landed" "landed" "$(t138_jget "$C21A_OUT" result.status)"
+t138_eq "C21a: every captured argv starts with the hooks prefix" "ALL" "$(t138_allprefixed "$C21A_OUT")"
+t138_eq "C21a: the switch ran" "true" "$(t138_jget "$C21A_OUT" result.switched)"
+if [ -f "$C21_SENT" ]; then t138_bad "C21a: the planted post-checkout ran during apply"; else
+  t138_ok "C21a: the planted post-checkout never ran in apply"; fi
+cd "$T138_DIR"
+
+t138_case "c21b"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/up" commit -q --allow-empty -m C
+git -C "$T138_CASE/repo" fetch -q origin
+git -C "$T138_CASE/repo" branch -q auto/old origin/main~1
+C21_SENT="$T138_CASE/repo/.git/sentinel-post-merge"
+mkdir -p "$T138_CASE/repo/.git/hooks"
+printf '#!/bin/sh\ntouch %s\n' "$C21_SENT" > "$T138_CASE/repo/.git/hooks/post-merge"
+chmod +x "$T138_CASE/repo/.git/hooks/post-merge"
+git -C "$T138_CASE/repo" merge -q --ff-only refs/remotes/origin/main
+if [ -f "$C21_SENT" ]; then t138_ok "C21b: control — the plain merge fires the planted post-merge"; else
+  t138_bad "C21b: control — the planted post-merge did not fire"; fi
+git -C "$T138_CASE/repo" update-ref refs/heads/main "$(git -C "$T138_CASE/repo" rev-parse refs/remotes/origin/main~1)"
+rm -f "$C21_SENT"
+C21B_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C21b: status is landed" "landed" "$(t138_jget "$C21B_OUT" result.status)"
+t138_eq "C21b: the base fast-forward ran as merge --ff-only" \
+  "merge --ff-only refs/remotes/origin/main" \
+  "$(t138_evargv "$C21B_OUT" "$(t138_evindex "$C21B_OUT" "merge --ff-only")")"
+t138_eq "C21b: every captured argv starts with the hooks prefix" "ALL" "$(t138_allprefixed "$C21B_OUT")"
+if [ -f "$C21_SENT" ]; then t138_bad "C21b: the planted post-merge ran during apply"; else
+  t138_ok "C21b: the planted post-merge never ran in apply"; fi
+cd "$T138_DIR"
+
+echo "--- C22: a failed worktree list refuses with zero mutation ---"
+t138_case "c22"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C22_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C22_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"main","failWorktree":true}')"
+t138_eq "C22: status is refused" "refused" "$(t138_jget "$C22_OUT" result.status)"
+t138_eq "C22: the reason is worktree-list" "worktree-list" "$(t138_jget "$C22_OUT" result.reason)"
+t138_eq "C22: no rows were judged" "0" "$(t138_jget "$C22_OUT" result.rows.length)"
+t138_eq "C22: no fetch ran" "0" "$(t138_jget "$C22_OUT" fetch.length)"
+t138_eq "C22: no lock was taken" "0" "$(t138_jget "$C22_OUT" lockCalls)"
+t138_eq "C22: no mutating git call" "NONE" "$(t138_evindex "$C22_OUT" mut)"
+t138_eq "C22: zero mutation keeps the branch" "$C22_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C22D_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"dry-run","base":"main","failWorktree":true}')"
+t138_eq "C22 dry: the refusal matches in dry-run" "worktree-list" "$(t138_jget "$C22D_OUT" result.reason)"
+cd "$T138_DIR"
+
+echo "--- C23: the intent record — kill after switch, resume, dry report, corrupt ---"
+t138_case "c23a"
+t138_up "$T138_CASE/up"
+t138_clone "$T138_CASE/up" "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" branch -q auto/u1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+node "$T138_DIR/t138-close-driver.cjs" "$T138_CASE/repo" '{"mode":"apply","base":"origin/main","exitOn":"checkout"}' >/dev/null 2>&1
+C23A_RC=$?
+t138_eq "C23a: the injected kill stops the run at the switch (exit 67)" "67" "$C23A_RC"
+t138_eq "C23a: the switch landed before the kill" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_eq "C23a: the branch underfoot survives the kill" "auto/w1" \
+  "$(git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null && echo auto/w1 || echo GONE)"
+C23_INTENT="$(t138_intent "$T138_CASE/repo")"
+t138_grep "C23a: the intent record survives with schema 1" "schema=1" "$C23_INTENT"
+t138_grep "C23a: the record names the base" "base=main" "$C23_INTENT"
+W1SHA="$(git -C "$T138_CASE/repo" rev-parse auto/w1)"
+U1SHA="$(git -C "$T138_CASE/repo" rev-parse auto/u1)"
+t138_grep "C23a: the record pins auto/w1 at its tip" "auto/w1@$W1SHA" "$C23_INTENT"
+t138_grep "C23a: the record pins auto/u1 at its tip" "auto/u1@$U1SHA" "$C23_INTENT"
+
+C23_TREE="$(git -C "$T138_CASE/repo" rev-parse "auto/u1^{tree}")"
+C23_NEW="$(git -C "$T138_CASE/repo" commit-tree "$C23_TREE" -p "$(git -C "$T138_CASE/repo" rev-parse auto/u1)" -m extra)"
+git -C "$T138_CASE/repo" update-ref refs/heads/auto/u1 "$C23_NEW"
+git -C "$T138_CASE/repo" branch -q auto/u2 origin/main~1
+C23R_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"origin/main"}')"
+t138_eq "C23a: the resume run reports two recorded rows" "2" "$(t138_jget "$C23R_OUT" result.resumes)"
+t138_eq "C23a: the resume run reads landed" "landed" "$(t138_jget "$C23R_OUT" result.status)"
+t138_eq "C23a: the moved recorded branch reads keep" "keep" "$(t138_rowfield "$C23R_OUT" auto/u1 action)"
+t138_eq "C23a: the keep reason names the sha constraint" "intent-sha-moved" "$(t138_rowfield "$C23R_OUT" auto/u1 reason)"
+t138_eq "C23a: exactly two branches are deleted" "2" "$(t138_jget "$C23R_OUT" result.deleted.length)"
+t138_grep "C23a: the unrecorded landed branch is deleted" "auto/u2" "$(t138_jget "$C23R_OUT" result.deleted)"
+t138_grep "C23a: the recorded-at-sha branch is deleted" "auto/w1" "$(t138_jget "$C23R_OUT" result.deleted)"
+t138_eq "C23a: every captured argv starts with the hooks prefix" "ALL" "$(t138_allprefixed "$C23R_OUT")"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/u1 >/dev/null; then
+  t138_ok "C23a: the moved recorded branch survives"
+else
+  t138_bad "C23a: the moved recorded branch was deleted"
+fi
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null; then
+  t138_bad "C23a: the recorded-at-sha branch should be deleted"
+else
+  t138_ok "C23a: the recorded branch still landed at its recorded sha is deleted"
+fi
+t138_eq "C23a: the settled record is removed" "NO-FILE" "$(t138_intent "$T138_CASE/repo")"
+cd "$T138_DIR"
+
+t138_case "c23b"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+mkdir -p "$T138_CASE/repo/.gos/cache"
+W1SHA="$(git -C "$T138_CASE/repo" rev-parse auto/w1)"
+printf '{"schema":1,"started_at":"2026-01-01T00:00:00Z","base":"main","rows":[{"branch":"auto/w1","sha":"%s"}]}' "$W1SHA" \
+  > "$T138_CASE/repo/.gos/cache/branch-close-intent.json"
+C23B_BEFORE="$(cat "$T138_CASE/repo/.gos/cache/branch-close-intent.json")"
+C23B_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"dry-run","base":"main"}')"
+t138_eq "C23b: the dry run reports one resume" "1" "$(t138_jget "$C23B_OUT" result.resumes)"
+t138_eq "C23b: the dry run reads landed" "landed" "$(t138_jget "$C23B_OUT" result.status)"
+t138_eq "C23b: no mutating git call" "NONE" "$(t138_evindex "$C23B_OUT" mut)"
+t138_eq "C23b: the dry run wrote nothing" "$C23B_BEFORE" "$(cat "$T138_CASE/repo/.gos/cache/branch-close-intent.json")"
+cd "$T138_DIR"
+
+t138_case "c23c"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+mkdir -p "$T138_CASE/repo/.gos/cache"
+printf 'not json {{{' > "$T138_CASE/repo/.gos/cache/branch-close-intent.json"
+C23C_OUT="$(t138_close "$T138_CASE/repo" '{"mode":"apply","base":"main"}')"
+t138_eq "C23c: status is landed" "landed" "$(t138_jget "$C23C_OUT" result.status)"
+t138_eq "C23c: the corrupt record reports zero resumes" "0" "$(t138_jget "$C23C_OUT" result.resumes)"
+t138_grep "C23c: the stderr note names the corrupt record" "unreadable and is ignored" "$(t138_jget "$C23C_OUT" errs)"
+t138_eq "C23c: the sweep deletes the landed branch unconstrained" "auto/w1" "$(t138_jget "$C23C_OUT" result.deleted.0)"
+t138_eq "C23c: the settled record is removed" "NO-FILE" "$(t138_intent "$T138_CASE/repo")"
 cd "$T138_DIR"
 
 echo "--- T138 summary: $PASS passed, $FAIL failed ---"

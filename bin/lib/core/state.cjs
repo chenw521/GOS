@@ -1305,8 +1305,10 @@ const COMMANDS = {
   },
   'commit': {
     desc: 'atomic commit of stage artifacts + advance stage', class: 'write', aliases: [], core: true,
-    subs: ['<stage>'], flags: [],
-    usage: 'gos commit <stage>',
+    subs: ['<stage>'], flags: [
+      { name: '--keep-branch', scope: 'commit', effect: 'at INTENT claim the branch underfoot as the work branch (mode kept) instead of refusing it; never overrides a landed-branch refusal', risk: 'mutating' },
+    ],
+    usage: 'gos commit <stage> [--keep-branch]',
     next: ['gos', 'gos gate all'],
     contractKeys: [],
   },

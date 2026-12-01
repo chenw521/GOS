@@ -36,6 +36,15 @@
 #   O14 spawn marker set -- local refs only, no fetch call
 #   O15 --keep-branch over a claimable branch -- claimed with mode kept
 #   O16 pin names the base line -- base-line through the pin rung
+#   E1  leftover landed branch refuses commit intent with the close command,
+#       no commit created
+#   E2  --keep-branch records the claim (mode kept) and the commit lands
+#   E3  --keep-branch on a landed branch is still refused
+#   E4  fresh hand-named branch is claimed with its tip
+#   E5  on the base line a notice prints and the commit lands
+#   E6  feat/100% and a non-ASCII branch name round-trip through the claim
+#   E7  a failed fetch refuses with guidance
+#   E8  a replaced task's unmerged previous_work_branch refuses
 # Per case: sandbox HOME + XDG_DATA_HOME + a fresh fixture repo under
 # TESTBASE. Standalone-safe: self-provisions env when not under
 # test/run-sections.sh.
@@ -416,6 +425,174 @@ t139_own_case own-pin-base
 git checkout -q -b pinbase
 OUT="$(OWN_PIN='{"base":"pinbase","remote":"origin"}' t139_own_drive)"
 t139_eq "pinned base line reads base-line through the pin rung" '{"verdict":"base-line","key":"branchOwnership.baseLine","params":{"base":"pinbase"},"claim":null,"fetchCalls":0}' "$OUT"
+
+# ===== E: end-to-end through `node "$GOS" commit intent` =====
+# The real commit path drives the ownership check. One world per case (no
+# origin remote — the base line stays purely local unless the case adds
+# one), a headless Lv1 task at INTENT. Commits carry real file content so
+# the pre-commit landed guard never fires ahead of the ownership check.
+
+t139_e_case() { # $1=name -- t139_case world plus a headless Lv1 task
+  t139_case "$1"
+  node "$GOS" init 1 "t139 e2e $1" >/dev/null 2>&1
+}
+
+t139_commit_file() { # $1=content $2=message -- one real-content commit
+  printf '%s\n' "$1" > e2e-file.txt
+  git add e2e-file.txt && git commit -q -m "$2"
+}
+
+t139_work_branch_row() { # -> 'absent' or 'name|tip|mode|base|baseTip'
+  node -e '
+    const fs = require("fs");
+    let s; try { s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8")); } catch { console.log("NO-JSON"); process.exit(0); }
+    const r = s.work_branch;
+    if (r === undefined || r === null) { console.log("absent"); process.exit(0); }
+    console.log([r.name, r.tip, r.mode, r.base, r.baseTip === null ? "null" : r.baseTip].join("|"));
+  '
+}
+
+t139_stage_now() { # -> current_stage
+  node -e '
+    const fs = require("fs");
+    const s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8"));
+    console.log(s.current_stage);
+  '
+}
+
+t139_plant_work_branch_tips() { # $1=encoded name $2=tip $3=baseTip
+  node -e '
+    const fs = require("fs");
+    const s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8"));
+    s.work_branch = {
+      name: process.argv[1],
+      tip: process.argv[2] === "null" ? null : process.argv[2],
+      mode: "claimed",
+      base: "main",
+      baseTip: process.argv[3] === "null" ? null : process.argv[3],
+    };
+    fs.writeFileSync(".gos/state.json", JSON.stringify(s, null, 2));
+  ' "$1" "$2" "$3"
+}
+
+t139_plant_prev_branch() { # $1=encoded name $2=tip
+  node -e '
+    const fs = require("fs");
+    const s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8"));
+    s.previous_work_branch = {
+      name: process.argv[1],
+      tip: process.argv[2] === "null" ? null : process.argv[2],
+      mode: "kept",
+      base: "main",
+      baseTip: null,
+    };
+    fs.writeFileSync(".gos/state.json", JSON.stringify(s, null, 2));
+  ' "$1" "$2"
+}
+
+# ===== E1: leftover landed branch refused with the close command =====
+t139_e_case e-landed
+git checkout -q -b feat/landed
+t139_commit_file e1 'e1-own'
+E1_CLAIM="$(git rev-parse HEAD)"
+E1_BASE="$(git rev-parse main)"
+git checkout -q main && git merge -q --ff-only feat/landed
+git checkout -q feat/landed
+t139_commit_file e1e2 'e1-moved'
+t139_plant_work_branch_tips 'feat%2Flanded' "$E1_CLAIM" "$E1_BASE"
+E1_HEAD="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "landed leftover refuses commit intent" 4 "$RC"
+t139_contains "refusal carries the branch-landed marker" "gos: branch-landed" "$OUT"
+t139_contains "refusal names the close command" "branch close --apply --base main" "$OUT"
+t139_eq "refusal creates no commit" "$E1_HEAD" "$(git rev-parse HEAD)"
+t139_eq "refusal leaves the stage at INTENT" "INTENT" "$(t139_stage_now)"
+
+# ===== E2: --keep-branch records the claim (mode kept) and the commit lands =====
+t139_e_case e-keep
+git checkout -q -b feat/keep
+t139_commit_file e2 'e2-own'
+E2_TIP="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent --keep-branch 2>&1); RC=$?; set +e
+t139_exit "keep-branch commit intent lands" 0 "$RC"
+t139_contains "keep-branch run advances the stage" "advanced" "$OUT"
+t139_eq "keep-branch claim recorded with mode kept" "feat%2Fkeep|$E2_TIP|kept|main|null" "$(t139_work_branch_row)"
+
+# ===== E3: --keep-branch on a landed branch is still refused =====
+t139_e_case e-keep-landed
+git checkout -q -b feat/landed2
+t139_commit_file e3 'e3-own'
+E3_CLAIM="$(git rev-parse HEAD)"
+E3_BASE="$(git rev-parse main)"
+git checkout -q main && git merge -q --ff-only feat/landed2
+git checkout -q feat/landed2
+t139_commit_file e3e4 'e3-moved'
+t139_plant_work_branch_tips 'feat%2Flanded2' "$E3_CLAIM" "$E3_BASE"
+E3_HEAD="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent --keep-branch 2>&1); RC=$?; set +e
+t139_exit "keep-branch on a landed branch still refuses" 4 "$RC"
+t139_contains "landed refusal carries the marker under keep-branch" "gos: branch-landed" "$OUT"
+t139_eq "landed refusal under keep-branch creates no commit" "$E3_HEAD" "$(git rev-parse HEAD)"
+
+# ===== E4: fresh hand-named branch is claimed with its tip =====
+t139_e_case e-hand
+git checkout -q -b hand-e2e
+E4_TIP="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "fresh hand-named branch commit intent lands" 0 "$RC"
+t139_eq "hand-named branch claimed with its tip" "hand-e2e|$E4_TIP|claimed|main|null" "$(t139_work_branch_row)"
+
+# ===== E5: on the base line a notice prints and the commit lands =====
+t139_e_case e-baseline
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "base line commit intent lands" 0 "$RC"
+t139_contains "base line prints the notice" "standing on the base line 'main'" "$OUT"
+t139_eq "base line records no claim" "absent" "$(t139_work_branch_row)"
+
+# ===== E6: feat/100% and a non-ASCII branch name round-trip =====
+t139_e_case e-percent
+git checkout -q -b 'feat/100%'
+t139_commit_file e6 'e6-own'
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "percent-name branch commit intent lands" 0 "$RC"
+t139_eq "percent name stored encoded" "feat%2F100%25|$(git rev-parse 'feat/100%^')|claimed|main|null" "$(t139_work_branch_row)"
+t139_e_case e-nonascii
+git checkout -q -b '分支-π'
+t139_commit_file e6b 'e6b-own'
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "non-ASCII branch commit intent lands" 0 "$RC"
+t139_eq "non-ASCII name stored encoded" "$(node -e 'console.log(encodeURIComponent("分支-π"))')|$(git rev-parse '分支-π^')|claimed|main|null" "$(t139_work_branch_row)"
+E6_DEC="$(node -e '
+  const mod = require(process.env.GOS_ROOT + "/bin/lib/core/state.cjs");
+  const fs = require("fs");
+  const s = JSON.parse(fs.readFileSync(".gos/state.json", "utf8"));
+  console.log(mod.decodeBranchName(s.work_branch.name));
+')"
+t139_eq "non-ASCII name decodes back" "分支-π" "$E6_DEC"
+
+# ===== E7: a failed fetch refuses with guidance =====
+t139_e_case e-fetchfail
+git remote add origin https://gos-t139-unreachable.invalid/repo.git
+git checkout -q -b feat/fetchfail
+t139_commit_file e7 'e7-own'
+E7_HEAD="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "failed fetch refuses commit intent" 4 "$RC"
+t139_contains "fetch refusal carries the marker" "gos: branch-landed" "$OUT"
+t139_contains "fetch refusal names the remote and base" "the fetch of 'origin/main' failed" "$OUT"
+t139_eq "fetch refusal creates no commit" "$E7_HEAD" "$(git rev-parse HEAD)"
+
+# ===== E8: a replaced task's unmerged previous_work_branch refuses =====
+t139_e_case e-prev
+git checkout -q -b feat/prev2
+t139_commit_file e8 'e8-own'
+t139_plant_prev_branch 'feat%2Fprev2' "$(git rev-parse HEAD)"
+E8_HEAD="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" commit intent 2>&1); RC=$?; set +e
+t139_exit "unmerged previous branch refuses commit intent" 4 "$RC"
+t139_contains "unmerged refusal carries the marker" "gos: branch-landed" "$OUT"
+t139_contains "unmerged refusal names the branch" "feat/prev2" "$OUT"
+t139_eq "unmerged refusal creates no commit" "$E8_HEAD" "$(git rev-parse HEAD)"
 
 echo "--- T139 done: PASS=$PASS FAIL=$FAIL ---"
 [ "$FAIL" -eq 0 ]

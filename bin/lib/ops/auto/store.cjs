@@ -195,11 +195,20 @@ function stampTelemetryWellTyped(s) {
 // drain validator. Optional boolean droppedRecord marks a record adopted
 // from the crash-side drop queue — absent stays valid, present must be a
 // boolean. Optional integer heals carries the per-run pin heal count —
-// absent stays valid, present must be a non-negative integer.
+// absent stays valid, present must be a non-negative integer. Optional
+// closed carries the terminal DONE close outcome — absent stays valid,
+// present needs the deleted/pending branch-name arrays and the switched
+// boolean.
 function runRecordRejection(r) {
   if (!isPlainObject(r)) return 'record must be an object';
   if (r.droppedRecord != null && typeof r.droppedRecord !== 'boolean') return 'droppedRecord: boolean or absent required';
   if (r.heals != null && (!Number.isInteger(r.heals) || r.heals < 0)) return 'heals: non-negative integer or absent required';
+  if (r.closed != null) {
+    if (!isPlainObject(r.closed)) return 'closed: object or absent required';
+    if (!Array.isArray(r.closed.deleted) || !r.closed.deleted.every((n) => typeof n === 'string' && n)) return 'closed.deleted: non-empty string array required';
+    if (typeof r.closed.switched !== 'boolean') return 'closed.switched: boolean required';
+    if (!Array.isArray(r.closed.pending) || !r.closed.pending.every((n) => typeof n === 'string' && n)) return 'closed.pending: non-empty string array required';
+  }
   if (typeof r.runId !== 'string' || !r.runId) return 'runId: non-empty string required';
   if (typeof r.runTag !== 'string' || !r.runTag) return 'runTag: non-empty string required';
   if (r.taskId != null && (typeof r.taskId !== 'string' || !r.taskId)) return 'taskId: non-empty string or null required';

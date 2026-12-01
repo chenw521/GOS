@@ -466,10 +466,20 @@ module.exports = {
     why: '循环按阶段推进的是单个活跃任务',
     fix: '先用 {cmd:init} 启动任务，再重新运行',
   },
-  'auto.loop.taskAtEnd': {
+  'auto.loop.taskAtEndDelivered': {
+    what: '任务已处于 {stage} 阶段——auto 循环到此结束（交付环节已落地工作）',
+    why: '合并是工具绝不越过的人工关卡；tip 已被基准线包含的分支即可退役',
+    fix: '用 {cmd:branch} close --apply --base {base} 关闭分支，或开始下一个任务',
+  },
+  'auto.loop.taskAtEndOpen': {
     what: '任务已处于 {stage} 阶段——auto 循环到此结束',
     why: '归档与交付是人工关卡；无交付适配器也能干净终止',
-    fix: '手动完成该阶段（归档/推送），或开始下一个任务',
+    fix: '先落地工作（完成归档、推送并合并 PR），或开始下一个任务',
+  },
+  'auto.loop.doneNotLanded': {
+    what: '任务已完成——当前分支尚未关闭',
+    why: '关闭只退役 tip 已被基准线包含的分支；过早关闭会丢掉未合并的工作',
+    fix: '工作落地后用 {cmd:branch} close --apply --base {base} 关闭分支',
   },
   'auto.loop.hostNotSelectable': {
     what: '主机 {host} 不可用于真实运行',

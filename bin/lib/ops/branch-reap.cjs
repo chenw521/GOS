@@ -27,7 +27,15 @@
 // mutation, a re-read of HEAD and the delete-set tips under it, the base
 // fast-forwarded three ways, a dirty-path-gated switch to the base, the
 // deletions with the revive ref first, and the tracking-ref prune of the
-// deleted branches only. It returns a result and never exits: unknown
+// deleted branches only. Every git call of the routine passes the
+// close-policy argv filter and runs with hooks neutralized through
+// core.hooksPath=/dev/null, so a planted hook can never act on a close
+// run; a denied argv reads as a failed git call. The apply bookkeeping
+// keeps the branch-close intent record under
+// .gos/cache/branch-close-intent.json: written after the lock and before
+// the first mutation, removed once every recorded row is gone or no longer
+// reads landed at its recorded sha, and reported (never written) by a dry
+// run as the resume count. It returns a result and never exits: unknown
 // verdicts and every refusal mutate nothing.
 'use strict';
 
@@ -514,6 +522,25 @@ function closeDefaultRunner(root) {
   };
 }
 
+// The close argv choke: every git call passes the close-policy argv filter
+// and runs with hooks neutralized, so a planted hook can never act on a
+// close run. A leading -C pair rides past the filter, which judges the
+// command word on; a denied argv reads as a failed git call and the
+// caller's failure handling takes over.
+function closeGitTry(gitTry) {
+  return (argv) => {
+    const lead = [];
+    let rest = argv;
+    if (rest.length >= 2 && rest[0] === '-C') {
+      lead.push(rest[0], rest[1]);
+      rest = rest.slice(2);
+    }
+    const gate = core.filterGitArgv(rest, 'close');
+    if (!gate.ok) return { ok: false, out: '', err: `argv-filter: ${gate.reason}` };
+    return gitTry(['-c', 'core.hooksPath=/dev/null', ...lead, ...rest]);
+  };
+}
+
 // Tip sha of one ref through the injected reader, or null when the ref does
 // not resolve.
 function closeTipOf(gitTry, ref) {
@@ -574,16 +601,67 @@ function closeLocalOnlyCount(gitTry, baseSha, localRef) {
   return Number.isNaN(n) ? null : n;
 }
 
-// Row count of the branch-close intent record; 0 when absent, corrupt or
-// shape-invalid. The record's write and removal live with the apply
-// bookkeeping; this reader only reports.
-function closeResumeCount(root) {
+// Schema of the branch-close intent record written on apply.
+const CLOSE_INTENT_SCHEMA = 1;
+
+// Path of the branch-close intent record under the project root.
+function closeIntentPath(root) {
+  return path.join(root, '.gos', 'cache', 'branch-close-intent.json');
+}
+
+// Shape of one recorded row: a non-empty branch name and a non-empty sha.
+function closeIntentRowOk(row) {
+  return row != null && typeof row === 'object' && !Array.isArray(row)
+    && typeof row.branch === 'string' && row.branch.length > 0
+    && typeof row.sha === 'string' && row.sha.length > 0;
+}
+
+// The intent-record reader: an absent file reads no rows; a file that
+// fails to parse or breaks the {schema, started_at, base, rows} shape
+// reads corrupt with no rows and the caller draws the stderr note.
+function closeIntentRead(root) {
   let raw;
-  try { raw = fs.readFileSync(path.join(root, '.gos', 'cache', 'branch-close-intent.json'), 'utf8'); }
-  catch { return 0; }
-  let rec = null;
-  try { rec = JSON.parse(raw); } catch { return 0; }
-  return rec && Array.isArray(rec.rows) ? rec.rows.length : 0;
+  try { raw = fs.readFileSync(closeIntentPath(root), 'utf8'); }
+  catch { return { corrupt: false, rows: [] }; }
+  let rec;
+  try { rec = JSON.parse(raw); } catch { return { corrupt: true, rows: [] }; }
+  if (rec == null || typeof rec !== 'object' || Array.isArray(rec) || !Array.isArray(rec.rows)) {
+    return { corrupt: true, rows: [] };
+  }
+  if (!rec.rows.every(closeIntentRowOk)) return { corrupt: true, rows: [] };
+  return { corrupt: false, rows: rec.rows.map((r) => ({ branch: r.branch, sha: r.sha })) };
+}
+
+// The apply-side record write: the delete set is pinned before the first
+// mutation so a kill mid-run leaves the recorded (branch, sha) pairs the
+// next run constrains its deletions on.
+function closeIntentWrite(root, base, rows, now) {
+  core.writeAtomicJson(closeIntentPath(root), {
+    schema: CLOSE_INTENT_SCHEMA,
+    started_at: now(),
+    base,
+    rows: rows.map((r) => ({ branch: r.branch, sha: r.sha })),
+  });
+}
+
+function closeIntentRemove(root) {
+  try { fs.unlinkSync(closeIntentPath(root)); } catch { /* already gone */ }
+}
+
+// The apply-side settle: every recorded row that is gone, has moved off
+// its recorded sha, or no longer reads landed is satisfied; the record is
+// removed only when no row still pins a branch that reads landed at its
+// recorded sha. A corrupt record is left alone — it was ignored on read.
+function closeIntentSettle(root, baseSha, gitTry) {
+  const intent = closeIntentRead(root);
+  if (intent.corrupt || intent.rows.length === 0) return;
+  const settled = intent.rows.every((r) => {
+    const tip = closeTipOf(gitTry, `refs/heads/${r.branch}`);
+    if (tip == null || tip !== r.sha) return true;
+    const judge = core.judgeBranchLanded({ baseSha, branch: r.branch, sha: tip, gitTry });
+    return judge.verdict !== 'landed';
+  });
+  if (settled) closeIntentRemove(root);
 }
 
 // Classify a refused fast-forward from git's stderr: dirty-paths with the
@@ -628,7 +706,10 @@ function closePruneTrackingRef(branch, gitTry) {
 // the tracking-ref prune of the deleted branches only. A refused switch
 // turns the branch underfoot pending and drops it while the other deletions
 // proceed; a refused fast-forward is a non-fatal row. Returns a result and
-// never exits: `unknown` and every refusal mutate nothing. The loop-policy
+// never exits: `unknown` and every refusal mutate nothing. Every git call
+// runs through the close argv choke (close-policy filter + neutralized
+// hooks) and the apply leg keeps the branch-close intent record under
+// .gos/cache/. The loop-policy
 // git runner is never handed to a fetch — the fetch runner carries its own
 // runner. `now` and `state` are injection seams for callers that drive the
 // clock or bring a pre-read state.
@@ -637,9 +718,18 @@ function closeBranches(opts) {
   const mode = o.mode === 'apply' ? 'apply' : 'dry-run';
   const scope = o.scope === 'underfoot' ? 'underfoot' : 'sweep';
   const root = o.rootDir || core.currentRootRealpath() || process.cwd();
-  const gitTry = core.toGitTry(typeof o.gitRunner === 'function' ? o.gitRunner : closeDefaultRunner(root));
+  const rawTry = core.toGitTry(typeof o.gitRunner === 'function' ? o.gitRunner : closeDefaultRunner(root));
+  const gitTry = closeGitTry(rawTry);
   const fetch = typeof o.fetchRunner === 'function' ? o.fetchRunner : delivery.runUserFetch;
   const acquireLock = typeof o.lock === 'function' ? o.lock : core.tryAcquireEdgeLock;
+  const now = typeof o.now === 'function' ? o.now : () => new Date().toISOString();
+
+  // The intent record is read once at the start: its rows report as the
+  // resume count and pin the sha constraint of a resumed run; a corrupt
+  // record draws a stderr note and is ignored.
+  const intent = closeIntentRead(root);
+  if (intent.corrupt) console.error(core.t('branchClose.intentCorrupt', { path: closeIntentPath(root) }));
+  const recorded = new Map(intent.rows.map((r) => [r.branch, r.sha]));
 
   const result = {
     status: null,
@@ -651,7 +741,7 @@ function closeBranches(opts) {
     switched: false,
     pending: [],
     rows: [],
-    resumes: closeResumeCount(root),
+    resumes: intent.rows.length,
   };
 
   // Active task state: a missing file means no active task; an unreadable
@@ -793,9 +883,17 @@ function closeBranches(opts) {
         row.action = 'unknown';
         row.reason = 'judge-unknown';
       } else if (judge.verdict === 'landed') {
-        row.action = 'would_delete';
-        row.reason = 'content-landed-in-base';
-        deleteSet.push({ branch: t.branch, sha: t.sha, row });
+        // A recorded row pins its (branch, sha) pair: the deletion only
+        // proceeds while the branch still sits at the recorded sha.
+        const pinnedSha = recorded.get(t.branch);
+        if (pinnedSha != null && pinnedSha !== t.sha) {
+          row.action = 'keep';
+          row.reason = 'intent-sha-moved';
+        } else {
+          row.action = 'would_delete';
+          row.reason = 'content-landed-in-base';
+          deleteSet.push({ branch: t.branch, sha: t.sha, row });
+        }
       } else if (judge.verdict === 'unused') {
         row.action = 'unused';
         row.reason = 'unused';
@@ -923,6 +1021,10 @@ function closeBranches(opts) {
       return result;
     }
 
+    // The intent record lands after the lock and before the first
+    // mutation, pinning this run's delete set for a resumed run.
+    if (deleteSet.length > 0) closeIntentWrite(root, baseName, deleteSet, now);
+
     // Fast-forward the base three ways; a classified refusal stays a
     // non-fatal row, an unrecognized one reads unknown and stops.
     if (ffPlan.kind === 'create' || (ffPlan.kind === 'ok' && !baseInRoot)) {
@@ -996,6 +1098,7 @@ function closeBranches(opts) {
       }
     }
     for (const name of deleted) closePruneTrackingRef(name, gitTry);
+    closeIntentSettle(root, baseSha, gitTry);
   }
 
   attachFf(ff);

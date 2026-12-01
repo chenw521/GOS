@@ -11,6 +11,7 @@ const sibArchive = require('./archive.cjs');
 const sibPlansnap = require('./plansnap.cjs');
 const ratify = require('../ops/auto/ratify.cjs'); // delegated-stage approval boundary (two-phase ratification)
 const delivery = require('../ops/auto/delivery.cjs'); // fetch-pin load for the landed-branch commit guard
+const reap = require('../ops/branch-reap.cjs'); // intent-commit branch ownership check
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -314,7 +315,7 @@ function cmdCommit(argv, deps = {}) {
   const subjIdx = args.indexOf('--subject');
   if (subjIdx !== -1) {
     explicitSubject = args[subjIdx + 1];
-    if (!explicitSubject || explicitSubject.startsWith('--')) core.die('Usage: gos commit <stage> [--subject "<english subject>"] [--force] [--refreeze]');
+    if (!explicitSubject || explicitSubject.startsWith('--')) core.die('Usage: gos commit <stage> [--subject "<english subject>"] [--force] [--refreeze] [--keep-branch]');
     args.splice(subjIdx, 2);
   }
   const state = core.readState();
@@ -323,9 +324,10 @@ function cmdCommit(argv, deps = {}) {
  // the stage-monotonicity guard below never reads it
   const forceFlag = args.includes('--force');
   const refreezeFlag = args.includes('--refreeze');
+  const keepBranchFlag = args.includes('--keep-branch');
   const stageArg = args.find((a) => !a.startsWith('--'));
   const stage = (stageArg || state.current_stage || '').toUpperCase();
-  if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze]  (e.g. gos commit think --refreeze)');
+  if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze] [--keep-branch]  (e.g. gos commit think --refreeze)');
   if (refreezeFlag && stage !== 'THINK') core.die('gos commit --refreeze is only legal with the think stage — it re-freezes the spec without advancing the stage');
 
   if (refreezeFlag) {
@@ -343,7 +345,62 @@ function cmdCommit(argv, deps = {}) {
     return;
   }
 
-  commitLandedGuard(state, typeof deps.gitRunner === 'function' ? deps.gitRunner : gitRun);
+  const commitGitRunner = typeof deps.gitRunner === 'function' ? deps.gitRunner : gitRun;
+  commitLandedGuard(state, commitGitRunner);
+
+  // Intent-commit ownership check: which task does the branch underfoot
+  // belong to. Runs for the INTENT stage only, after the landed guard and
+  // only inside a git repo. The base line passes with a notice; a claim
+  // (claimed/kept) rides the stage-advance write as the work_branch record;
+  // every other verdict refuses with the branch-landed marker before any
+  // state mutation, so no commit and no advance exists after a refusal.
+  // --keep-branch turns an unjudgeable branch into a kept claim but never
+  // overrides a landed refusal (the guard above already ran, and the check
+  // keeps landed verdicts refused under the flag).
+  if (stage === 'INTENT') {
+    const gitTry = core.toGitTry(commitGitRunner);
+    if (gitTry(['rev-parse', '--is-inside-work-tree']).ok) {
+      const root = core.currentRootRealpath() || process.cwd();
+      const pinLoad = delivery.loadFetchPin(root);
+      const own = reap.checkBranchOwnership({
+        rootDir: root,
+        state,
+        gitRunner: commitGitRunner,
+        fetchRunner: delivery.runUserFetch,
+        keepBranch: keepBranchFlag,
+        pin: pinLoad && pinLoad.ok ? pinLoad.pin : null,
+      });
+      if (own.verdict === 'base-line') {
+        const row = core.interpolateOnce(core.t('branchOwnership.baseLine'), {
+          base: core.sanitizeDisplayText((own.params && own.params.base) || ''),
+        });
+        console.log(`⚠ ${row}`);
+      } else if (own.verdict === 'claimed' || own.verdict === 'kept') {
+        const claim = own.claim || {};
+        state.work_branch = {
+          name: core.encodeBranchName(claim.name),
+          tip: claim.tip || null,
+          mode: claim.mode === 'kept' ? 'kept' : 'claimed',
+          base: claim.base || null,
+          baseTip: null,
+        };
+      } else {
+        const params = {};
+        for (const k of Object.keys(own.params || {})) params[k] = core.sanitizeDisplayText(String(own.params[k]));
+        const row = core.interpolateOnce(core.t(own.guidanceKey), params);
+        if (own.verdict === 'unknown' && own.guidanceKey === 'branchOwnership.unknownBase') {
+          // An unreadable base line is already tolerated by the landed guard
+          // above with a warning; the commit proceeds on the same terms and
+          // no claim is recorded.
+          console.error(`⚠ ${row}`);
+        } else {
+          console.error('gos: branch-landed');
+          console.error(row);
+          process.exit(4);
+        }
+      }
+    }
+  }
 
   // ---- commit generator guards: hard checks run BEFORE any state mutation
   // reaches disk (archive moves, freeze fields, writeState) so a rejected

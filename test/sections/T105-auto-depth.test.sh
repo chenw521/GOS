@@ -67,6 +67,14 @@
 #           hooksPath prefix and carries the pinned helper plus emptied
 #           program keys, and the pinned env overrides askpass to a failing
 #           program while the user fetch keeps the user's own environment
+#   green-fetch  the green publish closure fetches its base through the
+#           pinned fetch on the injectable fetchRunner seam (default: the
+#           real runPinnedFetch); the push and the merge go through stubbed
+#           runners (the merge stub writes a squash commit of the branch
+#           tree onto the bare origin's base with commit-tree + update-ref),
+#           steps carries base-fetch, the remote-tracking base moved onto
+#           the merged state, and a later `gos commit ship` on the merged
+#           branch is refused with exit 4
 #   plansnap  D3  wave-field freeze validation: frozen task entries carry
 #           `wave` on multi-wave plans; gapped/duplicate wave numbering and
 #           unsafe declared paths (.git/**, absolute, '..' segments, hooks/**)
@@ -1858,6 +1866,104 @@ console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
 EOF
 FFA_OUT="$(T105_ORIGIN_URL="$(git -C "$T105_CASE/repo" remote get-url origin)" node run-ffa.cjs 2>&1 | tail -n 1)"
 t105_eq "fetch-run: pinned argv carries hooksPath prefix + pinned helper + emptied program keys; env overrides askpass to a failing program; user fetch keeps the user's own env" "OK" "$FFA_OUT"
+
+# --------------------------------------------------- green closure fetch --
+t105_case gfetch
+# level 3 so `gos commit ship` is the task's own next stage; the landed
+# guard fires inside cmdCommit before any stage flow logic
+t105_state VERIFY > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const s=JSON.parse(fs.readFileSync(p,'utf8'));s.level=3;fs.writeFileSync(p,JSON.stringify(s,null,2));"
+# the branch carries one own commit so the squash shape is real: the tip is
+# absent from the base commit graph while its tree lands on the base
+git commit -q --allow-empty -m "task work item"
+git init -q --bare "$T105_CASE/origin.git"
+git -C "$T105_CASE/origin.git" symbolic-ref HEAD refs/heads/main
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin main
+git push -q origin work:work
+cat > run-gf.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const publish = require(path.join(GR, 'bin/lib/ops/auto/delivery-publish.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const git = (args) => spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+const originPath = path.join(path.dirname(rootDir), 'origin.git');
+const githubUrl = 'https://github.com/octocat/widget.git';
+// the leg's gitRunner answers the origin-identity legs with the GitHub
+// spelling (publish's slug leg) while every other git answer is the real
+// repository's own metadata; the pinned fetch transports over the bare
+// origin path through remote.origin.url and stays fully real
+const gitRunner = (args) => {
+  if (args[0] === 'remote' && args[1] === 'get-url') return { status: 0, stdout: githubUrl + '\n', stderr: '' };
+  const verb = args[0] === '-c' ? args[2] : args[0];
+  if (verb === 'ls-remote') return { status: 0, stdout: 'f'.repeat(40) + '\tHEAD\n', stderr: '' };
+  return null;
+};
+const withStub = (args) => gitRunner(args) || spawnSync('git', args, { cwd: rootDir, encoding: 'utf8' });
+if (!store.load(rootDir).ok) store.create({ mode: 'on', rootDir });
+// publish requires an already-pinned baseline (the loop pins it before the
+// leg runs), and the real fetch inside the closure reads the fetch pin from
+// the store root — both are written before publish runs
+const capB = delivery.captureBaseline({ rootDir, gitRunner: withStub });
+if (!capB.ok) problems.push('baseline capture failed: ' + capB.reason);
+else if (!delivery.pinBaseline(capB.baseline, rootDir).ok) problems.push('baseline pin failed');
+const cap = delivery.captureFetchPin({ rootDir, base: 'main' });
+if (!cap.ok) problems.push('pin capture failed: ' + cap.reason);
+else if (!delivery.writeFetchPin(cap.pin, rootDir).ok) problems.push('pin write failed');
+const trackingSha = () => {
+  const r = git(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']);
+  return r.status === 0 ? String(r.stdout || '').trim() : null;
+};
+const before = trackingSha();
+const pushCalls = [];
+const subject = 'chore(task): land task p0 via auto delivery';
+(async () => {
+  const res = await publish.publish({
+    rootDir,
+    taskId: 'p0',
+    branch: 'work',
+    base: 'main',
+    subject,
+    gitRunner: withStub,
+    // push stub: the fixture pre-pushed the branch to the bare origin
+    privilegedRunner: (argv) => { pushCalls.push(argv.join(' ')); return { status: 0, stdout: '', stderr: '' }; },
+    // merge stub: mirrors the gh api squash merge by writing a squash
+    // commit of the branch tree onto the bare origin's base with
+    // commit-tree + update-ref
+    ghRunner: (args) => {
+      if (args[0] === 'pr') return { status: 0, stdout: 'https://github.com/octocat/widget/pull/7\n', stderr: '' };
+      const title = (args.find((a) => String(a).startsWith('commit_title=')) || `commit_title=${subject}`).slice('commit_title='.length) || subject;
+      const tree = spawnSync('git', ['-C', originPath, 'rev-parse', 'refs/heads/work^{tree}'], { encoding: 'utf8' });
+      const commit = spawnSync('git', ['-C', originPath, 'commit-tree', String(tree.stdout || '').trim(), '-p', 'refs/heads/main', '-m', title], { encoding: 'utf8' });
+      const sha = String(commit.stdout || '').trim();
+      if (tree.status !== 0 || commit.status !== 0 || !sha) return { status: 1, stdout: '', stderr: 'merge stub failed' };
+      spawnSync('git', ['-C', originPath, 'update-ref', 'refs/heads/main', sha], { encoding: 'utf8' });
+      return { status: 0, stdout: '{"merged":true}', stderr: '' };
+    },
+    lintRunner: () => ({ status: 0, stdout: '', stderr: '' }),
+    ciStatus: async () => ({ state: 'green', runId: 'run-gf-1' }),
+  });
+  if (!res.ok || res.status !== 'green') problems.push('publish not green: ' + res.status + '/' + (res.reason || ''));
+  const step = (res.steps || []).find((s) => s.name === 'base-fetch');
+  if (!step) problems.push('steps lack base-fetch: ' + JSON.stringify(res.steps));
+  else if (step.ok !== true || step.status !== 'ok') problems.push('base-fetch step wrong: ' + JSON.stringify(step));
+  if (pushCalls.length !== 1) problems.push('push did not run through the stubbed runner');
+  const after = trackingSha();
+  const originMain = String(spawnSync('git', ['-C', originPath, 'rev-parse', 'refs/heads/main'], { encoding: 'utf8' }).stdout || '').trim();
+  if (!after || after === before) problems.push('remote-tracking base did not move');
+  if (after !== originMain) problems.push('tracking ref does not match the merged origin base');
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+GF_OUT="$(node run-gf.cjs 2>&1 | tail -n 1)"
+t105_eq "green closure: publish fetches its base through the pinned fetch — base-fetch step ok, tracking ref moved onto the merged origin base" "OK" "$GF_OUT"
+node "$GOS" commit ship > gf-ship.txt 2>&1; GF_SHIP_RC=$?
+t105_exit "green closure: gos commit ship on the merged branch is refused by the landed guard" 4 "$GF_SHIP_RC"
+t105_contains "green closure: refusal carries the branch-landed marker" "gos: branch-landed" "$(cat gf-ship.txt)"
 
 echo "--- T105 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]
