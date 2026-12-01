@@ -617,6 +617,11 @@ module.exports = {
     why: 'privileged git refuses to run without a pinned remote/hooks snapshot to verify against',
     fix: 'check that the repository has an origin remote and a readable .git directory, then re-run',
   },
+  'auto.delivery.fetchPinFailed': {
+    what: 'capturing the fetch pin for the trunk-return close verb failed: {detail}',
+    why: 'the close verb refuses without a pin of the remote, base, config-key set and hooks fingerprint',
+    fix: 'check the repository remote and .git directory, then re-run `gos auto on` to pin',
+  },
 
   // ---- auto mode: publish leg (PR delivery + CI closure) ----
   'auto.publish.branchRequired': {
@@ -668,9 +673,10 @@ module.exports = {
   'auto.publish.purged': 'auto runtime store removed ({path}) — cost history survives only in tracked mirror counters',
   // ---- auto mode: CLI surface ----
   'auto.cli.usage': 'Usage: {cmd:auto} <on|off|status|run|disposition> [args] — full-auto runner (machine-local store; ends at SHIP)',
-  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<text>" [--by <name>]',
-  'auto.cli.on.usage': 'Usage: {cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
+  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--base <branch>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<text>" [--by <name>]',
+  'auto.cli.on.usage': 'Usage: {cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--base <branch>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
   'auto.cli.on.nfsAdvisory': 'store path sits on a network filesystem ({fstype}, mount {mount}): a shared home lets same-path clones on different machines collide (cross-host lock staleness is hostname-guarded, but that guard cannot see a second machine running against this store) — prefer a machine-local store (point XDG_DATA_HOME at local disk)',
+  'auto.cli.on.fetchPinSkipped': 'fetch pin not written ({reason}) — the trunk-return close verb stays unavailable until `{cmd:auto} on` pins it',
   'auto.cli.on.allowFullWithoutFull': {
     what: '--allow-full only applies to the full profile (requested {profile})',
     why: 'the capability-upgrade gate exists so raising the sandbox ceiling is always a deliberate act',

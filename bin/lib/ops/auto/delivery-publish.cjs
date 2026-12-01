@@ -34,7 +34,6 @@ const CI_WATCH_TIMEOUT_SIGNAL = 'ci-watch-timeout';
 
 const DEFAULT_WATCH_TIMEOUT_MS = 45 * 60 * 1000;
 const DEFAULT_POLL_MS = 30 * 1000;
-const DEFAULT_BASE_BRANCH = 'main';
 
 // Repo-local debug mirror for closure and disposition-hash records. Never a
 // trust input; never read back by any gate.
@@ -136,7 +135,7 @@ function renderPrBody(ctx = {}) {
   lines.push('');
   lines.push(`- task: ${ctx.taskId != null ? String(ctx.taskId) : '(unknown)'}`);
   lines.push(`- branch: ${String(ctx.branch || '(unknown)')}`);
-  lines.push(`- base: ${String(ctx.base || DEFAULT_BASE_BRANCH)}`);
+  lines.push(`- base: ${String(ctx.base || core.TRUNK_BRANCH_NAMES[0])}`);
   const counts = shipLedgerCounts(ctx.shipLedger);
   if (counts) {
     lines.push('');
@@ -299,7 +298,7 @@ async function publish(opts = {}) {
       guidance: store.guidanceFor('auto.publish.prCreateFailed', { detail: 'the pinned origin is not a GitHub remote' }),
     };
   }
-  const base = typeof opts.base === 'string' && opts.base ? opts.base : DEFAULT_BASE_BRANCH;
+  const base = typeof opts.base === 'string' && opts.base ? opts.base : core.TRUNK_BRANCH_NAMES[0];
 
   // 1. branch push — privileged, pinned URL, baseline re-verified first.
   const refspec = `refs/heads/${branch}:refs/heads/${branch}`;
@@ -433,7 +432,6 @@ module.exports = {
   CI_WATCH_TIMEOUT_SIGNAL,
   DEFAULT_WATCH_TIMEOUT_MS,
   DEFAULT_POLL_MS,
-  DEFAULT_BASE_BRANCH,
   PR_TEMPLATE,
   renderQuotedBlock,
   renderPrBody,

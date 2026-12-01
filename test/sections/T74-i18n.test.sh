@@ -207,4 +207,26 @@ OUT=$(node "$T74_DIR/parity-check.cjs" "$GOS_ROOT/bin/lib/core/locales/en.cjs" "
 assert_exit "scratch zh copy with a deleted key fails parity" "1" "$RC"
 assert_contains "parity failure names the deleted key" "gate.coverage-uncovered" "$OUT"
 
+# --- .11: sanitizeDisplayText choke point + interpolateOnce single-pass semantics
+cat > "$T74_DIR/display-text-check.cjs" <<'DTOF'
+const fsio = require(process.env.GOS_ROOT + "/bin/lib/core/fsio.cjs");
+const i18n = require(process.env.GOS_ROOT + "/bin/lib/core/i18n.cjs");
+const errs = [];
+const check = (label, got, want) => {
+  if (got !== want) errs.push(`${label}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+};
+check("strips CSI color sequence", fsio.sanitizeDisplayText("x \x1b[31mred"), "x red");
+check("strips OSC title sequence", fsio.sanitizeDisplayText("\x1b]0;t\x07ok"), "ok");
+check("strips bidi override mark", fsio.sanitizeDisplayText("safe \u202E text"), "safe text");
+check("newline becomes a space", fsio.sanitizeDisplayText("line1\nline2"), "line1 line2");
+check("cuts at 200 codepoints by default", fsio.sanitizeDisplayText("x".repeat(201)), "x".repeat(200) + "\u2026");
+check("cut counts codepoints not utf16 units", fsio.sanitizeDisplayText("\u{1F600}".repeat(201)), "\u{1F600}".repeat(200) + "\u2026");
+check("single pass keeps inserted token literal", i18n.interpolateOnce("{a}|{b}|{cmd:branch}", { a: "{b}", b: "X" }), "{b}|X|gos branch");
+if (errs.length) { console.error(errs.join("\n")); process.exit(1); }
+console.log("display-text-clean");
+DTOF
+OUT=$(node "$T74_DIR/display-text-check.cjs" 2>&1); RC=$?
+assert_exit "sanitizeDisplayText strips OSC/CSI/bidi, newline to space, cuts at 200 codepoints; interpolateOnce single pass" "0" "$RC"
+assert_contains "display-text marker" "display-text-clean" "$OUT"
+
 t74_teardown

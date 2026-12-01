@@ -55,6 +55,10 @@
 #           runner-resolved model pin lands verbatim in the spawn argv;
 #           advisoryLine renders the self-report (mismatch and over-ceiling
 #           included) as one text line
+#   fetch-pin    `auto on --base` pins the trunk-return close record in the
+#           store root (remote/base/carried/URL/fixed config keys/hooks sha);
+#           dash-leading values are refused, uncalled bases record
+#           carried=false, and verifyFetchPin drifts on pinned keys only
 #   plansnap  D3  wave-field freeze validation: frozen task entries carry
 #           `wave` on multi-wave plans; gapped/duplicate wave numbering and
 #           unsafe declared paths (.git/**, absolute, '..' segments, hooks/**)
@@ -1610,6 +1614,81 @@ console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
 EOF
 PS_OUT="$(node run-ps.cjs 2>&1 | tail -n 1)"
 t105_eq "T14: plansnap — frozen tasks carry wave; gapped/duplicate/unsafe refuse at freeze; zero-wave freezes but refuses BUILD entry with PLAN guidance; single-wave freezes wave 1 and enters BUILD" "OK" "$PS_OUT"
+
+# ------------------------------------------------------------ fetch-pin --
+t105_case fp
+t105_state THINK > .gos/state.json
+git init -q --bare "$T105_CASE/origin.git"
+git remote add origin "$T105_CASE/origin.git"
+git push -q origin work:develop
+git config credential.helper cache
+git config remote.origin.uploadpack git-upload-pack
+node "$GOS" auto on --base develop > fp-on.txt 2>&1; FP_ON_RC=$?
+t105_exit "fetch-pin: auto on --base develop succeeds" 0 "$FP_ON_RC"
+cat > run-fp.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+const expectedUrl = path.join(path.dirname(rootDir), 'origin.git');
+// the pin the CLI just wrote carries base, carried flag, remote, URL, the
+// fixed config-key set, the credential helper and the hooks sha
+const loaded = delivery.loadFetchPin(rootDir);
+if (!loaded.ok) problems.push('pin not loadable after auto on: ' + loaded.reason);
+else {
+  const pin = loaded.pin;
+  if (pin.base !== 'develop') problems.push('pin base wrong: ' + pin.base);
+  if (pin.carriedOnRemote !== true) problems.push('pin carriedOnRemote not true');
+  if (pin.remote !== 'origin') problems.push('pin remote wrong: ' + pin.remote);
+  if (pin.remoteUrl !== expectedUrl) problems.push('pin remoteUrl wrong: ' + pin.remoteUrl);
+  if (pin.configKeys['remote.origin.uploadpack'] !== 'git-upload-pack') problems.push('pinned uploadpack missing: ' + JSON.stringify(pin.configKeys));
+  if (pin.configKeys['credential.helper'] !== 'cache') problems.push('pinned credential.helper missing');
+  if (pin.credentialHelper !== 'cache') problems.push('pin credentialHelper wrong: ' + pin.credentialHelper);
+  const hooksNow = delivery.hooksFingerprint(rootDir, path.join(rootDir, '.git', 'hooks'));
+  if (pin.hooksSha256 !== hooksNow.hooksSha256) problems.push('pin hooksSha256 mismatch');
+  if (pin.configKeys['user.name'] !== undefined) problems.push('unrelated key pinned');
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FP_OUT="$(node run-fp.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-pin: auto on --base writes the store-root pin — base develop, carried true, remote+URL, fixed config keys as name/value pairs, hooks sha" "OK" "$FP_OUT"
+node "$GOS" auto on --base=--x > fp-dash.txt 2>&1; FP_DASH_RC=$?
+t105_exit "fetch-pin: --base=--x dash-leading value refused" 1 "$FP_DASH_RC"
+node "$GOS" auto on --base ghost > /dev/null 2>&1; FP_GHOST_RC=$?
+t105_exit "fetch-pin: auto on --base ghost succeeds" 0 "$FP_GHOST_RC"
+cat > run-fp2.cjs <<'EOF'
+const path = require('path');
+const { spawnSync } = require('child_process');
+const GR = process.env.GOS_ROOT;
+const delivery = require(path.join(GR, 'bin/lib/ops/auto/delivery.cjs'));
+const rootDir = process.cwd();
+const problems = [];
+// a base the remote does not carry records carriedOnRemote=false
+const pinned = delivery.loadFetchPin(rootDir);
+if (!pinned.ok) problems.push('ghost pin not loadable: ' + pinned.reason);
+else if (pinned.pin.base !== 'ghost' || pinned.pin.carriedOnRemote !== false) {
+  problems.push('ghost pin wrong: ' + JSON.stringify({ base: pinned.pin.base, carried: pinned.pin.carriedOnRemote }));
+}
+// verifyFetchPin: a changed pinned key drifts, an unrelated key never does
+if (pinned.ok) {
+  spawnSync('git', ['config', 'remote.origin.uploadpack', 'evil-pack'], { cwd: rootDir });
+  const capA = delivery.captureFetchPin({ rootDir, base: 'ghost' });
+  const drift = capA.ok ? delivery.verifyFetchPin(pinned.pin, capA.pin) : null;
+  const changed = drift && drift.configKeys ? drift.configKeys.changed.map((c) => c.key) : [];
+  if (!changed.includes('remote.origin.uploadpack')) problems.push('uploadpack drift not reported: ' + JSON.stringify(drift));
+  spawnSync('git', ['config', 'remote.origin.uploadpack', 'git-upload-pack'], { cwd: rootDir });
+  spawnSync('git', ['config', 'user.name', 'fp-unrelated'], { cwd: rootDir });
+  const capB = delivery.captureFetchPin({ rootDir, base: 'ghost' });
+  const quiet = capB.ok ? delivery.verifyFetchPin(pinned.pin, capB.pin) : 'capture-failed';
+  if (quiet !== null) problems.push('unrelated key reported as drift: ' + JSON.stringify(quiet));
+}
+console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+EOF
+FP2_OUT="$(node run-fp2.cjs 2>&1 | tail -n 1)"
+t105_eq "fetch-pin: uncalled base records carriedOnRemote=false; verifyFetchPin drifts on a changed pinned key and ignores an unrelated one" "OK" "$FP2_OUT"
+FP_USAGE="$(node -e "const en=require(process.env.GOS_ROOT+'/bin/lib/core/locales/en.cjs');const zh=require(process.env.GOS_ROOT+'/bin/lib/core/locales/zh.cjs');const ok=[en,zh].every((c)=>String(c['auto.cli.on.usage']).includes('--base')&&String(c['auto.cli.subs']).includes('--base'));console.log(ok?'OK':'BAD');")"
+t105_eq "fetch-pin: en and zh usage strings name --base" "OK" "$FP_USAGE"
 
 echo "--- T105 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

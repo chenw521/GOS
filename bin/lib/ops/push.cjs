@@ -14,6 +14,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const MAIN_REF = 'refs/heads/main';
+// The branch cmdPush aggregates onto and converges the local checkout to.
+const PUSH_TARGET_BRANCH = 'main';
 // Permission-class rejections: HTTP auth codes, SSH/collaborator denials,
 // server-side hook declines and branch-protection refusals all route to the
 // PR path instead of a raw git error dump.
@@ -238,8 +240,8 @@ function convergeLocalMain(aggSha) {
   // Tracked modifications only: untracked files (e.g. installed hooks)
   // survive `git reset --hard` untouched, so they must not block convergence.
   const dirty = gitTry(['status', '--porcelain', '--untracked-files=no']).out.trim().length > 0;
-  if (branch !== 'main' || dirty) {
-    console.log(`… convergence skipped (${branch !== 'main' ? `HEAD is '${branch}', not main` : 'working tree not clean'}) — audit branch not created, local chain stays as is`);
+  if (branch !== PUSH_TARGET_BRANCH || dirty) {
+    console.log(`… convergence skipped (${branch !== PUSH_TARGET_BRANCH ? `HEAD is '${branch}', not main` : 'working tree not clean'}) — audit branch not created, local chain stays as is`);
     return;
   }
   const preHead = gitOut(['rev-parse', 'HEAD']).trim();

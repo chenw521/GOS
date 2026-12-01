@@ -79,6 +79,18 @@ function interpolate(v, params) {
   return out;
 }
 
+// Single-pass interpolation for untrusted templates: {cmd:<name>} placeholders
+// resolve first against the registry rule above, then one replace pass runs
+// over {name} tokens — an inserted value is never scanned again, so a value
+// containing braces stays literal, and an unknown token stays as written.
+function interpolateOnce(template, params) {
+  const out = resolveCmdPlaceholders(template);
+  const p = params || {};
+  return out.replace(/\{([^{}]+)\}/g, (m, name) => (
+    Object.prototype.hasOwnProperty.call(p, name) ? String(p[name]) : m
+  ));
+}
+
 // Console width hygiene (U26 budget): project paths relative to cwd, global
 // paths ~-abbreviated — attribution lines stay scannable on narrow terminals.
 function shortPath(p) {
@@ -123,6 +135,7 @@ module.exports = {
   effectiveLocale,
   globalConfigPath,
   resolveCmdPlaceholders,
+  interpolateOnce,
   shortPath,
   t,
   gateVerdictParts,

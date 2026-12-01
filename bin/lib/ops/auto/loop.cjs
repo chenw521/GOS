@@ -63,9 +63,6 @@ const core = require('../../core/index.cjs');
 // to run inside such sessions.
 const SPAWN_MARKER_ENV = 'GOS_AUTO_SPAWNED';
 
-// Trunk branches the loop never develops on (PR-only ruling).
-const TRUNK_BRANCHES = Object.freeze(['main', 'master']);
-
 // Stage termini: SHIP ends the loop (archive and delivery stay human gates
 // and work with no delivery adapter), DONE means the task already closed.
 const TERMINAL_STAGES = Object.freeze(['SHIP', 'DONE']);
@@ -1116,7 +1113,7 @@ function ensureWorkBranch(gitRunner, rootDir, taskId) {
   if (branch === 'HEAD') {
     return { ok: false, reason: 'detached-head', branch, guidance: store.guidanceFor('auto.loop.detachedHead') };
   }
-  if (!TRUNK_BRANCHES.includes(branch)) return { ok: true, branch, switched: false };
+  if (!core.isTrunkBranchName(branch)) return { ok: true, branch, switched: false };
   const work = workBranchName(taskId);
   const exists = gitRunner(['rev-parse', '--verify', '--quiet', work], rootDir);
   const step = exists && exists.status === 0
@@ -2480,7 +2477,6 @@ async function publishLeg({ opts, rootDir, taskId, taskState, now, withHeartbeat
 
 module.exports = {
   SPAWN_MARKER_ENV,
-  TRUNK_BRANCHES,
   TERMINAL_STAGES,
   WORK_BRANCH_PREFIX,
   DEFAULT_HEARTBEAT_INTERVAL_MS,

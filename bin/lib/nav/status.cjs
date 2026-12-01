@@ -89,10 +89,15 @@ function doneHint(state) {
  // -guard compliance: execFileSync argv form only, NO shell-assembled git calls.
     try {
       const br = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-      if (br && br !== 'main' && br !== 'master') {
+      if (br && !core.isTrunkBranchName(br)) {
         let ahead = NaN;
-        try { ahead = parseInt(execFileSync('git', ['rev-list', '--count', 'main..HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10); } catch { /* no main */ }
-        if (Number.isNaN(ahead)) { try { ahead = parseInt(execFileSync('git', ['rev-list', '--count', 'master..HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10); } catch { /* no master either */ } }
+        // The first trunk name that exists locally builds the range.
+        for (const trunk of core.TRUNK_BRANCH_NAMES) {
+          try {
+            ahead = parseInt(execFileSync('git', ['rev-list', '--count', `${trunk}..HEAD`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), 10);
+            if (!Number.isNaN(ahead)) break;
+          } catch { /* trunk ref absent locally — try the next */ }
+        }
         if (!Number.isNaN(ahead) && ahead > 0) lines.push(`⚠ branch \`${br}\` is ${ahead} commit(s) ahead of main — merge+push before global sync (npm i -g consumes main)`);
       }
     } catch { /* non-git — skip silently */ }

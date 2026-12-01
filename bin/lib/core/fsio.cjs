@@ -169,6 +169,29 @@ function sanitizeEcho(s) {
   return t;
 }
 
+// Display-text choke point for untrusted strings headed to render surfaces:
+// strips OSC sequences (ESC ] ... BEL or ESC \), CSI sequences, residual
+// escape bytes and bare ESC, every C0/C1 control character (a newline becomes
+// a space) and the bidi marks that enable text-direction spoofing, then
+// collapses whitespace runs and cuts to maxCp codepoints with a trailing
+// ellipsis. The cut counts codepoints (Array.from), not UTF-16 units.
+function sanitizeDisplayText(text, maxCp = 200) {
+  let t = String(text == null ? '' : text)
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\][^\x07\x1b]*$/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/\x1b[\x20-\x2f]*[\x30-\x7e]|\x1b/g, '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (ch) => (ch === '\n' ? ' ' : ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cps = Array.from(t);
+  if (cps.length > maxCp) t = cps.slice(0, maxCp).join('') + '…';
+  return t;
+}
+
 function sha16(s) {
   return crypto.createHash('sha256').update(String(s), 'utf8').digest('hex').slice(0, 16);
 }
@@ -371,6 +394,7 @@ module.exports = {
   resolvePath,
   sanitizeSingleLine,
   sanitizeEcho,
+  sanitizeDisplayText,
   escCell,
   escCellMd,
   ask,

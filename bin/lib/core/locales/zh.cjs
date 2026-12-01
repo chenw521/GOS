@@ -610,6 +610,11 @@ module.exports = {
     why: '没有固定的远程/钩子快照可供校验时，特权 git 拒绝运行',
     fix: '确认仓库配置了 origin 远程且 .git 目录可读后重试',
   },
+  'auto.delivery.fetchPinFailed': {
+    what: '捕获主干返回收尾动词的 fetch pin 失败：{detail}',
+    why: '没有固定远程、基分支、配置键集合与钩子指纹时，收尾动词会拒绝执行',
+    fix: '检查仓库远程与 .git 目录，然后运行 {cmd:auto} on 重新固定',
+  },
 
   // ---- auto 模式：发布腿（PR 交付 + CI 闭环） ----
   'auto.publish.branchRequired': {
@@ -661,9 +666,10 @@ module.exports = {
   'auto.publish.purged': 'auto 运行时存储已移除（{path}）——成本历史仅保留在追踪镜像计数器中',
   // ---- auto mode: CLI surface ----
   'auto.cli.usage': '用法：{cmd:auto} <on|off|status|run|disposition> [参数] — 全自动运行器（机器本地存储；止于 SHIP）',
-  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<说明>" [--by <署名>]',
-  'auto.cli.on.usage': '用法：{cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒]',
+  'auto.cli.subs': 'on [--profile restricted|workspace|full] [--allow-full] [--base <分支>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒] | off [--purge] | status | run [--detach] [--break-lock] | disposition <runId> --reason "<说明>" [--by <署名>]',
+  'auto.cli.on.usage': '用法：{cmd:auto} on [--profile restricted|workspace|full] [--allow-full] [--base <分支>] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall 秒] [--timeout-idle 秒]',
   'auto.cli.on.nfsAdvisory': '存储路径位于网络文件系统上（{fstype}，挂载点 {mount}）：共享 home 目录会让不同机器上同路径的克隆发生冲突（跨主机锁过期有 hostname 防护，但该防护看不到另一台机器正在运行本存储）— 建议使用机器本地存储（将 XDG_DATA_HOME 指向本地磁盘）',
+  'auto.cli.on.fetchPinSkipped': '未写入 fetch pin（{reason}）——在 `{cmd:auto} on` 成功固定之前，主干返回收尾动词不可用',
   'auto.cli.on.allowFullWithoutFull': {
     what: '--allow-full 仅适用于 full profile（当前请求 {profile}）',
     why: '能力升级门的存在就是为了抬高沙箱上限必须始终是明确之举',

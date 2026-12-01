@@ -339,24 +339,50 @@ function validateState(s, mode) {
   return errs;
 }
 
-function readState() {
-  if (!fs.existsSync(fsio.STATE_PATH)) return null;
+// Root-aware state read: reads <root>/.gos/state.json through the same
+// migrate/normalize/validate pipeline as the plain reader. With opts.lenient
+// the caller gets a verdict instead of process exits: a missing file is no
+// active task ({ ok: true, state: null }), a readable file passes the state
+// through, and every refusal names a reason — unparsable (file read or JSON
+// parse failure), not-an-object (null/array/scalar document root), invalid
+// (schema violations), future-schema (newer schema_version). The plain
+// reader dies on the parse error and the null document root; the lenient
+// read catches both.
+function readStateAtRoot(root, opts) {
+  const lenient = !!(opts && opts.lenient);
+  const statePath = path.join(root || process.cwd(), '.gos', 'state.json');
+  if (!fs.existsSync(statePath)) return { ok: true, state: null };
   let s;
   try {
-    s = JSON.parse(fs.readFileSync(fsio.STATE_PATH, 'utf8'));
+    s = JSON.parse(fs.readFileSync(statePath, 'utf8'));
   } catch (e) {
+    if (lenient) return { ok: false, reason: 'unparsable' };
     fsio.die(`state.json is corrupted: ${e.message}. Fix it or delete and gos init again.`);
   }
-  const mode = (readState._mode === 'write') ? 'fail' : 'warn';
-  if (s.schema_version === undefined || s.schema_version < STATE_SCHEMA_VERSION) {
-    // legacy/v3 → migrate in-memory (both read and write paths migrate; only write persists)
-    s = migrateState(s);
+  if (s === null || typeof s !== 'object' || Array.isArray(s)) {
+    if (lenient) return { ok: false, reason: 'not-an-object' };
+    fsio.die('state.json is corrupted: document root is not an object. Fix it or delete and gos init again.');
   }
- // path discipline: cure absolute task paths on every read (v4 states
-  // migrated before this normalization existed still carry machine paths);
-  // persisted only by the next write-class command.
-  normalizeTaskPaths(s);
+  const mode = lenient ? 'warn' : ((readState._mode === 'write') ? 'fail' : 'warn');
+  try {
+    if (s.schema_version === undefined || s.schema_version < STATE_SCHEMA_VERSION) {
+      // legacy/v3 → migrate in-memory (both read and write paths migrate; only write persists)
+      s = migrateState(s);
+    }
+    // path discipline: cure absolute task paths on every read (v4 states
+    // migrated before this normalization existed still carry machine paths);
+    // persisted only by the next write-class command.
+    normalizeTaskPaths(s);
+  } catch (e) {
+    if (lenient) return { ok: false, reason: 'invalid' };
+    throw e;
+  }
   const errs = validateState(s, mode);
+  if (lenient) {
+    if (errs[0] === '__FUTURE__') return { ok: false, reason: 'future-schema' };
+    if (errs.length) return { ok: false, reason: 'invalid' };
+    return { ok: true, state: s };
+  }
   if (errs.length && mode === 'warn' && errs[0] !== '__FUTURE__') {
     // read-class degradation: sanitize corrupt collections so consumers don't crash (banner already warned)
     if (!Array.isArray(s.decisions)) s.decisions = [];
@@ -364,7 +390,11 @@ function readState() {
     if (!Array.isArray(s.gaps)) s.gaps = [];
     if (!Array.isArray(s.observable_truths)) s.observable_truths = [];
   }
-  return s;
+  return { ok: true, state: s };
+}
+
+function readState() {
+  return readStateAtRoot(process.cwd()).state;
 }
 
 function writeState(stateL) {
@@ -1126,6 +1156,15 @@ function tryCmd(cmd) {
 }
 
 const NO_CMD_KEY = '(no command)';
+// Trunk branch names a task never develops on; single source for loop
+// guards, status hints and publish defaults.
+const TRUNK_BRANCH_NAMES = Object.freeze(['main', 'master']);
+
+// Membership probe over TRUNK_BRANCH_NAMES.
+function isTrunkBranchName(name) {
+  return TRUNK_BRANCH_NAMES.includes(name);
+}
+
 const COMMANDS = {
   'next': {
     desc: 'guided: what to do right now', class: 'read', aliases: [], core: false,
@@ -1334,7 +1373,7 @@ const COMMANDS = {
     desc: 'full-auto runner: on | off | status | run | disposition (machine-local store; breaker-guarded fresh-session loop ending at SHIP)',
     class: 'write', aliases: [], core: false,
     subs: [
-      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec]',
+      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] [--base <branch>]',
       'off [--purge]',
       'status',
       'run [--detach]',
@@ -1347,6 +1386,7 @@ const COMMANDS = {
       { name: '--max-sessions', scope: 'on', effect: 'breaker spawn-budget layer B (integer >= 1)', risk: 'mutating' },
       { name: '--timeout-wall', scope: 'on', effect: 'per-spawn wall-clock timeout in seconds (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_WALL_SEC)', risk: 'mutating' },
       { name: '--timeout-idle', scope: 'on', effect: 'per-spawn idle timeout in seconds measured from the last stream event (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_IDLE_SEC)', risk: 'mutating' },
+      { name: '--base', scope: 'on', effect: 'pull-request base branch for the delivery publish leg (defaults to the first trunk branch name)', risk: 'mutating' },
       { name: '--purge', scope: 'off', effect: 'remove this repository machine-local auto store entirely (counters, breaker history, dispositions)', risk: 'destructive' },
       { name: '--detach', scope: 'run', effect: 'spawn the runner as a detached child instead of running in-process', risk: 'mutating' },
       { name: '--reason', scope: 'disposition', effect: 'human justification recorded with the disposition (required)', risk: 'safe' },
@@ -1532,6 +1572,8 @@ module.exports = {
   INIT_PHASE,
   humanGateGuard,
   NO_CMD_KEY,
+  TRUNK_BRANCH_NAMES,
+  isTrunkBranchName,
   COMMANDS,
   validateDecision,
   validateRequirement,
@@ -1542,6 +1584,7 @@ module.exports = {
   taskPathRel,
   pinTaskPaths,
   readState,
+  readStateAtRoot,
   writeState,
   isLv4Repo,
   retireWrapperState,

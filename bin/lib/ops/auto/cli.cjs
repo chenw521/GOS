@@ -188,11 +188,18 @@ function autoOn(mods, rest, ui) {
   let idle = null;
   let allowFull = false;
   let resetBreakers = false;
+  let base = null;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     const val = () => {
       const v = rest[++i];
       if (v == null || v.startsWith('--')) core.die(core.t('auto.cli.on.usage'));
+      return v;
+    };
+    // A dash-leading value is a mistyped flag, never a branch name.
+    const branchVal = () => {
+      const v = rest[++i];
+      if (v == null || v.startsWith('-')) core.die(core.t('auto.cli.on.usage'));
       return v;
     };
     if (a === '--profile') profile = val();
@@ -203,6 +210,12 @@ function autoOn(mods, rest, ui) {
     else if (a === '--timeout-idle') idle = val();
     else if (a === '--allow-full') allowFull = true;
     else if (a === '--reset-breakers') resetBreakers = true;
+    else if (a === '--base') base = branchVal();
+    else if (a.startsWith('--base=')) {
+      const v = a.slice('--base='.length);
+      if (!v || v.startsWith('-')) core.die(core.t('auto.cli.on.usage'));
+      base = v;
+    }
     else core.die(core.t('auto.cli.unknownArg', { sub: 'on', arg: a }));
   }
   for (const k of ['N', 'K', 'B']) {
@@ -284,6 +297,17 @@ function autoOn(mods, rest, ui) {
     console.log(core.t('auto.cli.on.reconfigured', { path: rc.path }));
   }
   if (reenableDisposition) console.log(reenableDisposition);
+
+  // Fetch pin for the trunk-return close verb, written right after the store
+  // create. Best-effort at enable time: a missing remote or offline host
+  // warns here and the close leg refuses later — it never breaks `on`.
+  const pinAttempt = mods.delivery.captureFetchPin({ base });
+  if (pinAttempt.ok) {
+    const wrote = mods.delivery.writeFetchPin(pinAttempt.pin);
+    if (!wrote.ok) console.log(`⚠ ${core.t('auto.cli.on.fetchPinSkipped', { reason: wrote.reason })}`);
+  } else {
+    console.log(`⚠ ${core.t('auto.cli.on.fetchPinSkipped', { reason: pinAttempt.reason })}`);
+  }
 
   // Three-state advisories: none fatal (the store itself already proved
   // writable by the create above).
