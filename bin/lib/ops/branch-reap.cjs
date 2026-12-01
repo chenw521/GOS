@@ -1,29 +1,44 @@
-// ops/branch-reap — local branch reaping: retire branches whose content has
-// already landed in a base ref, keeping a revive ref instead of losing them.
-// Verdict per branch, from core.judgeBranchLanded: delete (loop-named
-// auto/<id> contained in the base by ancestry, or a tip tree equal to the
-// tree of a base commit newer than the merge-base — squash and aggregate
-// rebuilds qualify), unused (hand-named branch with no commit of its own,
-// kept), manual (content not provably contained), keep (exempt, zero
-// mutation: chain/* namespace, reaped/* archive, the branch named by --base,
-// every trunk name, the recorded or derived auto/<id> branch of a DONE task
-// without completed_at, pin-worktrees, checked-out branches). The checkout
+// ops/branch-reap — local branch retirement: retire branches whose content
+// has already landed in a base ref, keeping a revive ref instead of losing
+// them. Two CLI verbs dispatch here: `branch reap` (per-branch verdict JSON
+// over every local branch; it never fetches) and `branch close` (the
+// trunk-return close behind the task-end loop, driven through the shared
+// closeBranches routine below). Verdict per branch, from
+// core.judgeBranchLanded: delete (loop-named auto/<id> contained in the
+// base by ancestry, or a tip tree equal to the tree of a base commit newer
+// than the merge-base — squash and aggregate rebuilds qualify), unused
+// (hand-named branch with no commit of its own, kept), manual (content not
+// provably contained), keep (exempt, zero mutation: chain/* namespace,
+// reaped/* archive, the branch named by --base, every trunk name, the
+// recorded or derived auto/<id> branch of a DONE task without
+// completed_at, pin-worktrees, checked-out branches). The checkout
 // exemption is verb-aware: under reap the root HEAD branch stays keep
-// because reap has no switch step; a close verb (same judge core) judges the
-// root HEAD branch by content while linked worktrees stay keep under both
-// verbs. The --base argument must name a branch: it resolves only to
+// because reap has no switch step; a close verb (same judge core) judges
+// the root HEAD branch by content while linked worktrees stay keep under
+// both verbs. The --base argument must name a branch: it resolves only to
 // refs/heads/<name> or refs/remotes/<remote>/<name>; tags, commit ids and
-// dash-leading values refuse outright. Every row carries base_name,
-// base_source and fetch. Tree evidence is evaluated under
-// GIT_NO_REPLACE_OBJECTS=1 so replace refs cannot fake ancestry; a non-empty
-// refs/replace/ or info/grafts refuses outright instead of judging through a
-// locally rewritten history. Dispatched read-class like push: dry-run never
-// mutates anything, --apply mutates only git refs (never .gos state), and
-// the live-run-lock guard refuses to reap under a running auto runner.
+// dash-leading values refuse outright. Tree evidence is evaluated under
+// GIT_NO_REPLACE_OBJECTS=1 so replace refs cannot fake ancestry; the reap
+// verb refuses outright on a non-empty refs/replace/ or info/grafts
+// instead of judging through a locally rewritten history.
+//
+// The close verb's contract: a dry run changes no local branch, does no
+// checkout and writes no .gos state, and it fetches — the fetch is the dry
+// run's own evidence refresh. --apply mutates only git refs plus the
+// branch-close intent record under .gos/cache/: it fetches first, refuses
+// under a live auto run lock, from a linked worktree, or inside a spawned
+// session (the human gate), takes the repo lock after the verdict and
+// before the first mutation, re-reads HEAD and the delete-set tips under
+// it, fast-forwards the base, switches to it behind a dirty-path gate,
+// deletes behind refs/reaped/<branch> revive refs, and prunes only the
+// deleted branches' own tracking refs. The verb maps the result status
+// onto the exit code: refused exits 1, unknown and partial exit 2, every
+// other status exits 0.
+//
 // The same module exports closeBranches, the shared close routine behind
 // the close verb and the loop-side triggers: dry-run and apply walk one
-// path — fetch (never through the loop-policy git runner), verdict, then on
-// apply the repo lock taken after the verdict and before the first
+// path — fetch (never through the loop-policy git runner), verdict, then
+// on apply the repo lock taken after the verdict and before the first
 // mutation, a re-read of HEAD and the delete-set tips under it, the base
 // fast-forwarded three ways, a dirty-path-gated switch to the base, the
 // deletions with the revive ref first, and the tracking-ref prune of the
@@ -268,7 +283,8 @@ function applyDeletion(branch, sha, gitTry) {
 
 function cmdBranch(args) {
   const sub = (args[0] || '').toLowerCase();
-  if (sub !== 'reap') core.die(core.t('branchReap.err.unknownSub', { sub: args[0] || '', usage: USAGE }));
+  if (sub === 'close') return cmdBranchClose(args.slice(1));
+  if (sub !== 'reap') core.die(core.t('branchReap.err.unknownSub', { sub: args[0] || '', usage: `${USAGE} | ${CLOSE_USAGE}` }));
   const opts = parseReapArgs(args.slice(1));
   if (!gitTryNoReplace(['rev-parse', '--is-inside-work-tree']).ok) core.die(core.t('branchReap.err.noRepo'));
   // History-rewrite refusal: tier-1 evidence is only trustworthy on the
@@ -1111,4 +1127,106 @@ function closeBranches(opts) {
   return result;
 }
 
-module.exports = { cmdBranch, readWorktrees, exemptionReason, exemptionContext, activeTaskBranch, checkBranchOwnership, closeBranches };
+// ---- the close verb: command surface over closeBranches ----
+
+const CLOSE_USAGE = 'gos branch close [--dry-run|--apply] --base <branch> [--json]';
+
+// closeBranches result.reason → the branchClose.* key the close verb renders
+// on a refused run. Unknown-status reasons stay on the result alone — the
+// JSON body and the human summary line already carry them.
+const CLOSE_REFUSAL_KEYS = {
+  'base-unresolvable': 'branchClose.refusal.base',
+  'worktree-list': 'branchClose.refusal.worktreeList',
+  'linked-worktree': 'branchClose.err.linkedWorktree',
+  'in-progress': 'branchClose.refusal.inProgress',
+  'ambiguous-remote': 'branchClose.refusal.ambiguousRemote',
+  'lock-held': 'branchClose.refusal.lockHeld',
+};
+
+function parseCloseArgs(args) {
+  let mode = null;
+  let base = null;
+  let json = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--dry-run' || a === '--apply') {
+      if (mode !== null) core.die(core.t('branchClose.err.modeExclusive', { usage: CLOSE_USAGE }));
+      mode = a === '--apply' ? 'apply' : 'dry-run';
+    } else if (a === '--base') {
+      const v = args[i + 1];
+      if (v == null) core.die(core.t('branchClose.err.baseValue', { usage: CLOSE_USAGE }));
+      if (v.startsWith('-')) core.die(core.t('branchClose.err.baseDash', { base: v }));
+      base = v;
+      i++;
+    } else if (a.startsWith('--base=')) {
+      const v = a.slice('--base='.length);
+      if (v.startsWith('-')) core.die(core.t('branchClose.err.baseDash', { base: v }));
+      base = v;
+    } else if (a === '--json') {
+      json = true;
+    } else {
+      core.die(core.t('branchClose.err.unknownArg', { arg: a, usage: CLOSE_USAGE }));
+    }
+  }
+  if (mode === null) mode = 'dry-run';
+  if (!base) core.die(core.t('branchClose.err.baseRequired', { usage: CLOSE_USAGE }));
+  return { mode, base, json };
+}
+
+// Human rendering of one result row: action, branch, reason, and a rendered
+// note key when the row carries one.
+function printCloseRow(row) {
+  let line = `  ${row.action}  ${row.branch}`;
+  if (row.reason) line += ` — ${row.reason}`;
+  if (row.note) line += ` — ${core.interpolateOnce(core.t(row.note), row.params || {})}`;
+  console.log(line);
+}
+
+function printCloseResult(result) {
+  let head = `branch close (${result.mode}) base=${result.base || '?'} status=${result.status}`;
+  if (result.reason) head += ` reason=${result.reason}`;
+  if (result.resumes > 0) head += ` resumes=${result.resumes}`;
+  if (result.deleted.length > 0) head += ` deleted=${result.deleted.join(',')}`;
+  if (result.pending.length > 0) head += ` pending=${result.pending.join(',')}`;
+  console.log(head);
+  for (const row of result.rows) printCloseRow(row);
+}
+
+// The `gos branch close` verb: parse, resolve the root, read the state
+// leniently, refuse --apply from a linked worktree, gate --apply on the
+// human gate (before any lock), then walk closeBranches with scope sweep.
+// Exit mapping over the result vocabulary: refused 1, unknown and partial
+// 2, every other status 0. --json prints the result object (rows included);
+// the human form renders a summary line plus one line per row.
+function cmdBranchClose(args) {
+  const opts = parseCloseArgs(args);
+  const root = core.currentRootRealpath() || process.cwd();
+  const read = core.readStateAtRoot(root, { lenient: true });
+  if (opts.mode === 'apply' && core.inLinkedWorktree()) {
+    core.die(core.t('branchClose.err.linkedWorktree', { path: root }));
+  }
+  if (opts.mode === 'apply') core.humanGateGuard('branch');
+  const result = closeBranches({
+    rootDir: root,
+    base: opts.base,
+    mode: opts.mode,
+    scope: 'sweep',
+    state: read.ok ? read.state : null,
+  });
+  if (opts.json) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    printCloseResult(result);
+  }
+  if (result.status === 'refused') {
+    const key = CLOSE_REFUSAL_KEYS[result.reason];
+    if (key) console.error(core.t(key, { base: result.base || '' }));
+    process.exitCode = 1;
+  } else if (result.status === 'unknown' || result.status === 'partial') {
+    process.exitCode = 2;
+  } else {
+    process.exitCode = 0;
+  }
+}
+
+module.exports = { cmdBranch, cmdBranchClose, readWorktrees, exemptionReason, exemptionContext, activeTaskBranch, checkBranchOwnership, closeBranches };

@@ -873,4 +873,21 @@ module.exports = {
   'branchClose.deleteFailed': '删除 \'{branch}\' 在 {stage} 阶段失败：{reason}',
   'branchClose.fetchFailed': '{remote}/{base} 的 fetch 失败——关闭按 unknown 处理，不做任何改动：{reason}',
   'branchClose.intentCorrupt': 'branch-close 意图记录不可读，已忽略：{path}',
+
+ // ---- branch close 命令层拒绝（close 动词自身的 argv 与环境检查；
+ // 在任何 closeBranches 调用之前由 core.die 打印） ----
+  'branchClose.err.unknownArg': 'branch close：未知参数 \'{arg}\' — {usage}',
+  'branchClose.err.modeExclusive': 'branch close：--dry-run 与 --apply 互斥 — {usage}',
+  'branchClose.err.baseRequired': 'branch close：必须提供 --base <branch> — {usage}',
+  'branchClose.err.baseValue': 'branch close：--base 需要取值 — {usage}',
+  'branchClose.err.baseDash': 'branch close：--base 需要分支名——以短横线开头的取值（\'{base}\'）一律拒绝',
+  'branchClose.err.linkedWorktree': 'branch close --apply：拒绝执行——当前检出位于链接 git 工作树中（各工作树共享同一 .gos 状态与对象库）：请回到主检出再执行关闭',
+
+ // ---- branch close 例程拒绝（closeBranches 的 result.reason，由 close 动词
+ // 渲染；loop 侧触发只携带 reason） ----
+  'branchClose.refusal.base': 'branch close：基准 \'{base}\' 既不是本地分支也不是远程跟踪分支——标签、提交号与无法解析的引用一律拒绝',
+  'branchClose.refusal.worktreeList': 'branch close：工作树列表不可读——所有关闭判定都以它为前提，因此不做任何判定',
+  'branchClose.refusal.inProgress': 'branch close：存在进行中的 merge/rebase/cherry-pick——操作中途的判定不可信；请先完成再重跑',
+  'branchClose.refusal.ambiguousRemote': 'branch close：各远程对 \'{base}\' 的尖端不一致——请显式传入 <remote>/<base>',
+  'branchClose.refusal.lockHeld': 'branch close --apply：拒绝执行——GOS 锁被存活进程持有：请等待其结束（dry run 无需锁）',
 };

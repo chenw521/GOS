@@ -884,4 +884,21 @@ module.exports = {
   'branchClose.deleteFailed': 'the deletion of \'{branch}\' failed at {stage}: {reason}',
   'branchClose.fetchFailed': 'the fetch of {remote}/{base} failed — the close reads unknown and changes nothing: {reason}',
   'branchClose.intentCorrupt': 'the branch-close intent record is unreadable and is ignored: {path}',
+
+ // ---- branch close command-level refusals (the close verb's own argv and
+ // environment checks; core.die prints them before any closeBranches call) ----
+  'branchClose.err.unknownArg': 'branch close: unknown argument \'{arg}\' — {usage}',
+  'branchClose.err.modeExclusive': 'branch close: --dry-run and --apply are mutually exclusive — {usage}',
+  'branchClose.err.baseRequired': 'branch close: --base <branch> is required — {usage}',
+  'branchClose.err.baseValue': 'branch close: --base needs a value — {usage}',
+  'branchClose.err.baseDash': 'branch close: --base needs a branch name — a value starting with a dash (\'{base}\') is refused',
+  'branchClose.err.linkedWorktree': 'branch close --apply: refusing — this checkout sits in a linked git worktree (worktrees share one .gos state and one object store): run the close from the main checkout',
+
+ // ---- branch close routine refusals (closeBranches result.reason, rendered
+ // by the close verb; the loop-side triggers carry the reason only) ----
+  'branchClose.refusal.base': 'branch close: the base \'{base}\' names no local branch and no remote-tracking branch — tags, commit ids and unresolvable refs are refused',
+  'branchClose.refusal.worktreeList': 'branch close: the worktree listing is unreadable — every close verdict keys on it, so nothing is judged',
+  'branchClose.refusal.inProgress': 'branch close: a merge, rebase or cherry-pick is in progress — no verdict is trustworthy mid-operation; finish it and re-run',
+  'branchClose.refusal.ambiguousRemote': 'branch close: remotes disagree on the tip of \'{base}\' — pass the remote explicitly as <remote>/<base>',
+  'branchClose.refusal.lockHeld': 'branch close --apply: refusing — the GOS lock is held by a live process: wait for it to finish (a dry run needs no lock)',
 };

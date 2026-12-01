@@ -62,6 +62,29 @@
 #       landed branches while a moved recorded branch is kept; a dry run
 #       reports resumes and writes nothing; a corrupt record is ignored
 #       with a stderr note
+#   C24 the close command dry run -- `gos branch close --dry-run --json
+#       --base main` marks a landed branch would_delete and the base keep
+#       while refs, HEAD and .gos stay unchanged; the human form renders
+#       the row action
+#   C25 the close command apply -- `--apply` switches to the base, deletes
+#       the branch and leaves refs/reaped/<branch> at the old tip, exit 0
+#   C26 command-level refusals -- a missing --base, `--base <tag>` and
+#       `--base=--apply` each exit 1 with their branchClose.err.* guidance
+#   C27 row-level unknown exits 2 with zero mutation (a stub git refusing
+#       rev-list reads every judged row unknown)
+#   C28 a failed worktree listing exits 1 with zero mutation (a stub git
+#       refusing worktree list)
+#   C29 a failed switch leaves the branch underfoot pending and never
+#       deletes it (a stub git refusing checkout main), exit 2
+#   C30 the human gate -- `--apply` under GOS_AUTO_SPAWNED=1 exits 1 with
+#       the human-gate refusal while a dry run still runs
+#   C31 the repo lock -- a planted .gos/.lock naming a live foreign pid
+#       blocks `--apply` (exit 1) while a dry run exits 0; the record
+#       survives the refused apply
+#   C32 from a subdirectory the exemptions hold (linked-worktree branch
+#       keep, base keep)
+#   C33 from a linked worktree `--apply` exits 1 while a dry run exits 0
+#   C34 `gos help branch` lists the close sub
 # Per case: sandbox HOME + XDG_DATA_HOME + a fixture dir under TESTBASE.
 # Standalone-safe: self-provisions env when not under test/run-sections.sh.
 
@@ -344,6 +367,35 @@ t138_allrows() { # $1=close-json $2=field $3=expected → ALL | the differing va
     const ok = rows.length > 0 && rows.every((r) => String(r[process.argv[2]]) === process.argv[3]);
     console.log(ok ? "ALL" : JSON.stringify(rows.map((r) => r[process.argv[2]])));
   ' "$1" "$2" "$3"
+}
+
+# ---- close-command (CLI) helpers -----------------------------------------
+
+# Drive `gos branch close` inside a fixture dir: stdout lands in cmd-out.txt
+# and stderr in cmd-err.txt inside that dir; the exit code is echoed.
+# T138_CLOSE_ENV (optional, "K=V K2=V2") prefixes the node call.
+t138_closecmd() { # $1=dir-to-run-in $2...=close args
+  local d="$1"; shift
+  ( cd "$d" && env ${T138_CLOSE_ENV:+$T138_CLOSE_ENV} node "$GOS" branch close "$@" > cmd-out.txt 2> cmd-err.txt ); echo $?
+}
+
+# A stub git shim in $1: the "verb sub" pair named by $2 fails with exit 99,
+# every other call delegates to the real git. Close always leads with the
+# hooks prefix and -C root, both stripped before the verdict.
+t138_stub_git() { # $1=bin-dir $2="verb sub"
+  mkdir -p "$1"
+  {
+    printf '#!/bin/sh\n'
+    printf 'while [ "$1" = "-c" ] || [ "$1" = "-C" ]; do shift 2; done\n'
+    printf 'if [ "$1 $2" = "%s" ]; then echo "stub: %s refused" >&2; exit 99; fi\n' "$2" "$2"
+    printf 'exec "%s" "$@"\n' "$(command -v git)"
+  } > "$1/git"
+  chmod +x "$1/git"
+}
+
+# Checksum over the .gos tree (paths + contents) for zero-mutation asserts.
+t138_goshash() { # $1=repo-dir
+  ( cd "$1" && { find .gos 2>/dev/null | sort; find .gos -type f 2>/dev/null | sort | xargs -r cat; } | md5sum | cut -d" " -f1 )
 }
 
 # Upstream fixture: two commits on main. Clone fixture: a working clone.
@@ -1073,6 +1125,194 @@ t138_grep "C23c: the stderr note names the corrupt record" "unreadable and is ig
 t138_eq "C23c: the sweep deletes the landed branch unconstrained" "auto/w1" "$(t138_jget "$C23C_OUT" result.deleted.0)"
 t138_eq "C23c: the settled record is removed" "NO-FILE" "$(t138_intent "$T138_CASE/repo")"
 cd "$T138_DIR"
+
+echo "--- C24: close --dry-run marks landed + keeps the base, zero mutation ---"
+t138_case "c24"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q main
+mkdir -p "$T138_CASE/repo/.gos"
+printf '{"schema_version":6,"decisions":[],"requirements":[]}' > "$T138_CASE/repo/.gos/state.json"
+C24_W1="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C24_GOS="$(t138_goshash "$T138_CASE/repo")"
+C24_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run --json --base main)"
+t138_exit "C24: --dry-run --json exits 0" 0 "$C24_RC"
+C24_OUT="$(cat "$T138_CASE/repo/cmd-out.txt")"
+t138_eq "C24: the landed branch reads would_delete" "would_delete" "$(t138_jget "$C24_OUT" rows.0.action)"
+t138_eq "C24: the landed reason is content-landed-in-base" "content-landed-in-base" "$(t138_jget "$C24_OUT" rows.0.reason)"
+t138_eq "C24: the base reads keep" "keep" "$(t138_jget "$C24_OUT" rows.1.action)"
+t138_eq "C24: the base keep reason is base-named" "base-named" "$(t138_jget "$C24_OUT" rows.1.reason)"
+t138_eq "C24: the status reads landed" "landed" "$(t138_jget "$C24_OUT" status)"
+t138_eq "C24: the branch ref survives at its tip" "$C24_W1" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+t138_eq "C24: HEAD never moved" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_eq "C24: .gos is unchanged" "$C24_GOS" "$(t138_goshash "$T138_CASE/repo")"
+C24H_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run --base main)"
+t138_exit "C24: the human form exits 0" 0 "$C24H_RC"
+t138_grep "C24: the human form renders the row action" "would_delete" "$(cat "$T138_CASE/repo/cmd-out.txt")"
+cd "$T138_DIR"
+
+echo "--- C25: close --apply switches, deletes, leaves the revive ref ---"
+t138_case "c25"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C25_OLD="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C25_RC="$(t138_closecmd "$T138_CASE/repo" --apply --base main)"
+t138_exit "C25: --apply exits 0" 0 "$C25_RC"
+t138_eq "C25: HEAD switched to the base" "main" "$(git -C "$T138_CASE/repo" branch --show-current)"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/heads/auto/w1 >/dev/null; then
+  t138_bad "C25: auto/w1 should be deleted"
+else
+  t138_ok "C25: auto/w1 is deleted"
+fi
+t138_eq "C25: refs/reaped/auto/w1 points at the old tip" "$C25_OLD" "$(git -C "$T138_CASE/repo" rev-parse refs/reaped/auto/w1 2>/dev/null)"
+cd "$T138_DIR"
+
+echo "--- C26: command-level refusals exit 1 ---"
+t138_case "c26"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" tag v1
+C26_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C26A_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run)"
+t138_exit "C26a: a missing --base exits 1" 1 "$C26A_RC"
+t138_grep "C26a: the refusal names the required base" "is required" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+C26B_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run --base v1)"
+t138_exit "C26b: --base <tag> exits 1" 1 "$C26B_RC"
+t138_grep "C26b: the refusal names the branch-only rule" "tags, commit ids" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+C26C_RC="$(t138_closecmd "$T138_CASE/repo" --base=--apply)"
+t138_exit "C26c: --base=--apply exits 1" 1 "$C26C_RC"
+t138_grep "C26c: the refusal carries the dash guidance" "starting with a dash" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+t138_eq "C26: every refusal mutates nothing" "$C26_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C27: row-level unknown exits 2 with zero mutation ---"
+t138_case "c27"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q main
+t138_stub_git "$T138_CASE/bin" "rev-list --count"
+C27_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+OLDPATH="$PATH"; export PATH="$T138_CASE/bin:$PATH"
+C27_RC="$(t138_closecmd "$T138_CASE/repo" --apply --json --base main)"
+export PATH="$OLDPATH"
+t138_exit "C27: the unknown rows exit 2" 2 "$C27_RC"
+C27_OUT="$(cat "$T138_CASE/repo/cmd-out.txt")"
+t138_eq "C27: the judged row reads unknown" "unknown" "$(t138_jget "$C27_OUT" rows.0.action)"
+t138_eq "C27: the status reads unknown" "unknown" "$(t138_jget "$C27_OUT" status)"
+t138_eq "C27: the branch ref survives at its tip" "$C27_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+if git -C "$T138_CASE/repo" rev-parse --verify --quiet refs/reaped/auto/w1 >/dev/null; then
+  t138_bad "C27: the unknown run must not create a revive ref"
+else
+  t138_ok "C27: no revive ref was created"
+fi
+cd "$T138_DIR"
+
+echo "--- C28: a failed worktree listing exits 1 with zero mutation ---"
+t138_case "c28"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q main
+t138_stub_git "$T138_CASE/bin" "worktree list"
+C28_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+OLDPATH="$PATH"; export PATH="$T138_CASE/bin:$PATH"
+C28_RC="$(t138_closecmd "$T138_CASE/repo" --apply --json --base main)"
+export PATH="$OLDPATH"
+t138_exit "C28: the failed listing exits 1" 1 "$C28_RC"
+C28_OUT="$(cat "$T138_CASE/repo/cmd-out.txt")"
+t138_eq "C28: no row was judged" "[]" "$(t138_jget "$C28_OUT" rows)"
+t138_eq "C28: the status reads refused" "refused" "$(t138_jget "$C28_OUT" status)"
+t138_grep "C28: the refusal names the unreadable listing" "worktree listing is unreadable" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+t138_eq "C28: zero mutation keeps the branch" "$C28_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C29: a failed switch leaves the branch underfoot pending ---"
+t138_case "c29"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+t138_stub_git "$T138_CASE/bin" "checkout main"
+C29_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+OLDPATH="$PATH"; export PATH="$T138_CASE/bin:$PATH"
+C29_RC="$(t138_closecmd "$T138_CASE/repo" --apply --base main)"
+export PATH="$OLDPATH"
+t138_exit "C29: the refused switch exits 2" 2 "$C29_RC"
+t138_eq "C29: HEAD stays on the branch underfoot" "auto/w1" "$(git -C "$T138_CASE/repo" branch --show-current)"
+t138_eq "C29: the branch underfoot is never deleted" "$C29_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+t138_grep "C29: the human output renders the refused switch" "was refused" "$(cat "$T138_CASE/repo/cmd-out.txt")"
+cd "$T138_DIR"
+
+echo "--- C30: the human gate refuses --apply under the spawn marker ---"
+t138_case "c30"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q auto/w1
+C30_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+T138_CLOSE_ENV="GOS_AUTO_SPAWNED=1"
+C30A_RC="$(t138_closecmd "$T138_CASE/repo" --apply --base main)"
+t138_exit "C30: --apply under the marker exits 1" 1 "$C30A_RC"
+t138_grep "C30: the refusal is the human gate" "human gate refused inside a spawned session" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+C30B_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run --base main)"
+t138_exit "C30: a dry run under the marker still runs" 0 "$C30B_RC"
+unset T138_CLOSE_ENV
+t138_eq "C30: the apply refused with zero mutation" "$C30_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+cd "$T138_DIR"
+
+echo "--- C31: a planted live-pid lock blocks --apply, never a dry run ---"
+t138_case "c31"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" checkout -q main
+mkdir -p "$T138_CASE/repo/.gos"
+sleep 30 & C31_PID=$!
+printf '{"pid": %s, "started_at": "%s"}' "$C31_PID" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$T138_CASE/repo/.gos/.lock"
+C31_BEFORE="$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+C31_LOCK="$(cat "$T138_CASE/repo/.gos/.lock")"
+C31D_RC="$(t138_closecmd "$T138_CASE/repo" --dry-run --base main)"
+t138_exit "C31: the dry run ignores the planted lock (exit 0)" 0 "$C31D_RC"
+C31A_RC="$(t138_closecmd "$T138_CASE/repo" --apply --base main)"
+t138_exit "C31: --apply under the live lock exits 1" 1 "$C31A_RC"
+t138_grep "C31: the refusal names the held lock" "held by a live process" "$(cat "$T138_CASE/repo/cmd-err.txt")"
+t138_eq "C31: the refused apply keeps the branch" "$C31_BEFORE" "$(git -C "$T138_CASE/repo" rev-parse refs/heads/auto/w1)"
+t138_eq "C31: the lock record survives the refused apply" "$C31_LOCK" "$(cat "$T138_CASE/repo/.gos/.lock")"
+if [ -f "$T138_CASE/repo/.gos/.lock" ]; then t138_ok "C31: the planted lock file still exists"; else
+  t138_bad "C31: the planted lock file was removed by the apply"; fi
+kill "$C31_PID" 2>/dev/null
+cd "$T138_DIR"
+
+echo "--- C32: from a subdirectory the exemptions hold ---"
+t138_case "c32"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" worktree add -q "$T138_CASE/wt" -b auto/linked >/dev/null 2>&1
+mkdir -p "$T138_CASE/repo/sub"
+C32_RC="$(t138_closecmd "$T138_CASE/repo/sub" --dry-run --json --base main)"
+t138_exit "C32: the subdir run exits 0" 0 "$C32_RC"
+C32_OUT="$(cat "$T138_CASE/repo/sub/cmd-out.txt")"
+t138_eq "C32: the linked-worktree branch reads keep" "keep" "$(t138_jget "$C32_OUT" rows.0.action)"
+t138_eq "C32: the keep reason is worktree-checked-out" "worktree-checked-out" "$(t138_jget "$C32_OUT" rows.0.reason)"
+t138_eq "C32: the base reads keep" "keep" "$(t138_jget "$C32_OUT" rows.1.action)"
+t138_eq "C32: the base keep reason is base-named" "base-named" "$(t138_jget "$C32_OUT" rows.1.reason)"
+cd "$T138_DIR"
+
+echo "--- C33: from a linked worktree --apply exits 1, dry run exits 0 ---"
+t138_case "c33"
+t138_plain "$T138_CASE/repo"
+git -C "$T138_CASE/repo" branch -q auto/w1 HEAD~1
+git -C "$T138_CASE/repo" worktree add -q "$T138_CASE/wt" -b auto/linked >/dev/null 2>&1
+C33A_RC="$(t138_closecmd "$T138_CASE/wt" --apply --base main)"
+t138_exit "C33: --apply from a linked worktree exits 1" 1 "$C33A_RC"
+t138_grep "C33: the refusal names the linked worktree" "linked git worktree" "$(cat "$T138_CASE/wt/cmd-err.txt")"
+C33B_RC="$(t138_closecmd "$T138_CASE/wt" --dry-run --base main)"
+t138_exit "C33: a dry run from the linked worktree still runs" 0 "$C33B_RC"
+cd "$T138_DIR"
+
+echo "--- C34: gos help branch lists the close sub ---"
+t138_case "c34"
+C34_RC=0
+C34_OUT="$(node "$GOS" help branch 2>&1)" || C34_RC=$?
+t138_exit "C34: help branch exits 0" 0 "$C34_RC"
+t138_grep "C34: help lists the close sub" "close" "$C34_OUT"
+t138_grep "C34: help documents the close base flag" "--base" "$C34_OUT"
 
 echo "--- T138 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

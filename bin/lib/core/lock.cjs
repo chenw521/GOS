@@ -375,6 +375,7 @@ module.exports = {
   concernsRootLock,
   mapRootDir,
   guardCwd,
+  inLinkedWorktree,
   LOCK_PATH,
   holdsLock,
   breakLockRequested,

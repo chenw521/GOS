@@ -601,6 +601,9 @@ function defaultCliEntryArgs() {
 //   spawnRunner        (spec, {wallMs}) -> spawnSync shape (sync or promise)
 //   modelResolver      (slot) -> {model} override for the dispatch slots
 //   legRunner          (step, ctx) -> {ok, verdict} pinned-leg override
+//   stageExitRunner    (call) -> spawnSync shape for the script stage-exit
+//                      commit ({file, args, opts} call bag; default runs the
+//                      real child)
 //   tablePath          dispatch table file override (tests pin a fixture
 //                      copy and flip it mid-run)
 //   delivery           options bag for the SHIP publish leg: {subject, base,
@@ -2132,6 +2135,25 @@ async function drive(ctx) {
   }
 }
 
+// Guidance for a branch-landed refusal: the text after the
+// `gos: branch-landed` marker on the child's stderr — same line when the
+// marker carries a colon suffix, else the next non-empty line (the real
+// child renders the marker and the guidance on separate lines). No marker
+// line reads null, so a plain exit 4 never scores branch-landed.
+const BRANCH_LANDED_MARKER_RE = /^gos: branch-landed(?::\s*(.*))?$/;
+function branchLandedGuidance(stderrText) {
+  const lines = String(stderrText || '').split('\n');
+  const idx = lines.findIndex((l) => BRANCH_LANDED_MARKER_RE.test(l.trim()));
+  if (idx < 0) return null;
+  const sameLine = lines[idx].trim().match(BRANCH_LANDED_MARKER_RE);
+  if (sameLine && sameLine[1] && sameLine[1].trim()) return sameLine[1].trim();
+  for (let i = idx + 1; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (t) return t;
+  }
+  return '';
+}
+
 // One script-worker stage iteration (VERIFY): the dispatch plan's Class P
 // steps run as pinned legs and its Class S steps compose as fixed-argv
 // script spawns through the registered channel. No host is probed and no
@@ -2356,17 +2378,38 @@ async function scriptIteration(a) {
     [baselineEnvName]: baselineSha,
   };
   if (dirtyBaseline) childEnv.GOS_AUTO_DIRTY_BASELINE = dirtyBaseline;
+  const stageExitCall = {
+    file: defaultCliEntry(),
+    args: [...defaultCliEntryArgs(), 'commit', String(stage).toLowerCase()],
+    opts: { cwd: rootDir, env: childEnv, encoding: 'utf8', timeout: tp.wallSec * 1000 + 30000 },
+  };
+  const runStageExit = typeof opts.stageExitRunner === 'function'
+    ? opts.stageExitRunner
+    : (call) => spawnSync(call.file, call.args, call.opts);
   let child;
   try {
-    child = spawnSync(defaultCliEntry(), [...defaultCliEntryArgs(), 'commit', String(stage).toLowerCase()], {
-      cwd: rootDir, env: childEnv, encoding: 'utf8', timeout: tp.wallSec * 1000 + 30000,
-    });
+    child = runStageExit(stageExitCall);
   } catch (e) {
     child = { status: null, stdout: '', stderr: e instanceof Error ? e.message : String(e) };
   }
   try { store.removeSpawn(exitSpawnId, rootDir); } catch { /* gone */ }
   if (lockWritten) { try { fs.unlinkSync(lockFile); } catch { /* gone */ } }
   if (!child || child.status !== 0) {
+    const landedGuidance = child && child.status === 4
+      ? branchLandedGuidance(String((child && child.stderr) || ''))
+      : null;
+    if (landedGuidance != null) {
+      // Landed-branch refusal: the task stands on a branch that already
+      // reached its base, so the advance can never be legitimate again.
+      // The iteration stays uncounted (no recordOutcome), the breaker
+      // counters are untouched, and the run pauses for a human.
+      iter.signal = 'branch-landed';
+      iter.counted = false;
+      iter.detail = `advance commit refused branch-landed: ${landedGuidance}`.slice(0, 400);
+      const pause = { ok: false, status: 'paused', paused: true, reason: 'branch-landed', stage, iter };
+      if (landedGuidance) pause.guidance = { what: landedGuidance };
+      return { err: endWith(pause) };
+    }
     iter.signal = 'task-failed';
     iter.detail = `advance commit exited rc=${child ? child.status : 'none'}${String((child && child.stderr) || '').trim() ? ': ' + String(child.stderr).trim().slice(0, 240) : ''}`;
     iter.counted = true;

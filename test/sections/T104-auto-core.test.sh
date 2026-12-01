@@ -1694,6 +1694,89 @@ EOF
 C24_OUT="$(node run-c24.cjs 2>&1 | tail -n 1)"
 t104_eq "script-stage VERIFY runs zero-host; failing pinned legs score task-failed" "OK" "$C24_OUT"
 
+# ------------------------------------- branch-landed pause (stage exit) -----
+# A stage-exit child that refuses with the landed-branch contract (exit 4 and
+# the `gos: branch-landed` marker on stderr) pauses the run uncounted: the
+# iteration scores signal branch-landed with counted false, the breaker's
+# consecutive counter never moves, and the pause guidance carries the text
+# the child rendered after the marker. First over an injected stage-exit
+# runner, then over the real `gos commit` child on a fixture whose work
+# branch has already landed in its base.
+t104_case c24b
+mkdir -p .gos/task/p0 .gos/logs
+printf '# Spec\n\np0 auto spec\n' > .gos/task/p0/spec.md
+t104_state VERIFY 3 ',"spec_path":".gos/task/p0/spec.md","semantic":{"allowlist":["run-c24b.cjs"]}' > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const st=JSON.parse(fs.readFileSync(p,'utf8'));const {execSync}=require('child_process');st.task_head=execSync('git rev-parse HEAD').toString().trim();fs.writeFileSync(p,JSON.stringify(st,null,2));"
+cat > run-c24b.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const world = process.cwd();
+(async () => {
+  const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+  const probeRunner = () => { throw new Error('host probe must never run for a script stage'); };
+  store.create({ mode: 'on', rootDir: world, limits: { N: 3, K: 9, B: 9 } });
+  const spawnRunner = () => ({ status: 0, stdout: 'sections pass\n', stderr: '' });
+  const stageExitRunner = () => ({ status: 4, stdout: '', stderr: 'gos: branch-landed: branch \'work\' has landed in \'main\' — archive the task first with `gos archive`\n' });
+  const r1 = await loop.createLoop({
+    rootDir: world, host: 'opencode', env, maxIterations: 1, spawnRunner, probeRunner,
+    engineProbe: () => ({ engine: 'bwrap', version: '0.11.0' }),
+    legRunner: () => ({ ok: true, verdict: { ok: true, failures: [] } }),
+    stageExitRunner,
+  }).loop.run();
+  if (r1.ok !== false || r1.paused !== true || r1.reason !== 'branch-landed') problems.push('run did not pause branch-landed: ' + r1.status + '/' + r1.reason);
+  const it = r1.iter;
+  if (!it || it.signal !== 'branch-landed' || it.counted !== false) problems.push('iteration not branch-landed/uncounted: ' + JSON.stringify(it && it.signal) + '/' + JSON.stringify(it && it.counted));
+  if (!(r1.guidance && String(r1.guidance.what || '').includes('archive the task first'))) problems.push('guidance missing the marker text: ' + JSON.stringify(r1.guidance));
+  if (!r1.breaker || r1.breaker.consecutive !== 0) problems.push('breaker consecutive moved: ' + JSON.stringify(r1.breaker && r1.breaker.consecutive));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+C24B_OUT="$(node run-c24b.cjs 2>&1 | tail -n 1)"
+t104_eq "injected stage-exit exit 4 branch-landed pauses uncounted; consecutive untouched" "OK" "$C24B_OUT"
+
+t104_case c24c
+mkdir -p .gos/task/p0 .gos/logs
+printf '# Spec\n\np0 auto spec\n' > .gos/task/p0/spec.md
+T24C_R="$(git rev-parse HEAD)"
+git commit -q --allow-empty -m 'work stage commit'
+git checkout -q main
+git merge -q --no-ff -m 'merge work' work
+git checkout -q work
+t104_state VERIFY 3 ",\"spec_path\":\".gos/task/p0/spec.md\",\"semantic\":{\"allowlist\":[\"run-c24c.cjs\"]},\"work_branch\":{\"name\":\"work\",\"tip\":\"$T24C_R\",\"base\":\"main\",\"baseTip\":\"$T24C_R\",\"mode\":\"claimed\"}" > .gos/state.json
+node -e "const fs=require('fs');const p='.gos/state.json';const st=JSON.parse(fs.readFileSync(p,'utf8'));const {execSync}=require('child_process');st.task_head=execSync('git rev-parse HEAD').toString().trim();fs.writeFileSync(p,JSON.stringify(st,null,2));"
+cat > run-c24c.cjs <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const store = require(path.join(GR, 'bin/lib/ops/auto/store.cjs'));
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const problems = [];
+const world = process.cwd();
+(async () => {
+  const env = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+  const probeRunner = () => { throw new Error('host probe must never run for a script stage'); };
+  store.create({ mode: 'on', rootDir: world, limits: { N: 3, K: 9, B: 9 } });
+  const spawnRunner = () => ({ status: 0, stdout: 'sections pass\n', stderr: '' });
+  const r1 = await loop.createLoop({
+    rootDir: world, host: 'opencode', env, maxIterations: 1, spawnRunner, probeRunner,
+    engineProbe: () => ({ engine: 'bwrap', version: '0.11.0' }),
+    legRunner: () => ({ ok: true, verdict: { ok: true, failures: [] } }),
+  }).loop.run();
+  if (r1.ok !== false || r1.paused !== true || r1.reason !== 'branch-landed') problems.push('run did not pause branch-landed: ' + r1.status + '/' + r1.reason + (r1.detail ? ':' + String(r1.detail).slice(0, 160) : ''));
+  const it = r1.iter;
+  if (!it || it.signal !== 'branch-landed' || it.counted !== false) problems.push('iteration not branch-landed/uncounted: ' + JSON.stringify(it && it.signal) + '/' + JSON.stringify(it && it.counted));
+  if (!(r1.guidance && String(r1.guidance.what || '').includes('archive the task first'))) problems.push('guidance missing the marker text: ' + JSON.stringify(r1.guidance));
+  if (!r1.breaker || r1.breaker.consecutive !== 0) problems.push('breaker consecutive moved: ' + JSON.stringify(r1.breaker && r1.breaker.consecutive));
+  console.log(problems.length ? 'BAD ' + problems.join('; ') : 'OK');
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+C24C_OUT="$(node run-c24c.cjs 2>&1 | tail -n 1)"
+t104_eq "real stage-exit child on a landed branch pauses branch-landed uncounted" "OK" "$C24C_OUT"
+
 # ------------------------------------------- status surfaces case ----------
 # Dispatch view: auto status resolves the stage-dispatch table read-only and
 # prints one compact line per stage (worker form, profile, model slot, verb

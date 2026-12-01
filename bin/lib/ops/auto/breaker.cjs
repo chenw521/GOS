@@ -42,8 +42,11 @@ const FAILURE_CLASS_SET = new Set(FAILURE_CLASSES);
 
 // Adapter/host failure signals mapped onto the trip taxonomy. Signals set
 // to countsTowardN=false never touch the consecutive counter — the CI-watch
-// timeout is an external wait routed to a human disposition, and takeover
-// is a lock-family event recorded without a counter change.
+// timeout is an external wait routed to a human disposition, takeover
+// is a lock-family event recorded without a counter change, and a
+// branch-landed refusal pauses the loop for a human (the loop records no
+// outcome for it; the name is registered here without a class so classify
+// recognizes it).
 const SIGNALS = {
   'task-failed': { cls: 'task', countsTowardN: true },
   'rc0-no-advance': { cls: 'task', countsTowardN: true },
@@ -55,6 +58,7 @@ const SIGNALS = {
   'wall-timeout': { cls: 'timeout', countsTowardN: true },
   'idle-timeout': { cls: 'timeout', countsTowardN: true },
   'ci-watch-timeout': { cls: null, countsTowardN: false, disposition: 'unknown' },
+  'branch-landed': { cls: null, countsTowardN: false },
   takeover: { cls: 'takeover', countsTowardN: false, breakerRecordOnly: true },
 };
 
