@@ -2,15 +2,18 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "THINK",
+  "current_stage": "PLAN",
   "completed_stages": [
-    "INTENT"
+    "INTENT",
+    "THINK"
   ],
   "intent": {
     "summary": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class before structural work). Gate/commit class: #86 dig-closure-forged-anchor has no CLI exit, #84 plan Files brace groups are not expanded, #83 requirement claim does not mirror project requirements into task state, #77 truth verify --replay artifact gate mismatch, #74 gates forbid layer self-reference plus PCRE under POSIX ERE, #73 gos push deadlocks with its own commitlint pre-push guard, #72 stage auto-commit captures machine-local state. Routing class: #85 heterogeneous model routing unreachable for in-session subagent dispatch, #82 router complexity matrix routes the Lv3 profile into the Lv4 band. UX/workflow class: #76 headless init auto-confirms INTENT, #75 phase claim has no per-phase level entry, #97 no verb defers a decision in the task state (gos decision defer), #89 gos init coding form missing from the help registry.",
     "confirmed": true
   },
-  "approvals": {},
+  "approvals": {
+    "THINK": "2026-12-02T08:42:28.941Z"
+  },
   "spec_path": null,
   "plan_path": null,
   "project": true,
@@ -20,10 +23,361 @@
       "text": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class bef...",
       "phase": null,
       "level": 3
+    },
+    {
+      "id": "R-36",
+      "text": "Gate/commit class: the seven gate-and-commit papercuts (#86 #84 #83 #77 #74 #73 #72) are fixed with observable truths T1-T8",
+      "phase": "P28: quick-fix batch 2",
+      "status": "dropped"
+    },
+    {
+      "id": "R-37",
+      "text": "Routing class: heterogeneous model routing honesty with platform-decoupled projection (#85) and the router matrix recalibration (#82) land with truths T9-T10",
+      "phase": "P28: quick-fix batch 2",
+      "status": "active"
+    },
+    {
+      "id": "R-38",
+      "text": "UX/workflow class: headless intent gate (#76), per-phase claim level (#75), decision defer (#97) and the init coding help entry (#89) land with truths T11-T13 plus T2",
+      "phase": "P28: quick-fix batch 2",
+      "status": "active"
+    },
+    {
+      "id": "R-39",
+      "text": "Gate/commit class: the seven gate-and-commit papercuts (#86 #84 #83 #77 #74 #73 #72) are fixed with observable truths T1, T3-T8",
+      "phase": "P28: quick-fix batch 2",
+      "status": "active"
     }
   ],
-  "decisions": [],
-  "observable_truths": [],
+  "decisions": [
+    {
+      "id": "D-141",
+      "title": "Post-freeze decisions are legitimate: the forged-anchor check exempts decisions born after the freeze",
+      "rationale": "A1: forged leg exempts decisions born after the freeze (born_at > frozen_at, dug_sha hash pass); matches the stamp-missing leg's era test; pre-freeze tamper detection unchanged",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T02:33:57.121Z",
+      "dig": {
+        "command": "sed -n '2078,2135p' bin/lib/ops/gate.cjs && sed -n '315,325p' bin/lib/knowledge/decisions.cjs",
+        "output_excerpt": "if (frozenAt && d.dug_at > frozenAt) { failures.push(core.gateFail('dig-closure-forged-anchor'...)); } — decisions.cjs: d.dug_at = bornAt when dig evidence supplied",
+        "anchor": "bin/lib/ops/gate.cjs:2107"
+      },
+      "dug_at": "2026-12-02T02:33:57.121Z",
+      "dug_sha": "b4fa589ae735deb1f4c4e1262cc37774e6759af95ede26c3f11b9c23dd1d3891",
+      "deepen": "closed - verified era semantics precedent (stamp-missing leg gate.cjs:2100), the only freeze-stamp writer is a passing freeze check (gate.cjs:2028), and no decision rm verb exists so re-record is not an exit"
+    },
+    {
+      "id": "D-142",
+      "title": "Decision defer verb: a dedicated status moves decisions out of coverage scope",
+      "rationale": "B1: gos decision defer D-NN --to writes status=deferred plus defer_to/deferred_at; both coverage consumers skip deferred rows; defer refuses superseded rows and mirrors dual-store via decisionFind",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T02:35:55.391Z",
+      "dig": {
+        "command": "sed -n '60,75p' bin/lib/ops/gate.cjs; sed -n '985,996p' bin/lib/ops/gate.cjs; sed -n '330,340p' bin/lib/knowledge/decisions.cjs",
+        "output_excerpt": "uncovered = state.decisions.filter((d) => !covered.has(d.id)) — no status filter; uncoveredState = state.decisions.filter(d => !d.covered) — no status filter; tS.status = 'superseded' via decisionFind dual-store pattern",
+        "anchor": "bin/lib/ops/gate.cjs:66"
+      },
+      "dug_at": "2026-12-02T02:35:55.391Z",
+      "dug_sha": "decf11c386ae622b63f36e22bb75098d4bc33ec0e9be4c495249481eba02dee7",
+      "deepen": "closed - verified both coverage consumers lack status filtering and the supersede dual-store mirror precedent exists at decisions.cjs:334"
+    },
+    {
+      "id": "D-143",
+      "title": "Glob matcher gains brace expansion and directory prefix matching",
+      "rationale": "C1: globToRegex expands single-level brace groups and treats trailing-slash entries as descendant prefix matches; one dialect across plan Files, protect rules and allowlist; expansion count capped",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T05:57:46.709Z",
+      "dig": {
+        "command": "sed -n '319,323p' bin/lib/core/fsio.cjs; sed -n '123,130p' bin/lib/ops/gate.cjs",
+        "output_excerpt": "esc escapes braces/commas as literals; fileMatches = decl === f || core.globToRegex(decl).test(f) — no expansion, no prefix semantics",
+        "anchor": "bin/lib/core/fsio.cjs:319"
+      },
+      "dug_at": "2026-12-02T05:57:46.709Z",
+      "dug_sha": "aae9cfa9d6aa5a5b856790cf87940356854378a3a34476758e30d16bca97c6e8",
+      "deepen": "closed - counted the issue corpus (57 declared files misreported across 5 brace/directory shapes) and confirmed the matcher is shared by three consumers, making dialect forking the costlier path"
+    },
+    {
+      "id": "D-144",
+      "title": "Requirement claim mirrors project-only rows into task state",
+      "rationale": "D1: claim writes the row into state.requirements when it lives only in project.json, completing the mirror design documented in the add branch; rows already in state keep set-phase-only behavior",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T06:03:49.720Z",
+      "dig": {
+        "command": "sed -n '65,75p' bin/lib/knowledge/requirements.cjs; sed -n '120,135p' bin/lib/knowledge/requirements.cjs",
+        "output_excerpt": "claim prints success but writes nothing to state for a project-only row — sr undefined, only pr.phase set and saveProject; the add-branch comment declares the mirror design",
+        "anchor": "bin/lib/knowledge/requirements.cjs:70"
+      },
+      "dug_at": "2026-12-02T06:03:49.720Z",
+      "dug_sha": "75d3be3836b7382f54be42ce50ca3064a8256d6a474d3eb68160267d593d8d4d",
+      "deepen": "closed - verified claim performs dual-store lookup (state union project, same as drop) but one-sided writes, and add auto-assigns ids so it cannot backfill an existing R-NN"
+    },
+    {
+      "id": "D-145",
+      "title": "Replay materializes the cited artifact from captured stdout",
+      "rationale": "E1: with --artifact given and the file still absent after replay plus path validation, verify writes captured stdout there atomically; manual verify refuses when a cited artifact is missing",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T06:21:57.174Z",
+      "dig": {
+        "command": "sed -n '60,95p' bin/lib/knowledge/truth.cjs",
+        "output_excerpt": "artifact only stored as evidence.artifact_path — nothing writes the file; pre-check vets existing paths, comment says artifacts the command itself generates are vetted",
+        "anchor": "bin/lib/knowledge/truth.cjs:66"
+      },
+      "dug_at": "2026-12-02T06:21:57.174Z",
+      "dug_sha": "2c649f61a9af7c80ad69fa26a957f34057b27b253413cd02aafc815583f6a537",
+      "deepen": "closed - verified the receipt excerpt and the disk artifact are separate artifacts today (receipt written from stdout, file expected from the command), so stdout-sourced materialization keeps one evidence source"
+    },
+    {
+      "id": "D-146",
+      "title": "Forbid layer excludes its rule store and hard-fails PCRE atoms",
+      "rationale": "F1: forbid scans gain a pathspec exclude for .gos/gates.json; PCRE-only atoms (\\d \\w \\s \\b lookaheads) die at gate time with POSIX ERE translations listed — fail closed",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T06:31:27.782Z",
+      "dig": {
+        "command": "sed -n '1286,1297p' bin/lib/ops/gate.cjs",
+        "output_excerpt": "git grep -l -E pat -- dir with no exclusion; \\d is not a digit class under POSIX ERE so a security rule can silently never fire",
+        "anchor": "bin/lib/ops/gate.cjs:1293"
+      },
+      "dug_at": "2026-12-02T06:31:27.782Z",
+      "dug_sha": "b888877fcf91a1d1e456d9d8ae8949eab495d4c63e98841698dfaf51424ff65b",
+      "deepen": "closed - verified the rule store is a tracked file grep reaches and that translation (F3) cannot handle lookaheads, making loud refusal the only honest dialect boundary"
+    },
+    {
+      "id": "D-147",
+      "title": "gos push composes with the pre-push guard via scoped exemption env",
+      "rationale": "G1: the aggregate push call sets GOS_ALLOW_MAIN_PUSH=1 in its child env only; the hook's push-range checks keep running on the release path; hook copy that overstates CI enforcement is corrected",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T06:46:13.158Z",
+      "dig": {
+        "command": "sed -n '67,82p' hooks/pre-push; sed -n '218,226p' bin/lib/ops/push.cjs",
+        "output_excerpt": "hook rejects unless GOS_ALLOW_MAIN_PUSH=1 and its own failure text recommends gos push — circular; push.cjs issues a bare git push with no env",
+        "anchor": "bin/lib/ops/push.cjs:221"
+      },
+      "dug_at": "2026-12-02T06:46:13.158Z",
+      "dug_sha": "bbd9bbb8925f4a5f7161d137b44a22b85316433033dba29f840739a1999f49ad",
+      "deepen": "closed - verified the range checks execute on the allowed path (post-gate lines) so the exemption does not bypass subject lint, and hook-based shape detection (G2) has no reliable discriminator"
+    },
+    {
+      "id": "D-148",
+      "title": "Machine-local cache zone gains seeded ignore plus tracked-ness-respecting add guard",
+      "rationale": "H1: seed cache/ into .gos/.gitignore and guard the add sweep with pathspec exclude plus update-tracked re-add; state/task stay per-project via gos track; brownfield warns on a missing cache line",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T07:02:44.669Z",
+      "dig": {
+        "command": "cat .gos/.gitignore 2>/dev/null; sed -n '105p' bin/lib/ops/brownfield.cjs; git ls-files .gos/cache",
+        "output_excerpt": "BF_GITIGNORE_TEXT = .lock only; edges.lock lives under cache/ and freeze runs at commit time — a blanket exclude would strand tracked files under the zone",
+        "anchor": "bin/lib/ops/brownfield.cjs:105"
+      },
+      "dug_at": "2026-12-02T07:02:44.669Z",
+      "dug_sha": "f89b11bb1ec2ab9a6cf5ec3f8d37ca017ba1f6bcded0e337983125f69e3c5af6",
+      "deepen": "closed - verified the seed is the observed burn site (fresh repos missing cache exclude) and that the ruling behind tracked state/task makes full-machine-local seeding (H2) a per-project policy question the product must not pre-answer"
+    },
+    {
+      "id": "D-149",
+      "title": "Model routing projection via platform-decoupled adapter family",
+      "rationale": "I4-prime: config.json models map stays the single platform-neutral source; a projection adapter family renders managed agent definitions per host at setup; no-adapter hosts degrade to stderr announce",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T07:28:51.773Z",
+      "dig": {
+        "command": "ls bin/lib/ops/auto/adapters/; grep -n model: ~/.config/opencode/agents/code-reviewer.md",
+        "output_excerpt": "adapter family precedent (codex.cjs opencode.cjs registry.json); detectPlatforms covers opencode/codex/claude; installed code-reviewer.md carries model: inherit, drifting from profile changes",
+        "anchor": "bin/lib/ops/setup.cjs:14"
+      },
+      "dug_at": "2026-12-02T07:28:51.773Z",
+      "dug_sha": "6050279f3631884ee01339468252335b682609bfac46f23a44b6b27742c1c083",
+      "deepen": "closed - verified session dedup is dead code (session null hardcoded), the resolve-side fix joins this decision, and the installed agent-definition channel works today"
+    },
+    {
+      "id": "D-150",
+      "title": "Router matrix: structural Lv4 gate plus risk-primacy banding",
+      "rationale": "J1-plus: score route caps at Lv3, brownfield bonus dropped, gray-area wording aligned; risk floor and size ceiling separate risk signals from size signals",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T07:44:51.727Z",
+      "dig": {
+        "command": "sed -n '9,31p' skills/gos-router/reference/complexity-matrix.md; git log --follow --oneline skills/gos-router/reference/complexity-matrix.md",
+        "output_excerpt": "bands 15-22 Lv3 / 23+ Lv4 unchanged since genesis; documented Lv3 profile scores 23 (overflow); pure-size profile reaches 20 with zero High decisions while a small risky gate change scores 16",
+        "anchor": "skills/gos-router/reference/complexity-matrix.md:24"
+      },
+      "dug_at": "2026-12-02T07:44:51.727Z",
+      "dug_sha": "c931f3244e15ad9dfdc145f4a9f3f8fd6b6a979a5e2bbdeb376793e4a5f2d7c8",
+      "deepen": "closed - verified the matrix was never recalibrated since genesis, the wording conflict was born in one PR (3c463cd), zero level-4 task states exist in 71 archives and 34 phases, and mis-escalation cost is token-dimension per owner rulings"
+    },
+    {
+      "id": "D-151",
+      "title": "Headless intent gate: default unconfirmed, advance-verb enforcement",
+      "rationale": "K1: headless init leaves intent unconfirmed; commit intent refuses unconfirmed states; opt-in env serves runners with audited modes; phase claim keeps auto-confirm",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T07:49:19.577Z",
+      "dig": {
+        "command": "sed -n '32,60p' bin/lib/task/init.cjs; sed -n '139,142p' bin/lib/task/init.cjs; sed -n '183,190p' bin/lib/task/init.cjs",
+        "output_excerpt": "confirm-only two-step exists (D-34); one-shot with --confirm dies in both envs; headless auto-confirms at init and refuses the explicit flag; no gate reads intent.confirmed on advance",
+        "anchor": "bin/lib/task/init.cjs:187"
+      },
+      "dug_at": "2026-12-02T07:49:19.577Z",
+      "dug_sha": "ea9b6b37573c3848e79fb0f54d389cbc4be0dbcf38aa2611e8b7717a7fe47e65",
+      "deepen": "closed - verified the two-step machinery predates this fix and only the auto-confirm default plus the missing advance-time gate are defective; credential enforcement stays in P24 consent-gate lane"
+    },
+    {
+      "id": "D-152",
+      "title": "Phase claim gains per-phase level storage and advisory",
+      "rationale": "L1: phase add and claim accept --level stored per-phase defaulting to 3; claim builds the task at the phase level and prints a non-blocking advisory when no explicit level exists",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T07:50:11.440Z",
+      "dig": {
+        "command": "sed -n '251,253p' bin/lib/knowledge/phase.cjs",
+        "output_excerpt": "const fresh = core.defaultState(3, goal) — level 3 hard-coded at claim; fresh.intent.confirmed = true rides the same block",
+        "anchor": "bin/lib/knowledge/phase.cjs:252"
+      },
+      "dug_at": "2026-12-02T07:50:11.440Z",
+      "dug_sha": "1ea2fb06bee7658678113be32e10b6b554821c56d8788b512b727c5dcf9330c9",
+      "deepen": "closed - verified claim is on the auto-loop path (feral-spawn lesson family) making any interactive level confirmation a headless trap, and post-hoc init --force remains as the recovery lane"
+    },
+    {
+      "id": "D-153",
+      "title": "The init coding form is registered in the help registry",
+      "rationale": "The onboarding hint names the working gos init coding form while the help registry omits it; registering the form makes help and the registry agree",
+      "birth_phase": "P28: quick-fix batch 2",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-02T08:10:22.080Z",
+      "dig": {
+        "command": "grep -n coding bin/lib/task/init.cjs | head -3; grep -n headless bin/lib/nav/help.cjs | head -2",
+        "output_excerpt": "init.cjs dispatches the coding subform in its dispatcher; the help registry init section does not list the coding form",
+        "anchor": "bin/lib/task/init.cjs:40"
+      },
+      "dug_at": "2026-12-02T08:10:22.080Z",
+      "dug_sha": "c4e89ef93269bbf8a2933b673928eda0e25ccdadb0fadb7bb74c51c30b5ef4fa",
+      "deepen": "closed - verified the form is dispatched in code but absent from help and the registry constants"
+    }
+  ],
+  "observable_truths": [
+    {
+      "id": "T1",
+      "description": "A decision recorded after the THINK freeze no longer blocks commit build: the forged-anchor check exempts decisions born after the freeze while pre-freeze tampered anchors still fail",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T2",
+      "description": "gos decision defer moves a decision row out of coverage scope: commit build passes without the deferred row covered, decision list shows the deferred status",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T3",
+      "description": "Plan Files brace groups and trailing-slash directory entries match their descendant paths at commit build; the undeclared-diff-file false-positive class is gone",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T4",
+      "description": "gos requirement claim on a project-only requirement mirrors the row into task state; plan Covers referencing it passes commit build",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T5",
+      "description": "Replay verification materializes the cited artifact from captured stdout when absent, and manual verify refuses a cited-but-missing artifact up front",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T6",
+      "description": "Forbid rules no longer self-match the rule store and PCRE-only atoms die at gate time with POSIX ERE translations listed",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T7",
+      "description": "gos push composes with the commitlint pre-push hook: the aggregate lands while push-range checks still run; hook copy no longer overstates CI enforcement",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T8",
+      "description": "Fresh init seeds cache/ into .gos/.gitignore and the stage add sweep never stages untracked cache files even with the ignore line missing, while tracked cache files keep flowing",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T9",
+      "description": "Model routing is honest: resolve-model keeps the auto-loop JSON contract, detects the session model for the different-tier dedup, warns on stderr when a non-inherit tier cannot apply in-session, and setup projects managed agent definitions per detected platform from the config models map",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T10",
+      "description": "The router matrix routes the documented Lv3 profile into Lv3 with and without brownfield adjustment; Lv4 requires structural criteria; risk-floor and size-ceiling rules present; gray-area wording agrees across SKILL.md",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T11",
+      "description": "Headless init leaves intent unconfirmed and commit intent refuses to advance until confirmed, with an explicit opt-in env restoring scripted flows under audited modes",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T12",
+      "description": "Phase add and claim accept --level stored per-phase; a claimed task runs at its phase level; the advisory hint prints without blocking headless flows",
+      "verified": false,
+      "evidence": null
+    },
+    {
+      "id": "T13",
+      "description": "gos help init lists the coding form, help and registry agree",
+      "verified": false,
+      "evidence": null
+    }
+  ],
   "gaps": [],
   "phase_name": "P28: quick-fix batch 2",
   "task_head": "691fa6558b9963435bdc4a9af513b349b076682f",
@@ -33,5 +387,8 @@
       "at": "2026-12-02T01:59:32.524Z",
       "what": "claim"
     }
-  ]
+  ],
+  "spec_gate_version": 3,
+  "spec_sha256": "8133e82921ee2b5d928c756e92675f008caebf20aa75052eeffe172931de858c",
+  "dig_closure_frozen_at": "2026-12-02T08:43:35.284Z"
 }
