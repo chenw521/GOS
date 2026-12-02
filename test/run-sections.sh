@@ -169,6 +169,10 @@ trap runner_teardown EXIT
 # (CI green / local red). Sections that need the interactive path MUST `env -u GOS_HEADLESS`
 # (see -u-init : `script -qec` pty cases).
 export GOS_HEADLESS=1
+# Headless intent gate opt-in for the suite: sections that advance a task run
+# under the runner's confirmation; the unconfirmed default is exercised with
+# `env -u GOS_HEADLESS_CONFIRM` (see T35-u-init).
+export GOS_HEADLESS_CONFIRM=1
 # P15 /F10: sections pin en — locale-dependent output stays deterministic
 # regardless of the developer's environment (goldens live in section ).
 export GOS_LANG=en

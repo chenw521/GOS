@@ -14,7 +14,7 @@
   },
   "approvals": {
     "THINK": "2026-12-02T08:42:28.941Z",
-    "PLAN": "2026-12-02T09:37:08.777Z"
+    "PLAN": "2026-12-02T09:39:35.973Z"
   },
   "spec_path": null,
   "plan_path": null,
@@ -380,7 +380,14 @@
       "evidence": null
     }
   ],
-  "gaps": [],
+  "gaps": [
+    {
+      "id": "G-1796204347259",
+      "type": "major",
+      "description": "Fluid back to PLAN: declare the section-runner export under T18 and move the hook-master copy fix to a post-SHIP commit (hooks/** is never a task file)",
+      "status": "open"
+    }
+  ],
   "phase_name": "P28: quick-fix batch 2",
   "task_head": "691fa6558b9963435bdc4a9af513b349b076682f",
   "task_head_history": [
@@ -648,6 +655,7 @@
           "R-38"
         ],
         "files": [
+          "test/run-sections.sh",
           "test/sections/T63-cli-wiring.test.sh",
           "test/sections/T36-callgraph.test.sh",
           "test/sections/fixtures/dogfood/build.sh"

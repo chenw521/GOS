@@ -24,8 +24,10 @@ session at wave boundaries, never by a parallel worker:
 2. `test/run-sections.sh` is the harness every worker runs sections
    through (bash reads scripts incrementally). Its one edit —
    `export GOS_HEADLESS_CONFIRM=1` beside the `GOS_HEADLESS=1` anchor —
-   is made by the main session BEFORE wave 4 dispatch (old code ignores
-   the variable, so landing it early is a no-op).
+   is landed by the main session BEFORE wave 1 dispatch (no concurrent
+   section run exists then; old code ignores the variable, so landing it
+   early is a no-op) and is DECLARED under T18 so the diff-hit gate sees
+   it. Workers never edit the runner; T18 verifies the line is present.
 3. `census.json` / `bash test/pack-check.sh`: pack-check flags every
    untracked (`??`) file under a `git:true` census entry, so it is
    evaluated by the main session after `git add` of the wave's declared
@@ -34,14 +36,15 @@ session at wave boundaries, never by a parallel worker:
 4. After wave 5 aggregation the main session runs the full suite once
    (`bash test/run-sections.sh`) and diagnoses any red section from
    `.gos/cache/section-runs/<ts>.log` + `run-manifest.json`.
-5. At the wave 1 boundary the main session owns the hook master edit —
-   the plan validator refuses `hooks/**` as a declared task file (hook
-   tampering surface), and the single-point committer is the sanctioned
-   owner: in the tracked master `hooks/pre-push.sh` replace
-   `CI gates the merge` with `subject pre-checked by the squash lint`
-   (`! grep -q "CI gates the merge" hooks/pre-push.sh`), then refresh the
-   installed copy with `node bin/gos.cjs setup --commitlint` so the
-   correction reaches real pushes.
+5. The hook master copy correction (`hooks/pre-push.sh`: replace
+   `CI gates the merge` with `subject pre-checked by the squash lint`)
+   is a main-session commit AFTER `commit ship` and BEFORE the pull
+   request — `hooks/**` is never a task file (the plan validator refuses
+   it as a tampering surface, so it cannot be declared for the diff-hit
+   gate), and every prior `hooks/*.sh` edit landed exactly this way: a
+   standalone branch commit squash-merged by the PR, which makes it part
+   of the same change on main. Then refresh the installed copy with
+   `node bin/gos.cjs setup --commitlint`.
 
 ## Decision Inventory
 
@@ -224,12 +227,12 @@ session at wave boundaries, never by a parallel worker:
 - **Done when**: `grep -n "function checkPlanCoversRequirements" bin/lib/ops/gate.cjs` matches AND `grep -n "checkPlanCoversRequirements" bin/lib/task/commit.cjs` matches AND `bash test/run-sections.sh T4` passes: claim on a project-only row writes the row into state with the project status; a `dropped` project row mirrors as `dropped`; a row already in state gets phase-only (project status NOT copied over) AND `bash test/run-sections.sh T61` passes: a plan Covers citing a requirement absent from both stores refuses `commit plan` with `plan-covers-ghost-requirement`; after `requirement claim` the same plan commits; after `stage back plan` a NEW ghost Covers is caught (stale-snapshot regression); an uncovered decision does NOT block `commit plan` through this leg
 - **Depends on**: none
 
-#### T18: headless-gate section migrations and fixture updates
+#### T18: headless-gate section migrations, runner export and fixture updates
 - **Covers**: D-151, R-38
-- **Files**: test/sections/T63-cli-wiring.test.sh, test/sections/T36-callgraph.test.sh, test/sections/fixtures/dogfood/build.sh
-- **Read first**: test/sections/T63-cli-wiring.test.sh (inline headless init), test/sections/T36-callgraph.test.sh (line 224 comment), test/sections/fixtures/dogfood/build.sh (line 279 `headless-auto` fixture), test/sections/T35-u-negative.test.sh (line 13 anchor assertion)
-- **Approach**: T63 inline headless init case asserts the opt-in mode name; T36 comment names the runner's opt-in export instead of "auto-confirms"; the dogfood fixture's `confirmation.mode` becomes `headless-auto-optin`. Section-scoped Done-when only — the full-suite sweep is the main session's post-wave-5 step (Wave Protocol item 4), which also exercises `gos section run` through `sectionChildEnv`.
-- **Done when**: `[ "$(grep -rn "headless-auto\"" test/sections/fixtures | wc -l)" = 0 ]` AND `bash test/run-sections.sh T63` passes AND `bash test/run-sections.sh T36` passes AND `bash test/run-sections.sh T136` passes (the dogfood fixture consumer)
+- **Files**: test/run-sections.sh, test/sections/T63-cli-wiring.test.sh, test/sections/T36-callgraph.test.sh, test/sections/fixtures/dogfood/build.sh
+- **Read first**: test/run-sections.sh (165–175 — the `GOS_HEADLESS=1` anchor and the opt-in export landed by the main session before wave 1), test/sections/T35-u-negative.test.sh (line 13 anchor assertion), test/sections/T63-cli-wiring.test.sh (inline headless init), test/sections/T36-callgraph.test.sh (line 224 comment), test/sections/fixtures/dogfood/build.sh (line 279 `headless-auto` fixture)
+- **Approach**: verify the runner carries `export GOS_HEADLESS_CONFIRM=1` beside its `GOS_HEADLESS=1` anchor with a one-line comment (landed pre-wave-1 by the main session; this task owns the declaration and the check, never a concurrent edit of a script other workers execute). T63 inline headless init case asserts the opt-in mode name; T36 comment names the runner's opt-in export instead of "auto-confirms"; the dogfood fixture's `confirmation.mode` becomes `headless-auto-optin`. Section-scoped Done-when only — the full-suite sweep is the main session's post-wave-5 step (Wave Protocol item 4), which also exercises `gos section run` through `sectionChildEnv`.
+- **Done when**: `grep -q "^export GOS_HEADLESS_CONFIRM=1" test/run-sections.sh` AND `[ "$(grep -rn "headless-auto\"" test/sections/fixtures | wc -l)" = 0 ]` AND `bash test/run-sections.sh T63` passes AND `bash test/run-sections.sh T36` passes AND `bash test/run-sections.sh T136` passes (the dogfood fixture consumer)
 - **Depends on**: T16
 
 ## Observable Truths
