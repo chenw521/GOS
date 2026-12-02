@@ -2,17 +2,19 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "PLAN",
+  "current_stage": "BUILD",
   "completed_stages": [
     "INTENT",
-    "THINK"
+    "THINK",
+    "PLAN"
   ],
   "intent": {
     "summary": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class before structural work). Gate/commit class: #86 dig-closure-forged-anchor has no CLI exit, #84 plan Files brace groups are not expanded, #83 requirement claim does not mirror project requirements into task state, #77 truth verify --replay artifact gate mismatch, #74 gates forbid layer self-reference plus PCRE under POSIX ERE, #73 gos push deadlocks with its own commitlint pre-push guard, #72 stage auto-commit captures machine-local state. Routing class: #85 heterogeneous model routing unreachable for in-session subagent dispatch, #82 router complexity matrix routes the Lv3 profile into the Lv4 band. UX/workflow class: #76 headless init auto-confirms INTENT, #75 phase claim has no per-phase level entry, #97 no verb defers a decision in the task state (gos decision defer), #89 gos init coding form missing from the help registry.",
     "confirmed": true
   },
   "approvals": {
-    "THINK": "2026-12-02T08:42:28.941Z"
+    "THINK": "2026-12-02T08:42:28.941Z",
+    "PLAN": "2026-12-02T09:37:08.777Z"
   },
   "spec_path": null,
   "plan_path": null,
@@ -390,5 +392,275 @@
   ],
   "spec_gate_version": 3,
   "spec_sha256": "8133e82921ee2b5d928c756e92675f008caebf20aa75052eeffe172931de858c",
-  "dig_closure_frozen_at": "2026-12-02T08:43:35.284Z"
+  "dig_closure_frozen_at": "2026-12-02T08:43:35.284Z",
+  "plan_snapshot": {
+    "tasks": [
+      {
+        "id": "T1",
+        "covers": [
+          "D-141",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/ops/gate.cjs",
+          "test/sections/T122-dig-closure-floor.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T2",
+        "covers": [
+          "D-143",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/core/fsio.cjs",
+          "test/sections/T140-glob-matcher.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T3",
+        "covers": [
+          "D-150",
+          "R-37"
+        ],
+        "files": [
+          "skills/gos-router/reference/complexity-matrix.md",
+          "skills/gos-router/SKILL.md"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T4",
+        "covers": [
+          "D-142",
+          "R-38"
+        ],
+        "files": [
+          "bin/lib/knowledge/decisions.cjs",
+          "bin/lib/core/state.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "test/sections/T142-decision-defer.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T5",
+        "covers": [
+          "D-147",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/ops/push.cjs",
+          "test/sections/T76-aggregate-push.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T6",
+        "covers": [
+          "D-145",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/knowledge/truth.cjs",
+          "test/sections/T86-truth-replay-surface.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T7",
+        "covers": [
+          "D-149",
+          "R-37"
+        ],
+        "files": [
+          "bin/lib/ops/model-projection.cjs",
+          "bin/lib/ops/setup.cjs",
+          "test/sections/T141-model-projection.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T8",
+        "covers": [
+          "D-143",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/ops/gate.cjs",
+          "bin/lib/task/plansnap.cjs",
+          "test/sections/T140-glob-matcher.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T9",
+        "covers": [
+          "D-148",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/ops/gitseed.cjs",
+          "bin/lib/ops/brownfield.cjs",
+          "bin/lib/task/init.cjs",
+          "test/sections/T143-cache-zone-guard.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T10",
+        "covers": [
+          "D-149",
+          "R-37"
+        ],
+        "files": [
+          "bin/lib/ops/config.cjs",
+          "skills/gos-router/reference/tool-mapping.md",
+          "skills/gos-build/prompts/implementer.md",
+          "skills/gos-think/prompts/red-team-attacker.md",
+          "skills/gos-review/prompts/code-quality-reviewer.md",
+          "skills/gos-review/prompts/spec-reviewer.md",
+          "skills/gos-review/agents/code-reviewer.md",
+          "test/sections/T141-model-projection.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T11",
+        "covers": [
+          "D-152",
+          "R-38"
+        ],
+        "files": [
+          "bin/lib/knowledge/phase.cjs",
+          "bin/lib/core/state.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "skills/gos-project/SKILL.md",
+          "test/sections/T37-phase-ux.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T12",
+        "covers": [
+          "D-142",
+          "R-38"
+        ],
+        "files": [
+          "bin/lib/ops/gate.cjs",
+          "bin/lib/nav/status.cjs",
+          "bin/lib/task/context.cjs",
+          "bin/lib/nav/cmds.cjs",
+          "test/sections/T142-decision-defer.test.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T13",
+        "covers": [
+          "D-148",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/task/commit.cjs",
+          "test/sections/T143-cache-zone-guard.test.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T14",
+        "covers": [
+          "D-153",
+          "R-38"
+        ],
+        "files": [
+          "bin/lib/core/state.cjs",
+          "bin/lib/nav/help.cjs",
+          "test/sections/T100-navigator.test.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T15",
+        "covers": [
+          "D-146",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/ops/gate.cjs",
+          "templates/gates/gates.json",
+          "test/sections/T67-gates-trust.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T16",
+        "covers": [
+          "D-151",
+          "R-38"
+        ],
+        "files": [
+          "bin/lib/task/init.cjs",
+          "bin/lib/task/commit.cjs",
+          "bin/lib/nav/help.cjs",
+          "bin/lib/nav/status.cjs",
+          "bin/lib/ops/section.cjs",
+          "bin/lib/core/locales/en.cjs",
+          "bin/lib/core/locales/zh.cjs",
+          "skills/gos-project/reference/new-project.md",
+          "test/sections/T35-u-init.test.sh",
+          "test/sections/T35-u-status.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T17",
+        "covers": [
+          "D-144",
+          "R-39",
+          "R-36"
+        ],
+        "files": [
+          "bin/lib/knowledge/requirements.cjs",
+          "bin/lib/ops/gate.cjs",
+          "bin/lib/task/commit.cjs",
+          "test/sections/T4-requirement.test.sh",
+          "test/sections/T61-gate-wiring.test.sh"
+        ],
+        "wave": 5
+      },
+      {
+        "id": "T18",
+        "covers": [
+          "D-151",
+          "R-38"
+        ],
+        "files": [
+          "test/sections/T63-cli-wiring.test.sh",
+          "test/sections/T36-callgraph.test.sh",
+          "test/sections/fixtures/dogfood/build.sh"
+        ],
+        "wave": 5
+      }
+    ],
+    "audit": [],
+    "meta": {
+      "waveValidation": {
+        "ok": true,
+        "waves": 5
+      }
+    }
+  }
 }
