@@ -14,7 +14,7 @@
   },
   "approvals": {
     "THINK": "2026-12-02T08:42:28.941Z",
-    "PLAN": "2026-12-02T09:39:35.973Z"
+    "PLAN": "2026-12-02T09:43:30.063Z"
   },
   "spec_path": null,
   "plan_path": null,
@@ -386,6 +386,12 @@
       "type": "major",
       "description": "Fluid back to PLAN: declare the section-runner export under T18 and move the hook-master copy fix to a post-SHIP commit (hooks/** is never a task file)",
       "status": "open"
+    },
+    {
+      "id": "G-1796204580608",
+      "type": "major",
+      "description": "Fluid back to PLAN: auto wave driver cannot resolve phase-claimed spec paths (workers.cjs specPathIn) — blocks the first auto BUILD on a phase-claimed task; add T19",
+      "status": "open"
     }
   ],
   "phase_name": "P28: quick-fix batch 2",
@@ -491,6 +497,18 @@
           "bin/lib/ops/model-projection.cjs",
           "bin/lib/ops/setup.cjs",
           "test/sections/T141-model-projection.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T19",
+        "covers": [
+          "R-01"
+        ],
+        "files": [
+          "bin/lib/ops/auto/workers.cjs",
+          "test/sections/T108-auto-wave-contracts.test.sh",
+          "test/sections/T46-module-structure.test.sh"
         ],
         "wave": 1
       },

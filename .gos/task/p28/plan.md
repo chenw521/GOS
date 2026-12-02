@@ -2,13 +2,16 @@
 
 > **Date**: 2026-12-02 | **Based on spec**: .gos/task/p28/spec.md
 
-Eighteen tasks in five waves. Every task is one vertical slice of one
-decision. Wave membership is file-disjoint: no two tasks in the same wave
-edit the same file (parallel executors share one worktree). `gate.cjs` is
-touched by four tasks (T1, T8, T12, T15, T17) and therefore appears once
-per wave; `commit.cjs` by two (T16, T17); `init.cjs` by one per wave (T9,
-T16); the locale tables by three (T4, T11, T16); `state.cjs` COMMANDS /
-enums by three (T4, T11, T14); `status.cjs` by two (T12, T16); `help.cjs`
+Nineteen tasks in five waves: the thirteen spec decisions plus one
+plan-time discovery (T19 — the auto wave driver could not enter BUILD on
+this phase-claimed task; found at the first `auto run`, fixed before wave
+1 because the loop needs it to start). Every task is one vertical slice of
+one decision. Wave membership is file-disjoint: no two tasks in the same
+wave edit the same file (parallel executors share one worktree). `gate.cjs`
+is touched by five tasks (T1, T8, T12, T15, T17) and therefore appears
+once per wave; `commit.cjs` by two (T16, T17); `init.cjs` by one per wave
+(T9, T16); the locale tables by three (T4, T11, T16); `state.cjs` COMMANDS
+/ enums by three (T4, T11, T14); `status.cjs` by two (T12, T16); `help.cjs`
 by two (T14, T16).
 
 ## Wave Protocol (main-session owned — workers never touch these)
@@ -64,7 +67,7 @@ session at wave boundaries, never by a parallel worker:
 
 ## Requirement Claims
 
-- [x] R-01: thirteen daily-friction papercuts (umbrella intent) → T1–T18
+- [x] R-01: thirteen daily-friction papercuts (umbrella intent) → T1–T19 (T19: the auto wave driver's phase-claimed spec path defect, found at the first auto run)
 - [x] R-36 / R-39: gate/commit class (#86 #84 #83 #77 #74 #73 #72) → T1, T2, T5, T6, T8, T13, T15, T17
 - [x] R-37: routing class (#85 #82) → T3, T7, T10
 - [x] R-38: UX/workflow class (#76 #75 #97 #89) → T4, T11, T12, T14, T16, T18
@@ -137,6 +140,14 @@ session at wave boundaries, never by a parallel worker:
 - **Read first**: bin/lib/ops/setup.cjs (`detectPlatforms` 14–24, the code-reviewer auto-link 101–111, `cmdTeardown` 392–396), bin/lib/ops/config.cjs (`MODEL_PROFILES` 11–18, `module.exports =` at 310 — a reassignment, so a cycle yields half-built exports), bin/lib/ops/auto/adapters/registry.cjs (adapter registry precedent), skills/gos-review/agents/code-reviewer.md
 - **Approach**: new module requiring only core (never config.cjs — config will require it in T10): `PROJECTION_ADAPTERS` (`opencode` only: agents dir = `<OPENCODE_CONFIG_DIR or ~/.config/opencode>/agents`), `detectProjectionHosts({ home, env })` by config-dir existence (no spawn probes), `projectionReachable(host)`, and `project({ home, env, skillsSrc, resolveModel })` where `resolveModel(agent) → { model, tier }` is INJECTED by setup.cjs (which already holds `sibConfig`) — the module stays leaf-shaped. For the `code-reviewer` agent: render the shipped master with `model: <resolved>` and a `<!-- gos:managed -->` marker line. Target absent → write; target is a regular file carrying the marker → re-render, printing `stale model` when the previous `model:` line differed; target is a SYMLINK pointing at the shipped master (the pre-projection install shape) → unlink, then render (product-owned, not user-owned); target is a regular file without the marker → never written, one notice. `cmdSetup` replaces the auto-link block with `project(...)`; hosts without an adapter print the unreachable notice. `cmdTeardown` unlinks marker-bearing rendered agent files. claude is announced unreachable. Create T141 with the projection legs (fake HOME + `OPENCODE_CONFIG_DIR`).
 - **Done when**: `grep -n "gos:managed" bin/lib/ops/model-projection.cjs` matches AND `! grep -q "symlinkOrJunction(agentSrc" bin/lib/ops/setup.cjs` AND `! grep -q "require('./config.cjs')" bin/lib/ops/model-projection.cjs` AND `node -e "process.exit(require('./bin/lib/ops/model-projection.cjs').projectionReachable('claude')===false?0:1)"` exits 0 AND `bash test/run-sections.sh T141` passes under `HOME=$T141_DIR/home`: `setup` renders `agents/code-reviewer.md` with the marker and the strong model; a legacy symlink to the shipped master is replaced by the rendered file; a user-owned file (no marker) is byte-identical after re-run; a managed file with a stale model is re-rendered with the `stale model` line; `teardown` removes the managed file
+- **Depends on**: none
+
+#### T19: auto wave driver resolves phase-claimed spec paths (first auto BUILD on a claimed phase)
+- **Covers**: R-01
+- **Files**: bin/lib/ops/auto/workers.cjs, test/sections/T108-auto-wave-contracts.test.sh, test/sections/T46-module-structure.test.sh
+- **Read first**: bin/lib/ops/auto/workers.cjs (`readStateJson` 954, `specPathIn` 961–969, `frozenDrift` 1100–1112, `entryFrozenProblem` 1283–1291), bin/lib/core/state.cjs (`currentTaskId` 866–880, `specPathOf` 917–922), test/sections/T108-auto-wave-contracts.test.sh (case map)
+- **Approach**: landed by the main session BEFORE wave 1 — the loop cannot enter BUILD without it (the first `auto run` paused at entry with `spec sha mismatch — the spec file changed under the frozen spec_sha256` while the spec was byte-identical to the frozen hash). Root cause: `phase claim` never writes `spec_path`/`task_id` (identity derives from `phase_name`), and `specPathIn` consulted only those two fields — so every phase-claimed task resolved to `null` and read as a mismatch. Fix: `specPathIn` mirrors `core.currentTaskId` in place — `spec_path` wins, else `task_id`/`task.id`, else the phase code from `phase_name` under the whitelist regex, else the `task_head` prefix — and the convention path is `<root>/.gos/task/<id>/spec.md` (the old `task/<id>` branch lacked the `.gos/` segment). Regression case in T108: a phase-claimed state with a matching `spec_sha256` → `frozenDrift` null; a tampered spec → the mismatch verdict; a `task_head`-only state resolves too. T46 EXPECT drift declared for the wave driver's function delta.
+- **Done when**: `grep -n "phase_name" bin/lib/ops/auto/workers.cjs` matches inside `specPathIn` AND `bash test/run-sections.sh T108` passes with the phase-claimed case AND `bash test/run-sections.sh T46` passes
 - **Depends on**: none
 
 ### Wave 2 (depends on Wave 1)
