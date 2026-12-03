@@ -316,9 +316,48 @@ function worktreeContentHash(root) {
   } catch { return null; }
 }
 
+// Brace expansion for glob entries: a single top-level {...,} group fans out
+// to one pattern per alternative; sibling groups chain through the recursion.
+// A brace inside a group body and an expansion past the 64-pattern cap are
+// refused loudly — no literal fallback.
+function expandGlobBraces(g) {
+  const s = String(g);
+  const start = s.indexOf('{');
+  if (start === -1) return [s];
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < s.length; i++) {
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (end === -1) return [s];
+  const body = s.slice(start + 1, end);
+  if (body.includes('{')) throw new Error('nested brace groups are not supported');
+  const out = [];
+  for (const alt of body.split(',')) {
+    out.push(...expandGlobBraces(s.slice(0, start) + alt + s.slice(end + 1)));
+    if (out.length > 64) throw new Error('brace expansion overflow');
+  }
+  return out;
+}
+
+// glob matcher: brace-expanded entries, each compiled to an anchored regex.
+// A trailing slash on the WHOLE entry means "this directory and everything
+// under it" (prefix match); a bare name stays exact. A throw from expansion
+// dies — every consumer (allowlist, protect, diff-hit) fails closed through
+// this one matcher.
 function globToRegex(g) {
-  const esc = g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*').replace(/\?/g, '[^/]');
-  return new RegExp(`^${esc}$`);
+  let expanded;
+  try { expanded = expandGlobBraces(String(g)); }
+  catch (e) { die(e.message); }
+  const regexes = expanded.map((p) => {
+    let body = p;
+    let tail = '$';
+    if (body.endsWith('/')) { body = body.replace(/\/+$/, ''); tail = '/'; }
+    const esc = body.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*').replace(/\?/g, '[^/]');
+    return new RegExp(`^${esc}${tail}`);
+  });
+  return { test: (f) => regexes.some((re) => re.test(String(f))) };
 }
 
 function shellQ(s) { return `'${String(s).replace(/'/g, `'\\''`)}'`; }
@@ -510,6 +549,7 @@ module.exports = {
   ask,
   globMatch,
   globToRegex,
+  expandGlobBraces,
   shellQ,
   gateCmd,
   gateFail,

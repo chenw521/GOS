@@ -10,6 +10,31 @@ const core = require('../core/index.cjs');
 
 const TRUTH_RECEIPTS_PATH = core.resolvePath('truth_receipts');
 
+// Zones replay may materialize: the cited artifact absent after a verified
+// run is written from captured stdout (archive is census-audited history —
+// excluded; non-zone paths keep the refuse-up-front semantics).
+const MATERIALIZE_ZONES = ['.gos/cache/', '.gos/logs/'];
+
+// Atomic stdout materialization: temp file in the destination directory +
+// rename; the parent directory is created as needed and the temp file is
+// unlinked when the write or rename fails. The caller refuses non-regular
+// targets (directory/symlink) before reaching here.
+function materializeArtifact(absPath, stdout) {
+  try {
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    const tmp = path.join(path.dirname(absPath), `.${path.basename(absPath)}.tmp${process.pid}-${Date.now()}`);
+    try {
+      fs.writeFileSync(tmp, stdout, 'utf8');
+      fs.renameSync(tmp, absPath);
+    } catch (e) {
+      try { fs.unlinkSync(tmp); } catch { /* temp never landed or already gone */ }
+      throw e;
+    }
+  } catch (e) {
+    core.die(`truth verify --replay: materializing the cited artifact failed: ${e.message}`);
+  }
+}
+
 function truthNextId(state) {
   let max = 0;
   for (const t of state.observable_truths || []) {
@@ -131,6 +156,18 @@ function cmdTruth(args) {
       if (!hit) {
         core.die(`truth verify --replay: no stdout line hits a required feature (count/path/KV; synthetic exit-code|status keys are vetoed)${String(stdout).trim() ? '' : ' — stdout empty'} [B-1/R2-6]`);
       }
+      // Materialize a cited machine-local artifact the run did not create:
+      // the file lands byte-equal to the captured stdout so the evidence is
+      // re-checkable without re-running the command. A non-regular target
+      // (directory/symlink) refuses; non-zone absent paths keep the
+      // refuse-up-front contract in validateEvidenceObject below.
+      if (artifact !== null) {
+        const abs = path.resolve(repoRoot, artifact);
+        let st = null;
+        try { st = fs.lstatSync(abs); } catch { /* absent — the materialize case */ }
+        if (st && !st.isFile()) core.die(`truth verify --replay: ${artifact} exists and is not a regular file (directory/symlink) — refuse to write over it`);
+        if (!st && MATERIALIZE_ZONES.some((z) => artifact.startsWith(z))) materializeArtifact(abs, stdout);
+      }
       const commandStr = JSON.stringify(argv);
       const ev = { command: commandStr, output_excerpt: hit, artifact_path: artifact, replay: true };
       const evErr = core.validateEvidenceObject(ev, repoRoot);
@@ -145,7 +182,17 @@ function cmdTruth(args) {
       return;
     }
 
-    // manual mode (default): three-element validation, no execution, manual:true flag
+    // manual mode (default): three-element validation, no execution, manual:true
+    // flag. A cited artifact that does not exist dies before validation — the
+    // evidence would be unverifiable on this tree; the cure is writing the
+    // file, or citing a machine-local zone path and letting --replay
+    // materialize it from captured stdout.
+    if (artifact !== null) {
+      const abs = path.resolve(repoRoot, artifact);
+      let regular = false;
+      try { regular = fs.lstatSync(abs).isFile(); } catch { /* absent */ }
+      if (!regular) core.die(`truth verify: cited artifact ${artifact} does not exist on this tree — write the file first, or cite a ${MATERIALIZE_ZONES.join(' / ')} path and verify with --replay (replay materializes the artifact from captured stdout)`);
+    }
     const ev = { command, output_excerpt: excerpt, artifact_path: artifact, manual: true };
     const evErr = core.validateEvidenceObject(ev, repoRoot);
     if (evErr) core.die(`truth verify: ${evErr}`);
@@ -180,6 +227,7 @@ function cmdTruth(args) {
   console.log('  verify <id> --command <c> --excerpt <e> --artifact <a> (tracked or machine-local zone)   manual evidence');
   console.log('  verify <id> --replay --command \'<JSON argv>\' --artifact <a> (tracked or machine-local zone)   execute & capture stdout');
   console.log('                                              [--timeout <ms>]  exec budget 1..600000 (default 30000)');
+  console.log('                                              an absent .gos/cache/ or .gos/logs/ artifact is materialized from captured stdout');
 }
 
 Object.assign(module.exports, {

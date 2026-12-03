@@ -772,6 +772,8 @@ module.exports = {
   'milestone.closeClassNullPhase': 'null-phase——随历史擦除',
   'milestone.closeClassGhost': 'ghost 阶段引用——随历史擦除',
   'milestone.closeClassDropped': 'dropped——随历史擦除',
+  'decision.deferred': '✓ {id} 已推迟 → {to}——覆盖类消费者将跳过它（撤销：`{cmd:decision} defer {id} --undo`）',
+  'decision.undone': '✓ {id} 已恢复为 open（defer_to / deferred_at 已移除）',
   'milestone.closeClassParkedOwned': 'parked-owned——按原样结转',
   'milestone.closeClassPendingOwned': 'pending-owned——按原样结转',
   'milestone.closeClassInitOwned': 'init-owned——项目 init 期诞生，按原样结转',

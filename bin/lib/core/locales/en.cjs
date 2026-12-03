@@ -779,6 +779,8 @@ module.exports = {
   'milestone.closeClassNullPhase': 'null-phase — wiped with history',
   'milestone.closeClassGhost': 'ghost phase ref — wiped with history',
   'milestone.closeClassDropped': 'dropped — wiped with history',
+  'decision.deferred': '✓ {id} deferred → {to} — coverage consumers skip it (revoke: `{cmd:decision} defer {id} --undo`)',
+  'decision.undone': '✓ {id} restored to open (defer_to / deferred_at removed)',
   'milestone.closeClassParkedOwned': 'parked-owned — carried verbatim',
   'milestone.closeClassPendingOwned': 'pending-owned — carried verbatim',
   'milestone.closeClassInitOwned': 'init-owned — born at project init, carried verbatim',

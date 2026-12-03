@@ -2072,7 +2072,10 @@ function digFloorFreezeCheck(state, specText) {
 // object - a mismatch is evidence swapped after recording; a recorded
 // deepen line must sit in its closed state. Records without dug_at
 // predate the closure era and grandfather with a loud advisory, never
-// silently.
+// silently. A post-freeze dug_at is legitimate when the record itself was
+// born after the freeze (born_at > freeze) and its evidence hash is
+// intact; a post-freeze dug_at without a born_at stamp cannot prove
+// closure-era birth and fails as born-at-missing.
 // ---------------------------------------------------------------------------
 
 function digClosureFailures(state) {
@@ -2109,11 +2112,21 @@ function digClosureFailures(state) {
     }
     stamped++;
     if (frozenAt && d.dug_at > frozenAt) {
-      failures.push(core.gateFail('dig-closure-forged-anchor', {
-        verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} - forged-post-freeze anchor`,
-        evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
-        fix: 're-record the decision with a fresh dig before the next freeze - dug_at is not back-fillable by hand',
-      }));
+      const bornAfterFreeze = typeof d.born_at === 'string' && d.born_at > frozenAt;
+      const evidenceIntact = d.dig !== undefined && typeof d.dug_sha === 'string' && d.dug_sha === knowledge.digObjectSha(d.dig);
+      if (!bornAfterFreeze && typeof d.born_at !== 'string') {
+        failures.push(core.gateFail('dig-closure-born-at-missing', {
+          verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} but carries no born_at - a post-freeze record must prove it was born inside the closure era`,
+          evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
+          fix: 're-record the decision with a fresh dig before the next freeze - the stamp pair is not back-fillable by hand',
+        }));
+      } else if (!(bornAfterFreeze && evidenceIntact)) {
+        failures.push(core.gateFail('dig-closure-forged-anchor', {
+          verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} - forged-post-freeze anchor`,
+          evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
+          fix: 're-record the decision with a fresh dig before the next freeze - dug_at is not back-fillable by hand',
+        }));
+      }
     }
     if (d.dug_sha === undefined) {
       if (d.dig !== undefined) {

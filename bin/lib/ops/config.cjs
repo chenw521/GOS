@@ -307,4 +307,4 @@ function cmdConfig(args) {
   console.log('Usage: gos config models [show | profile <name> | set <agent> <model>] | gos config changelog-path <repo-relative .md path>');
 }
 
-module.exports = { MODEL_NAME_RE, SEMANTIC_RUNTIME, loadConfig, saveConfig, resolveSemanticTier, probeModels, cmdResolveModel, cmdConfig };
+module.exports = { MODEL_NAME_RE, MODEL_PROFILES, SEMANTIC_RUNTIME, loadConfig, saveConfig, resolveSemanticTier, probeModels, cmdResolveModel, cmdConfig };

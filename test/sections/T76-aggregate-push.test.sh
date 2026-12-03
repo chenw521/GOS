@@ -234,6 +234,23 @@ else
 fi
 assert_eq "core.hooksPath stays hooks" "hooks" "$(git config --get core.hooksPath)"
 
+# --- .12b: gos push composes with the installed guard via the scoped child env
+# The aggregate channel carries GOS_ALLOW_MAIN_PUSH inside its own push child
+# only — no manually exported env, and the caller's environment stays clean.
+printf '# Changelog\n\n## [Unreleased]\n\n- feat: scoped env regression case (R-39) [2026-12-03]\n' > CHANGELOG.md
+git add CHANGELOG.md && git commit -q --no-verify -m "docs: scoped-env changelog entry" || exit 1
+echo scoped > scoped.txt && git add scoped.txt && git commit -q --no-verify -m "feat: scoped env regression content" || exit 1
+set +e; OUT=$(env -u GOS_ALLOW_MAIN_PUSH node "$GOS" push --message "feat(ops): scoped env regression case" 2>&1); RC=$?; set -e
+assert_exit "gos push succeeds on a hooked repo without a manually exported env" 0 "$RC"
+assert_contains "aggregate channel prints the scoping audit line" "aggregate channel: GOS_ALLOW_MAIN_PUSH scoped to this push child only" "$OUT"
+git fetch -q origin
+assert_eq "remote main advanced to the aggregate" "$(git rev-parse 'HEAD^{tree}')" "$(git rev-parse 'origin/main^{tree}')"
+if env | grep -q '^GOS_ALLOW_MAIN_PUSH='; then
+  echo "  ✗ caller environment was polluted by the aggregate push"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ caller environment stays clean (no exported escape var)"; PASS=$((PASS+1))
+fi
+
 # --- .13: aggregate-guard range rules (CI parity inside the sandbox)
 GUARD="$GOS_ROOT/test/checks/aggregate-guard.sh"
 GBASE=$(git rev-parse HEAD)

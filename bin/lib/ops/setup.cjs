@@ -98,16 +98,24 @@ function cmdSetup(args) {
     }
   }
   console.log(`\n${installed} platform(s) configured${localPath ? ' (local dev mode)' : ''}.`);
-  // Auto-seed the REVIEW subagent definition for platforms with an agents
-  // directory convention (opencode). Codex/Claude consume it via the skill.
-  const agentSrc = path.join(skillsSrc, 'gos-review', 'agents', 'code-reviewer.md');
-  if (fs.existsSync(agentSrc)) {
-    const ocAgentsDir = path.join(process.env.OPENCODE_CONFIG_DIR || path.join(home, '.config', 'opencode'), 'agents');
-    try {
-      fs.mkdirSync(ocAgentsDir, { recursive: true });
-      core.symlinkOrJunction(agentSrc, path.join(ocAgentsDir, 'code-reviewer.md'), true);
-      console.log('✓ code-reviewer agent: auto-linked (REVIEW subagent dispatch ready)');
-    } catch { /* non-fatal: the prompt template in skills/gos-review/prompts/ still works */ }
+  // Model routing projection: render the REVIEW subagent definition with the
+  // resolved model into each reachable host's agents directory. The shipped
+  // master in skills/ stays the template (model: inherit); the installed copy
+  // is what dispatch reads. Unreachable hosts print the notice inside project().
+  const sibProjection = require('./model-projection.cjs');
+  const resolveModel = (agent) => {
+    const cfg = sibConfig.loadConfig();
+    const profile = cfg.model_profile || 'team';
+    const override = (cfg.models || {})[agent];
+    if (override && sibConfig.MODEL_NAME_RE.test(override)) return { tier: 'pinned', model: override };
+    const tier = sibConfig.MODEL_PROFILES[agent] ? (sibConfig.MODEL_PROFILES[agent][profile] || 'inherit') : 'inherit';
+    const r = sibConfig.resolveSemanticTier(tier);
+    return { tier, model: r.model };
+  };
+  try {
+    sibProjection.project({ home, env: process.env, skillsSrc, resolveModel });
+  } catch (e) {
+    console.log(`⚠ model projection: ${e.message}`);
   }
   // Interactive onboarding (TTY only; non-interactive keeps defaults)
   if (process.stdin.isTTY && !args.includes('--no-onboard')) {
@@ -391,7 +399,6 @@ function cmdTeardown() {
   const links = [
     path.join(process.env.OPENCODE_CONFIG_DIR || path.join(home, '.config/opencode'), 'skills', 'gos'),
     path.join(process.env.OPENCODE_CONFIG_DIR || path.join(home, '.config/opencode'), 'commands', 'gos'),
-    path.join(process.env.OPENCODE_CONFIG_DIR || path.join(home, '.config/opencode'), 'agents', 'code-reviewer.md'),
     path.join(home, '.agents', 'skills', 'gos'),
     ...GOS_SKILL_NAMES.map(s => path.join(home, '.claude', 'skills', s)),
   ];
@@ -402,6 +409,12 @@ function cmdTeardown() {
       if (st.isSymbolicLink()) { fs.unlinkSync(l); removed++; }
     } catch { /* not present */ }
   }
+  // Rendered projection files: marker-bearing regular files and legacy
+  // symlinks to the shipped master are product-owned — user-owned copies and
+  // alien symlinks survive (the sweep lives in the projection module).
+  try {
+    removed += require('./model-projection.cjs').removeProjectionArtifacts({ home, env: process.env, skillsSrc: core.SKILLS_DIR });
+  } catch { /* projection never ran — nothing to sweep */ }
   console.log(`✓ Removed ${removed} symlink(s). (Clone/npm package untouched — uninstall via npm if desired.)`);
 }
 
