@@ -1160,6 +1160,50 @@ t108_contains "crashed wave still adopted from store evidence" "ADOPT[adopted:" 
 t108_contains "planted wave-2 marker inert" "W2[not-started]" "$C16_OUT"
 t108_contains "deny-stamped crash start unattributable" "DENY[unattributable]" "$C16_OUT"
 
+# ---------------------------------------------------------------- C17 --
+echo "C17: phase-claimed task identity (no spec_path, no task_id) resolves the spec under .gos/task/<phase-code>"
+cat > "$T108_DIR/c17.cjs" <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const L = require(path.join(process.env.T108_DIR, 't108-lib.cjs'));
+const workers = L.workers;
+const problems = [];
+if (typeof workers.specPathIn !== 'function' || typeof workers.frozenDrift !== 'function') {
+  console.log('C17-BAD specPathIn/frozenDrift not exported');
+  process.exit(1);
+}
+const root = path.join(process.env.T108_DIR, 'c17-root');
+const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const frozen = { tasks: [] };
+fs.mkdirSync(path.join(root, '.gos', 'task', 'p28'), { recursive: true });
+fs.writeFileSync(path.join(root, '.gos', 'task', 'p28', 'spec.md'), '# claimed spec\n');
+const claimed = { current_stage: 'BUILD', phase_name: 'P28: quick-fix batch 2', plan_snapshot: { tasks: [] }, spec_sha256: sha('# claimed spec\n') };
+const want = path.join(root, '.gos', 'task', 'p28', 'spec.md');
+const got = workers.specPathIn(root, claimed);
+if (got !== want) problems.push('phase-claimed spec path ' + got + ' (want ' + want + ')');
+const fresh = workers.frozenDrift(frozen, root, claimed);
+if (fresh !== null) problems.push('phase-claimed state with matching spec sha read as drift: ' + fresh);
+fs.writeFileSync(path.join(root, '.gos', 'task', 'p28', 'spec.md'), '# tampered spec\n');
+const drift = workers.frozenDrift(frozen, root, claimed);
+if (!drift || !/spec sha mismatch/.test(drift)) problems.push('tampered spec not reported: ' + drift);
+fs.writeFileSync(path.join(root, '.gos', 'task', 'p28', 'spec.md'), '# claimed spec\n');
+const headOnly = { current_stage: 'BUILD', task_head: '691fa6558b9963435bdc4a9af513b349b076682f', plan_snapshot: { tasks: [] } };
+if (workers.specPathIn(root, headOnly) !== path.join(root, '.gos', 'task', '691fa655', 'spec.md')) problems.push('task_head-only identity not resolved to .gos/task/<head8>/spec.md');
+const hostile = { current_stage: 'BUILD', phase_name: '../evil: x', plan_snapshot: { tasks: [] } };
+if (workers.specPathIn(root, hostile) !== null) problems.push('traversal-shaped phase code resolved a path');
+const tidState = { current_stage: 'BUILD', task_id: 'fx', plan_snapshot: { tasks: [] } };
+if (workers.specPathIn(root, tidState) !== path.join(root, 'task', 'fx', 'spec.md')) problems.push('task_id convention changed');
+const explicit = { current_stage: 'BUILD', spec_path: '.gos/task/p28/spec.md', plan_snapshot: { tasks: [] } };
+if (workers.specPathIn(root, explicit) !== want) problems.push('spec_path override not honored');
+console.log(problems.length ? 'C17-BAD ' + problems.join('; ') : 'C17-OK');
+console.log('PATH[' + path.relative(root, got) + ']');
+EOF
+C17_OUT="$(node "$T108_DIR/c17.cjs" 2>&1)"; RC=$?
+t108_exit "phase-claimed identity probe runs clean" "0" "$RC"
+t108_contains "phase-claimed spec resolves; matching sha is not drift; tampered spec still is" "C17-OK" "$C17_OUT"
+t108_contains "resolved path pinned" "PATH[.gos/task/p28/spec.md]" "$C17_OUT"
+
 echo "--- T108 summary: $PASS passed, $FAIL failed ---"
 if [ "$FAIL" -gt 0 ]; then exit 1; fi
 exit 0

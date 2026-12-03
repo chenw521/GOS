@@ -956,16 +956,27 @@ function readStateJson(rootDir) {
   catch { return null; }
 }
 
-// Spec file path anchored at this repo root (state.spec_path override wins,
-// else the task/<id>/spec.md convention).
+// Spec file path anchored at this repo root: state.spec_path (absolute or
+// repo-relative) wins, then task_id / task.id under task/<id>/spec.md, then
+// the identity core.currentTaskId derives — the phase code of a
+// "P28: title"-shaped phase_name, else the task_head prefix — under
+// .gos/task/<id>/spec.md (a phase-claimed state carries neither spec_path
+// nor task_id). Null when no id is derivable; the caller reads that as drift.
 function specPathIn(rootDir, state) {
   if (!state) return null;
   if (typeof state.spec_path === 'string' && state.spec_path) {
     return path.isAbsolute(state.spec_path) ? state.spec_path : path.join(rootDir, state.spec_path);
   }
   const tid = state.task_id || (state.task && state.task.id);
-  if (typeof tid !== 'string' || !tid) return null;
-  return path.join(rootDir, 'task', tid, 'spec.md');
+  if (typeof tid === 'string' && tid) return path.join(rootDir, 'task', tid, 'spec.md');
+  const pn = String(state.phase_name || '');
+  if (pn.includes(':')) {
+    const code = pn.split(':')[0].trim().toLowerCase();
+    if (code && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(code)) return path.join(rootDir, '.gos', 'task', code, 'spec.md');
+  }
+  const th = String(state.task_head || '');
+  if (/^[0-9a-f]{8,40}$/i.test(th)) return path.join(rootDir, '.gos', 'task', th.slice(0, 8), 'spec.md');
+  return null;
 }
 
 // Group the frozen snapshot's tasks by wave, ascending. A snapshot whose
@@ -1805,6 +1816,8 @@ module.exports = {
   wavePromptSourceHash,
   renderWavePrompt,
   ensureWavePromptRecorded,
+  specPathIn,
+  frozenDrift,
   runWaveDispatch,
   reconcileWaves,
 };
