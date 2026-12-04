@@ -2,17 +2,22 @@
 
 > **Date**: 2026-12-02 | **Based on spec**: .gos/task/p28/spec.md
 
-Nineteen tasks in five waves: the thirteen spec decisions plus one
-plan-time discovery (T19 — the auto wave driver could not enter BUILD on
+Twenty tasks in five waves: the thirteen spec decisions plus two
+plan-time discoveries (T19 — the auto wave driver could not enter BUILD on
 this phase-claimed task; found at the first `auto run`, fixed before wave
-1 because the loop needs it to start). Every task is one vertical slice of
+1 because the loop needs it to start; T20 — three small papercuts surfaced
+by the same run, folded in at wave 3). Every task is one vertical slice of
 one decision. Wave membership is file-disjoint: no two tasks in the same
 wave edit the same file (parallel executors share one worktree). `gate.cjs`
 is touched by five tasks (T1, T8, T12, T15, T17) and therefore appears
 once per wave; `commit.cjs` by two (T16, T17); `init.cjs` by one per wave
 (T9, T16); the locale tables by three (T4, T11, T16); `state.cjs` COMMANDS
 / enums by three (T4, T11, T14); `status.cjs` by two (T12, T16); `help.cjs`
-by two (T14, T16).
+by two (T14, T16); `config.cjs` by two (T10, T20); `phase.cjs` by two
+(T11, T20). The design-bearing remainder of the same run — the over-broad
+`rm -rf /` deny entry, the missing held-wave clear verb, out-of-repo
+evidence and store cleanup — is tracked outside this batch as #99, #100
+and #101.
 
 ## Wave Protocol (main-session owned — workers never touch these)
 
@@ -67,7 +72,7 @@ session at wave boundaries, never by a parallel worker:
 
 ## Requirement Claims
 
-- [x] R-01: thirteen daily-friction papercuts (umbrella intent) → T1–T19 (T19: the auto wave driver's phase-claimed spec path defect, found at the first auto run)
+- [x] R-01: thirteen daily-friction papercuts (umbrella intent) → T1–T20 (T19: the auto wave driver's phase-claimed spec path defect; T20: model-id heuristics, paused-run detail line, claimed-state path pinning — both found at the first auto run)
 - [x] R-36 / R-39: gate/commit class (#86 #84 #83 #77 #74 #73 #72) → T1, T2, T5, T6, T8, T13, T15, T17
 - [x] R-37: routing class (#85 #82) → T3, T7, T10
 - [x] R-38: UX/workflow class (#76 #75 #97 #89) → T4, T11, T12, T14, T16, T18
@@ -209,6 +214,14 @@ session at wave boundaries, never by a parallel worker:
 - **Approach**: `COMMANDS.init.subs` gains `coding`; `usage` gains `| coding`; `desc` mentions the coding-standards seed; `cmdHelp` init block already prints a `git:` line — add a sibling `coding:   gos init coding seeds the coding-standards book set (no task state)`.
 - **Done when**: `node bin/gos.cjs help init | grep -c "coding"` ≥ 3 AND `node bin/gos.cjs help --json | grep -c '"coding"'` ≥ 1 AND `bash test/run-sections.sh T100` passes with a case asserting dispatcher/registry agreement: `gos init coding` is in `COMMANDS.init.subs` and in the rendered help
 - **Depends on**: none
+
+#### T20: model-id heuristics, paused-run detail line, claimed-state path pinning
+- **Covers**: R-01
+- **Files**: bin/lib/ops/config.cjs, bin/lib/ops/auto/cli.cjs, bin/lib/knowledge/phase.cjs, test/sections/T141-model-projection.test.sh, test/sections/T123-auto-detach.test.sh, test/sections/T37-phase-ux.test.sh
+- **Read first**: bin/lib/ops/config.cjs (`probeModels` heuristics, lines 178–181), bin/lib/ops/auto/cli.cjs (run report rendering, lines 578–593), bin/lib/knowledge/phase.cjs (claim write block, lines 249–273), bin/lib/core/state.cjs (`currentTaskId` 866–880, `pinTaskPaths`), test/sections/T123-auto-detach.test.sh (the injected-run harness)
+- **Approach**: (a) `probeModels` applies the strong/fast heuristics to the MODEL ID only — the segment after the last `/` — never to the provider segment (today `pro` matches a provider named `prov`, so `prov/fast-1` resolves as the strong model); T141 gains a leg with provider `prov` resolving strong to `prov/strong-9.5`. (b) `auto run`'s report rendering prints `report.detail` as one bounded line (first line, at most 400 codepoints) beside the guidance block, so the matched deny pattern and the denied command reach `.gos/logs/auto-run-*.log` (today only the report JSON carries them); T123 injects a paused report carrying a `detail` and asserts the printed line. (c) `phase claim` calls `core.pinTaskPaths(fresh)` after `fresh.phase_name` is set, so a claimed state carries `spec_path`/`plan_path` like an init-created one (the root cause behind T19's consumer-side fix); T37 gains a leg asserting `spec_path` is `.gos/task/<phase-code>/spec.md` on a claimed state. The over-broad `rm -rf /` deny entry and the held-wave clear verb are NOT in this task (#99, #100).
+- **Done when**: `bash test/run-sections.sh T141` passes the `prov` leg AND `grep -q "report.detail" bin/lib/ops/auto/cli.cjs` AND `bash test/run-sections.sh T123` passes the detail-line case AND `grep -q "pinTaskPaths(fresh)" bin/lib/knowledge/phase.cjs` AND `bash test/run-sections.sh T37` passes the `spec_path` leg AND `bash test/run-sections.sh T87` still passes
+- **Depends on**: T10, T11
 
 ### Wave 4 (depends on Wave 3; main session lands the runner export before dispatch)
 

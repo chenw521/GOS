@@ -14,7 +14,7 @@
   },
   "approvals": {
     "THINK": "2026-12-02T08:42:28.941Z",
-    "PLAN": "2026-12-02T09:43:30.063Z"
+    "PLAN": "2026-12-04T03:46:03.829Z"
   },
   "spec_path": null,
   "plan_path": null,
@@ -392,6 +392,12 @@
       "type": "major",
       "description": "Fluid back to PLAN: auto wave driver cannot resolve phase-claimed spec paths (workers.cjs specPathIn) — blocks the first auto BUILD on a phase-claimed task; add T19",
       "status": "open"
+    },
+    {
+      "id": "G-1796355777480",
+      "type": "major",
+      "description": "Fluid back to PLAN: fold three plan-time papercuts into T20 (model-id heuristics, paused-run detail line, claimed-state path pinning) — found during the first auto run; #99 #100 #101 track the design-bearing remainder",
+      "status": "open"
     }
   ],
   "phase_name": "P28: quick-fix batch 2",
@@ -613,6 +619,21 @@
           "bin/lib/core/state.cjs",
           "bin/lib/nav/help.cjs",
           "test/sections/T100-navigator.test.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T20",
+        "covers": [
+          "R-01"
+        ],
+        "files": [
+          "bin/lib/ops/config.cjs",
+          "bin/lib/ops/auto/cli.cjs",
+          "bin/lib/knowledge/phase.cjs",
+          "test/sections/T141-model-projection.test.sh",
+          "test/sections/T123-auto-detach.test.sh",
+          "test/sections/T37-phase-ux.test.sh"
         ],
         "wave": 3
       },
