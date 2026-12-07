@@ -9,7 +9,7 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 
 | family | count |
 |:--|:--|
-| calls (② call sites → cmd anchors) | 853 |
+| calls (② call sites → cmd anchors) | 857 |
 | contracts (③ contract-string consumers) | 89 |
 | switch (④case↔cmdXxx) | 39 |
 | testof (⑤ section annotations → cmd) | 176 |
@@ -554,93 +554,94 @@ graph TD
   n378["test/sections/T140-glob-matcher.test.sh"]
   n379["test/sections/T141-model-projection.test.sh"]
   n380["test/sections/T142-decision-defer.test.sh"]
-  n381["test/sections/T16-truth.test.sh"]
-  n382["test/sections/T17-semantic-engine.test.sh"]
-  n383["test/sections/T18-f1-gate-lessons.test.sh"]
-  n384["test/sections/T19-mounting.test.sh"]
-  n385["test/sections/T2-project.test.sh"]
-  n386["test/sections/T20-map-scan.test.sh"]
-  n387["test/sections/T21-map-closure.test.sh"]
-  n388["test/sections/T22-map-gate-impact.test.sh"]
-  n389["test/sections/T23-concerns.test.sh"]
-  n390["test/sections/T24-map-contracts.test.sh"]
-  n391["test/sections/T25-map-selfcheck.test.sh"]
-  n392["test/sections/T26-nav-hints.test.sh"]
-  n393["test/sections/T27-archive-slug.test.sh"]
-  n394["test/sections/T28-router-state-first.test.sh"]
-  n395["test/sections/T29-command-registry.test.sh"]
-  n396["test/sections/T3-decision.test.sh"]
-  n397["test/sections/T30-map-edges.test.sh"]
-  n398["test/sections/T31-map-gate.test.sh"]
-  n399["test/sections/T32-map-render.test.sh"]
-  n400["test/sections/T33-map-manifest.test.sh"]
-  n401["test/sections/T34-map-tsection.test.sh"]
-  n402["test/sections/T35-codemap-coverage.test.sh"]
-  n403["test/sections/T35-u-closure-summary.test.sh"]
-  n404["test/sections/T35-u-init.test.sh"]
-  n405["test/sections/T35-u-status.test.sh"]
-  n406["test/sections/T36-callgraph.test.sh"]
-  n407["test/sections/T37-phase-ux.test.sh"]
-  n408["test/sections/T38-annotation-extensions.test.sh"]
-  n409["test/sections/T39-render-park.test.sh"]
-  n410["test/sections/T4-requirement.test.sh"]
-  n411["test/sections/T41-paths-cmd.test.sh"]
-  n412["test/sections/T42-context-paths.test.sh"]
-  n413["test/sections/T43-orphan-gate.test.sh"]
-  n414["test/sections/T45-ship-transaction.test.sh"]
-  n415["test/sections/T47-module-require-direction.test.sh"]
-  n416["test/sections/T48-byname-tiers.test.sh"]
-  n417["test/sections/T49-baseline-c4.test.sh"]
-  n418["test/sections/T5-guard.test.sh"]
-  n419["test/sections/T50-archive-transaction.test.sh"]
-  n420["test/sections/T51-commit-guard.test.sh"]
-  n421["test/sections/T52-gitseed-render.test.sh"]
-  n422["test/sections/T54-changelog-add.test.sh"]
-  n423["test/sections/T55-changelog-lint.test.sh"]
-  n424["test/sections/T56-init-git.test.sh"]
-  n425["test/sections/T57-archive-single-track.test.sh"]
-  n426["test/sections/T6-brownfield.test.sh"]
-  n427["test/sections/T60-commitlint-hook.test.sh"]
-  n428["test/sections/T61-gate-wiring.test.sh"]
-  n429["test/sections/T63-cli-wiring.test.sh"]
-  n430["test/sections/T64-context-template-paths.test.sh"]
-  n431["test/sections/T65-allowlist-product.test.sh"]
-  n432["test/sections/T66-census-reconcile.test.sh"]
-  n433["test/sections/T67-gates-trust.test.sh"]
-  n434["test/sections/T68-section-run.test.sh"]
-  n435["test/sections/T69-init-coding.test.sh"]
-  n436["test/sections/T7-render.test.sh"]
-  n437["test/sections/T70-feedback-cmds.test.sh"]
-  n438["test/sections/T71-phase-amend-reposlug.test.sh"]
-  n439["test/sections/T72-lessons-json.test.sh"]
-  n440["test/sections/T73-gate-evidence.test.sh"]
-  n441["test/sections/T74-i18n.test.sh"]
-  n442["test/sections/T75-blast.test.sh"]
-  n443["test/sections/T76-aggregate-push.test.sh"]
-  n444["test/sections/T77-gitseed-neveroverwrite.test.sh"]
-  n445["test/sections/T78-registry-brownfield.test.sh"]
-  n446["test/sections/T8-phase-archive.test.sh"]
-  n447["test/sections/T80-brownfield-adopt.test.sh"]
-  n448["test/sections/T81-brownfield-handoff.test.sh"]
-  n449["test/sections/T82-brownfield-edges.test.sh"]
-  n450["test/sections/T83-delta-decisions.test.sh"]
-  n451["test/sections/T87-config-twolayer.test.sh"]
-  n452["test/sections/T88-autorender.test.sh"]
-  n453["test/sections/T89-changelog-path.test.sh"]
-  n454["test/sections/T9-contract.test.sh"]
-  n455["test/sections/T90-projectmd-gate.test.sh"]
-  n456["test/sections/T91-ledger-reconcile.test.sh"]
-  n457["test/sections/T92-logs-cmd.test.sh"]
-  n458["test/sections/T94-schemav4.test.sh"]
-  n459["test/sections/T95-repo-id-guard.test.sh"]
-  n460["test/sections/T96-lang-boundary.test.sh"]
-  n461["test/sections/T97-gap-migrate.test.sh"]
-  n462["test/sections/T98a-track-core.test.sh"]
-  n463["test/sections/T98b-track-txn.test.sh"]
-  n464["test/sections/T99-gate-flip-leg.test.sh"]
-  n465["test/sections/fixtures/dogfood/build.sh"]
-  n466["test/sections/fixtures/dogfood/seed-notes.md"]
-  n467["test/sections/fixtures/dogfood/seed-store.sh"]
+  n381["test/sections/T143-cache-zone-guard.test.sh"]
+  n382["test/sections/T16-truth.test.sh"]
+  n383["test/sections/T17-semantic-engine.test.sh"]
+  n384["test/sections/T18-f1-gate-lessons.test.sh"]
+  n385["test/sections/T19-mounting.test.sh"]
+  n386["test/sections/T2-project.test.sh"]
+  n387["test/sections/T20-map-scan.test.sh"]
+  n388["test/sections/T21-map-closure.test.sh"]
+  n389["test/sections/T22-map-gate-impact.test.sh"]
+  n390["test/sections/T23-concerns.test.sh"]
+  n391["test/sections/T24-map-contracts.test.sh"]
+  n392["test/sections/T25-map-selfcheck.test.sh"]
+  n393["test/sections/T26-nav-hints.test.sh"]
+  n394["test/sections/T27-archive-slug.test.sh"]
+  n395["test/sections/T28-router-state-first.test.sh"]
+  n396["test/sections/T29-command-registry.test.sh"]
+  n397["test/sections/T3-decision.test.sh"]
+  n398["test/sections/T30-map-edges.test.sh"]
+  n399["test/sections/T31-map-gate.test.sh"]
+  n400["test/sections/T32-map-render.test.sh"]
+  n401["test/sections/T33-map-manifest.test.sh"]
+  n402["test/sections/T34-map-tsection.test.sh"]
+  n403["test/sections/T35-codemap-coverage.test.sh"]
+  n404["test/sections/T35-u-closure-summary.test.sh"]
+  n405["test/sections/T35-u-init.test.sh"]
+  n406["test/sections/T35-u-status.test.sh"]
+  n407["test/sections/T36-callgraph.test.sh"]
+  n408["test/sections/T37-phase-ux.test.sh"]
+  n409["test/sections/T38-annotation-extensions.test.sh"]
+  n410["test/sections/T39-render-park.test.sh"]
+  n411["test/sections/T4-requirement.test.sh"]
+  n412["test/sections/T41-paths-cmd.test.sh"]
+  n413["test/sections/T42-context-paths.test.sh"]
+  n414["test/sections/T43-orphan-gate.test.sh"]
+  n415["test/sections/T45-ship-transaction.test.sh"]
+  n416["test/sections/T47-module-require-direction.test.sh"]
+  n417["test/sections/T48-byname-tiers.test.sh"]
+  n418["test/sections/T49-baseline-c4.test.sh"]
+  n419["test/sections/T5-guard.test.sh"]
+  n420["test/sections/T50-archive-transaction.test.sh"]
+  n421["test/sections/T51-commit-guard.test.sh"]
+  n422["test/sections/T52-gitseed-render.test.sh"]
+  n423["test/sections/T54-changelog-add.test.sh"]
+  n424["test/sections/T55-changelog-lint.test.sh"]
+  n425["test/sections/T56-init-git.test.sh"]
+  n426["test/sections/T57-archive-single-track.test.sh"]
+  n427["test/sections/T6-brownfield.test.sh"]
+  n428["test/sections/T60-commitlint-hook.test.sh"]
+  n429["test/sections/T61-gate-wiring.test.sh"]
+  n430["test/sections/T63-cli-wiring.test.sh"]
+  n431["test/sections/T64-context-template-paths.test.sh"]
+  n432["test/sections/T65-allowlist-product.test.sh"]
+  n433["test/sections/T66-census-reconcile.test.sh"]
+  n434["test/sections/T67-gates-trust.test.sh"]
+  n435["test/sections/T68-section-run.test.sh"]
+  n436["test/sections/T69-init-coding.test.sh"]
+  n437["test/sections/T7-render.test.sh"]
+  n438["test/sections/T70-feedback-cmds.test.sh"]
+  n439["test/sections/T71-phase-amend-reposlug.test.sh"]
+  n440["test/sections/T72-lessons-json.test.sh"]
+  n441["test/sections/T73-gate-evidence.test.sh"]
+  n442["test/sections/T74-i18n.test.sh"]
+  n443["test/sections/T75-blast.test.sh"]
+  n444["test/sections/T76-aggregate-push.test.sh"]
+  n445["test/sections/T77-gitseed-neveroverwrite.test.sh"]
+  n446["test/sections/T78-registry-brownfield.test.sh"]
+  n447["test/sections/T8-phase-archive.test.sh"]
+  n448["test/sections/T80-brownfield-adopt.test.sh"]
+  n449["test/sections/T81-brownfield-handoff.test.sh"]
+  n450["test/sections/T82-brownfield-edges.test.sh"]
+  n451["test/sections/T83-delta-decisions.test.sh"]
+  n452["test/sections/T87-config-twolayer.test.sh"]
+  n453["test/sections/T88-autorender.test.sh"]
+  n454["test/sections/T89-changelog-path.test.sh"]
+  n455["test/sections/T9-contract.test.sh"]
+  n456["test/sections/T90-projectmd-gate.test.sh"]
+  n457["test/sections/T91-ledger-reconcile.test.sh"]
+  n458["test/sections/T92-logs-cmd.test.sh"]
+  n459["test/sections/T94-schemav4.test.sh"]
+  n460["test/sections/T95-repo-id-guard.test.sh"]
+  n461["test/sections/T96-lang-boundary.test.sh"]
+  n462["test/sections/T97-gap-migrate.test.sh"]
+  n463["test/sections/T98a-track-core.test.sh"]
+  n464["test/sections/T98b-track-txn.test.sh"]
+  n465["test/sections/T99-gate-flip-leg.test.sh"]
+  n466["test/sections/fixtures/dogfood/build.sh"]
+  n467["test/sections/fixtures/dogfood/seed-notes.md"]
+  n468["test/sections/fixtures/dogfood/seed-store.sh"]
   n1 -->|"calls"| n101
   n1 -->|"calls"| n104
   n2 -->|"calls"| n101
@@ -910,6 +911,7 @@ graph TD
   n12 -->|"calls"| n72
   n12 -->|"calls"| n73
   n12 -->|"calls"| n76
+  n12 -->|"calls"| n80
   n12 -->|"calls"| n83
   n12 -->|"calls"| n85
   n12 -->|"calls"| n86
@@ -918,6 +920,7 @@ graph TD
   n12 -->|"calls"| n90
   n12 -->|"calls"| n91
   n12 -->|"calls"| n95
+  n12 -->|"calls"| n101
   n12 -->|"calls"| n106
   n68 -->|"dispatches"| n108
   n69 -->|"dispatches"| n109
@@ -1313,12 +1316,12 @@ graph TD
   n346 -->|"calls"| n104
   n347 -->|"calls"| n84
   n347 -->|"calls"| n90
-  n465 -->|"calls"| n76
-  n465 -->|"calls"| n93
-  n466 -->|"calls"| n71
   n466 -->|"calls"| n76
   n466 -->|"calls"| n93
   n467 -->|"calls"| n71
+  n467 -->|"calls"| n76
+  n467 -->|"calls"| n93
+  n468 -->|"calls"| n71
   n348 -->|"calls"| n75
   n348 -->|"calls"| n76
   n348 -->|"calls"| n86
@@ -1462,343 +1465,345 @@ graph TD
   n380 -->|"calls"| n76
   n380 -->|"calls"| n80
   n380 -->|"calls"| n86
-  n381 -->|"calls"| n84
-  n382 -->|"calls"| n69
-  n382 -->|"calls"| n76
-  n382 -->|"calls"| n79
-  n382 -->|"calls"| n80
+  n381 -->|"calls"| n73
+  n381 -->|"calls"| n86
   n382 -->|"calls"| n84
-  n382 -->|"calls"| n86
-  n382 -->|"asserts"| n151
-  n382 -->|"asserts"| n192
-  n383 -->|"asserts"| n193
-  n384 -->|"calls"| n76
-  n384 -->|"calls"| n79
-  n384 -->|"calls"| n84
-  n384 -->|"calls"| n86
-  n384 -->|"calls"| n88
-  n384 -->|"calls"| n103
-  n384 -->|"calls"| n106
-  n384 -->|"asserts"| n186
-  n385 -->|"calls"| n75
+  n383 -->|"calls"| n69
+  n383 -->|"calls"| n76
+  n383 -->|"calls"| n79
+  n383 -->|"calls"| n80
+  n383 -->|"calls"| n84
+  n383 -->|"calls"| n86
+  n383 -->|"asserts"| n151
+  n383 -->|"asserts"| n192
+  n384 -->|"asserts"| n193
+  n385 -->|"calls"| n76
+  n385 -->|"calls"| n79
+  n385 -->|"calls"| n84
   n385 -->|"calls"| n86
-  n385 -->|"calls"| n94
-  n386 -->|"calls"| n85
-  n386 -->|"calls"| n90
-  n386 -->|"asserts"| n158
-  n386 -->|"asserts"| n160
-  n386 -->|"asserts"| n168
-  n386 -->|"asserts"| n178
+  n385 -->|"calls"| n88
+  n385 -->|"calls"| n103
+  n385 -->|"calls"| n106
+  n385 -->|"asserts"| n186
+  n386 -->|"calls"| n75
+  n386 -->|"calls"| n86
+  n386 -->|"calls"| n94
+  n387 -->|"calls"| n85
   n387 -->|"calls"| n90
-  n387 -->|"asserts"| n191
-  n388 -->|"calls"| n69
-  n388 -->|"calls"| n76
-  n388 -->|"calls"| n79
-  n388 -->|"calls"| n80
-  n388 -->|"calls"| n84
-  n388 -->|"calls"| n86
+  n387 -->|"asserts"| n158
+  n387 -->|"asserts"| n160
+  n387 -->|"asserts"| n168
+  n387 -->|"asserts"| n178
   n388 -->|"calls"| n90
-  n388 -->|"asserts"| n169
-  n388 -->|"asserts"| n172
+  n388 -->|"asserts"| n191
   n389 -->|"calls"| n69
   n389 -->|"calls"| n76
-  n389 -->|"calls"| n77
   n389 -->|"calls"| n79
   n389 -->|"calls"| n80
-  n389 -->|"calls"| n83
-  n389 -->|"calls"| n85
+  n389 -->|"calls"| n84
   n389 -->|"calls"| n86
-  n389 -->|"calls"| n102
-  n389 -->|"asserts"| n156
-  n389 -->|"asserts"| n157
-  n390 -->|"calls"| n90
-  n390 -->|"asserts"| n155
+  n389 -->|"calls"| n90
+  n389 -->|"asserts"| n169
+  n389 -->|"asserts"| n172
+  n390 -->|"calls"| n69
+  n390 -->|"calls"| n76
+  n390 -->|"calls"| n77
+  n390 -->|"calls"| n79
+  n390 -->|"calls"| n80
+  n390 -->|"calls"| n83
+  n390 -->|"calls"| n85
+  n390 -->|"calls"| n86
+  n390 -->|"calls"| n102
   n390 -->|"asserts"| n156
   n390 -->|"asserts"| n157
-  n390 -->|"asserts"| n158
-  n390 -->|"asserts"| n159
-  n390 -->|"asserts"| n160
-  n390 -->|"asserts"| n168
-  n390 -->|"asserts"| n169
-  n390 -->|"asserts"| n170
-  n390 -->|"asserts"| n171
-  n390 -->|"asserts"| n172
-  n390 -->|"asserts"| n174
-  n390 -->|"asserts"| n175
-  n390 -->|"asserts"| n178
-  n390 -->|"asserts"| n182
-  n390 -->|"asserts"| n183
-  n390 -->|"asserts"| n191
   n391 -->|"calls"| n90
-  n392 -->|"calls"| n71
-  n392 -->|"calls"| n72
-  n392 -->|"calls"| n76
-  n392 -->|"calls"| n86
-  n392 -->|"calls"| n87
-  n392 -->|"calls"| n92
-  n392 -->|"calls"| n94
-  n392 -->|"calls"| n99
-  n392 -->|"calls"| n103
-  n393 -->|"calls"| n69
-  n393 -->|"calls"| n70
-  n393 -->|"calls"| n79
+  n391 -->|"asserts"| n155
+  n391 -->|"asserts"| n156
+  n391 -->|"asserts"| n157
+  n391 -->|"asserts"| n158
+  n391 -->|"asserts"| n159
+  n391 -->|"asserts"| n160
+  n391 -->|"asserts"| n168
+  n391 -->|"asserts"| n169
+  n391 -->|"asserts"| n170
+  n391 -->|"asserts"| n171
+  n391 -->|"asserts"| n172
+  n391 -->|"asserts"| n174
+  n391 -->|"asserts"| n175
+  n391 -->|"asserts"| n178
+  n391 -->|"asserts"| n182
+  n391 -->|"asserts"| n183
+  n391 -->|"asserts"| n191
+  n392 -->|"calls"| n90
+  n393 -->|"calls"| n71
+  n393 -->|"calls"| n72
+  n393 -->|"calls"| n76
   n393 -->|"calls"| n86
+  n393 -->|"calls"| n87
+  n393 -->|"calls"| n92
   n393 -->|"calls"| n94
+  n393 -->|"calls"| n99
+  n393 -->|"calls"| n103
+  n394 -->|"calls"| n69
+  n394 -->|"calls"| n70
+  n394 -->|"calls"| n79
   n394 -->|"calls"| n86
-  n394 -->|"calls"| n103
-  n395 -->|"calls"| n85
-  n396 -->|"calls"| n79
-  n396 -->|"calls"| n80
-  n396 -->|"calls"| n84
-  n396 -->|"calls"| n86
-  n397 -->|"calls"| n76
-  n397 -->|"calls"| n85
-  n397 -->|"calls"| n90
-  n397 -->|"asserts"| n159
-  n398 -->|"calls"| n69
+  n394 -->|"calls"| n94
+  n395 -->|"calls"| n86
+  n395 -->|"calls"| n103
+  n396 -->|"calls"| n85
+  n397 -->|"calls"| n79
+  n397 -->|"calls"| n80
+  n397 -->|"calls"| n84
+  n397 -->|"calls"| n86
   n398 -->|"calls"| n76
-  n398 -->|"calls"| n79
-  n398 -->|"calls"| n80
-  n398 -->|"calls"| n84
-  n398 -->|"calls"| n86
+  n398 -->|"calls"| n85
   n398 -->|"calls"| n90
+  n398 -->|"asserts"| n159
+  n399 -->|"calls"| n69
+  n399 -->|"calls"| n76
+  n399 -->|"calls"| n79
+  n399 -->|"calls"| n80
+  n399 -->|"calls"| n84
+  n399 -->|"calls"| n86
   n399 -->|"calls"| n90
-  n400 -->|"calls"| n69
-  n400 -->|"calls"| n76
-  n400 -->|"calls"| n79
-  n400 -->|"calls"| n80
-  n400 -->|"calls"| n84
-  n400 -->|"calls"| n86
   n400 -->|"calls"| n90
-  n400 -->|"calls"| n106
+  n401 -->|"calls"| n69
+  n401 -->|"calls"| n76
+  n401 -->|"calls"| n79
+  n401 -->|"calls"| n80
+  n401 -->|"calls"| n84
+  n401 -->|"calls"| n86
   n401 -->|"calls"| n90
-  n402 -->|"calls"| n84
-  n402 -->|"calls"| n86
+  n401 -->|"calls"| n106
   n402 -->|"calls"| n90
-  n403 -->|"calls"| n76
   n403 -->|"calls"| n84
   n403 -->|"calls"| n86
   n403 -->|"calls"| n90
+  n404 -->|"calls"| n76
+  n404 -->|"calls"| n84
   n404 -->|"calls"| n86
-  n404 -->|"calls"| n103
-  n405 -->|"calls"| n85
+  n404 -->|"calls"| n90
   n405 -->|"calls"| n86
   n405 -->|"calls"| n103
-  n406 -->|"calls"| n84
   n406 -->|"calls"| n85
   n406 -->|"calls"| n86
-  n406 -->|"calls"| n90
+  n406 -->|"calls"| n103
+  n407 -->|"calls"| n84
+  n407 -->|"calls"| n85
   n407 -->|"calls"| n86
-  n407 -->|"calls"| n94
+  n407 -->|"calls"| n90
   n408 -->|"calls"| n86
-  n408 -->|"calls"| n90
-  n409 -->|"calls"| n70
-  n409 -->|"calls"| n79
-  n409 -->|"calls"| n80
-  n409 -->|"calls"| n84
+  n408 -->|"calls"| n94
   n409 -->|"calls"| n86
-  n409 -->|"calls"| n94
-  n409 -->|"calls"| n97
-  n409 -->|"calls"| n99
-  n409 -->|"calls"| n103
-  n409 -->|"asserts"| n161
-  n409 -->|"asserts"| n176
+  n409 -->|"calls"| n90
+  n410 -->|"calls"| n70
+  n410 -->|"calls"| n79
+  n410 -->|"calls"| n80
+  n410 -->|"calls"| n84
   n410 -->|"calls"| n86
+  n410 -->|"calls"| n94
   n410 -->|"calls"| n97
-  n410 -->|"asserts"| n185
+  n410 -->|"calls"| n99
+  n410 -->|"calls"| n103
+  n410 -->|"asserts"| n161
+  n410 -->|"asserts"| n176
   n411 -->|"calls"| n86
-  n411 -->|"calls"| n93
-  n412 -->|"calls"| n79
+  n411 -->|"calls"| n97
+  n411 -->|"asserts"| n185
   n412 -->|"calls"| n86
-  n413 -->|"calls"| n84
+  n412 -->|"calls"| n93
+  n413 -->|"calls"| n79
   n413 -->|"calls"| n86
-  n413 -->|"calls"| n93
-  n413 -->|"calls"| n106
-  n414 -->|"calls"| n69
-  n414 -->|"calls"| n70
-  n414 -->|"calls"| n76
-  n414 -->|"calls"| n79
+  n414 -->|"calls"| n84
   n414 -->|"calls"| n86
-  n414 -->|"calls"| n102
-  n415 -->|"calls"| n84
+  n414 -->|"calls"| n93
+  n414 -->|"calls"| n106
+  n415 -->|"calls"| n69
+  n415 -->|"calls"| n70
+  n415 -->|"calls"| n76
+  n415 -->|"calls"| n79
   n415 -->|"calls"| n86
-  n415 -->|"calls"| n90
+  n415 -->|"calls"| n102
   n416 -->|"calls"| n84
+  n416 -->|"calls"| n86
   n416 -->|"calls"| n90
-  n417 -->|"calls"| n69
   n417 -->|"calls"| n84
-  n417 -->|"calls"| n86
   n417 -->|"calls"| n90
-  n418 -->|"calls"| n75
+  n418 -->|"calls"| n69
+  n418 -->|"calls"| n84
   n418 -->|"calls"| n86
-  n418 -->|"calls"| n102
-  n418 -->|"calls"| n103
-  n419 -->|"calls"| n69
-  n419 -->|"calls"| n70
-  n419 -->|"calls"| n76
-  n419 -->|"calls"| n79
+  n418 -->|"calls"| n90
+  n419 -->|"calls"| n75
   n419 -->|"calls"| n86
   n419 -->|"calls"| n102
-  n419 -->|"calls"| n107
+  n419 -->|"calls"| n103
   n420 -->|"calls"| n69
   n420 -->|"calls"| n70
-  n420 -->|"calls"| n72
   n420 -->|"calls"| n76
+  n420 -->|"calls"| n79
   n420 -->|"calls"| n86
-  n421 -->|"asserts"| n149
-  n422 -->|"calls"| n74
-  n422 -->|"calls"| n80
-  n422 -->|"calls"| n85
-  n422 -->|"calls"| n86
+  n420 -->|"calls"| n102
+  n420 -->|"calls"| n107
+  n421 -->|"calls"| n69
+  n421 -->|"calls"| n70
+  n421 -->|"calls"| n72
+  n421 -->|"calls"| n76
+  n421 -->|"calls"| n86
+  n422 -->|"asserts"| n149
   n423 -->|"calls"| n74
   n423 -->|"calls"| n80
-  n423 -->|"calls"| n84
+  n423 -->|"calls"| n85
   n423 -->|"calls"| n86
+  n424 -->|"calls"| n74
+  n424 -->|"calls"| n80
+  n424 -->|"calls"| n84
   n424 -->|"calls"| n86
-  n424 -->|"asserts"| n149
-  n425 -->|"calls"| n70
-  n425 -->|"calls"| n74
-  n425 -->|"calls"| n76
-  n425 -->|"calls"| n79
   n425 -->|"calls"| n86
-  n426 -->|"calls"| n80
+  n425 -->|"asserts"| n149
+  n426 -->|"calls"| n70
+  n426 -->|"calls"| n74
+  n426 -->|"calls"| n76
+  n426 -->|"calls"| n79
   n426 -->|"calls"| n86
-  n427 -->|"calls"| n101
-  n427 -->|"asserts"| n149
-  n428 -->|"calls"| n74
-  n428 -->|"calls"| n76
-  n428 -->|"calls"| n84
-  n428 -->|"calls"| n86
-  n428 -->|"calls"| n93
+  n427 -->|"calls"| n80
+  n427 -->|"calls"| n86
+  n428 -->|"calls"| n101
+  n428 -->|"asserts"| n149
   n429 -->|"calls"| n74
-  n429 -->|"calls"| n85
+  n429 -->|"calls"| n76
+  n429 -->|"calls"| n84
   n429 -->|"calls"| n86
-  n429 -->|"calls"| n87
-  n430 -->|"calls"| n79
+  n429 -->|"calls"| n93
+  n430 -->|"calls"| n74
+  n430 -->|"calls"| n85
   n430 -->|"calls"| n86
-  n431 -->|"calls"| n84
-  n431 -->|"calls"| n85
+  n430 -->|"calls"| n87
+  n431 -->|"calls"| n79
   n431 -->|"calls"| n86
-  n431 -->|"calls"| n90
-  n432 -->|"calls"| n76
-  n433 -->|"calls"| n84
-  n433 -->|"calls"| n85
-  n433 -->|"calls"| n86
-  n433 -->|"calls"| n93
-  n433 -->|"calls"| n101
+  n432 -->|"calls"| n84
+  n432 -->|"calls"| n85
+  n432 -->|"calls"| n86
+  n432 -->|"calls"| n90
+  n433 -->|"calls"| n76
+  n434 -->|"calls"| n84
   n434 -->|"calls"| n85
-  n434 -->|"calls"| n100
-  n435 -->|"calls"| n86
-  n436 -->|"calls"| n80
+  n434 -->|"calls"| n86
+  n434 -->|"calls"| n93
+  n434 -->|"calls"| n101
+  n435 -->|"calls"| n85
+  n435 -->|"calls"| n100
   n436 -->|"calls"| n86
-  n436 -->|"calls"| n96
-  n436 -->|"calls"| n103
-  n436 -->|"asserts"| n167
-  n436 -->|"asserts"| n173
-  n437 -->|"calls"| n82
-  n437 -->|"calls"| n84
+  n437 -->|"calls"| n80
   n437 -->|"calls"| n86
-  n437 -->|"calls"| n93
-  n437 -->|"asserts"| n166
+  n437 -->|"calls"| n96
+  n437 -->|"calls"| n103
+  n437 -->|"asserts"| n167
+  n437 -->|"asserts"| n173
+  n438 -->|"calls"| n82
+  n438 -->|"calls"| n84
   n438 -->|"calls"| n86
-  n438 -->|"calls"| n94
-  n438 -->|"asserts"| n149
+  n438 -->|"calls"| n93
+  n438 -->|"asserts"| n166
   n439 -->|"calls"| n86
-  n439 -->|"calls"| n88
+  n439 -->|"calls"| n94
+  n439 -->|"asserts"| n149
+  n440 -->|"calls"| n86
   n440 -->|"calls"| n88
-  n441 -->|"calls"| n72
-  n441 -->|"calls"| n101
-  n442 -->|"calls"| n90
-  n443 -->|"calls"| n69
-  n443 -->|"calls"| n70
-  n443 -->|"calls"| n72
-  n443 -->|"calls"| n79
-  n443 -->|"calls"| n86
-  n443 -->|"calls"| n95
-  n443 -->|"calls"| n101
+  n441 -->|"calls"| n88
+  n442 -->|"calls"| n72
+  n442 -->|"calls"| n101
+  n443 -->|"calls"| n90
+  n444 -->|"calls"| n69
+  n444 -->|"calls"| n70
+  n444 -->|"calls"| n72
+  n444 -->|"calls"| n79
   n444 -->|"calls"| n86
-  n445 -->|"calls"| n73
-  n445 -->|"calls"| n85
-  n446 -->|"calls"| n70
-  n446 -->|"calls"| n79
-  n446 -->|"calls"| n80
-  n446 -->|"calls"| n86
-  n446 -->|"calls"| n91
-  n446 -->|"calls"| n94
-  n446 -->|"asserts"| n153
-  n446 -->|"asserts"| n167
-  n446 -->|"asserts"| n176
-  n446 -->|"asserts"| n180
-  n446 -->|"asserts"| n184
-  n447 -->|"calls"| n73
-  n447 -->|"asserts"| n149
+  n444 -->|"calls"| n95
+  n444 -->|"calls"| n101
+  n445 -->|"calls"| n86
+  n446 -->|"calls"| n73
+  n446 -->|"calls"| n85
+  n447 -->|"calls"| n70
+  n447 -->|"calls"| n79
+  n447 -->|"calls"| n80
+  n447 -->|"calls"| n86
+  n447 -->|"calls"| n91
+  n447 -->|"calls"| n94
+  n447 -->|"asserts"| n153
+  n447 -->|"asserts"| n167
+  n447 -->|"asserts"| n176
+  n447 -->|"asserts"| n180
+  n447 -->|"asserts"| n184
   n448 -->|"calls"| n73
-  n448 -->|"calls"| n86
-  n448 -->|"calls"| n101
+  n448 -->|"asserts"| n149
   n449 -->|"calls"| n73
-  n449 -->|"asserts"| n149
-  n450 -->|"calls"| n69
-  n450 -->|"calls"| n70
-  n450 -->|"calls"| n76
-  n450 -->|"calls"| n86
-  n450 -->|"calls"| n102
-  n451 -->|"calls"| n78
+  n449 -->|"calls"| n86
+  n449 -->|"calls"| n101
+  n450 -->|"calls"| n73
+  n450 -->|"asserts"| n149
+  n451 -->|"calls"| n69
+  n451 -->|"calls"| n70
+  n451 -->|"calls"| n76
   n451 -->|"calls"| n86
-  n451 -->|"calls"| n88
-  n451 -->|"calls"| n98
-  n452 -->|"calls"| n79
-  n452 -->|"calls"| n80
+  n451 -->|"calls"| n102
+  n452 -->|"calls"| n78
   n452 -->|"calls"| n86
-  n452 -->|"calls"| n94
-  n452 -->|"calls"| n96
-  n452 -->|"calls"| n97
-  n452 -->|"asserts"| n173
-  n453 -->|"calls"| n70
-  n453 -->|"calls"| n74
-  n453 -->|"calls"| n78
+  n452 -->|"calls"| n88
+  n452 -->|"calls"| n98
+  n453 -->|"calls"| n79
+  n453 -->|"calls"| n80
   n453 -->|"calls"| n86
-  n454 -->|"calls"| n84
+  n453 -->|"calls"| n94
+  n453 -->|"calls"| n96
+  n453 -->|"calls"| n97
+  n453 -->|"asserts"| n173
+  n454 -->|"calls"| n70
+  n454 -->|"calls"| n74
+  n454 -->|"calls"| n78
   n454 -->|"calls"| n86
-  n454 -->|"calls"| n103
-  n454 -->|"asserts"| n152
-  n455 -->|"calls"| n69
-  n455 -->|"calls"| n70
-  n455 -->|"calls"| n74
-  n455 -->|"calls"| n79
+  n455 -->|"calls"| n84
   n455 -->|"calls"| n86
-  n455 -->|"calls"| n94
-  n456 -->|"calls"| n84
+  n455 -->|"calls"| n103
+  n455 -->|"asserts"| n152
+  n456 -->|"calls"| n69
+  n456 -->|"calls"| n70
+  n456 -->|"calls"| n74
+  n456 -->|"calls"| n79
   n456 -->|"calls"| n86
-  n456 -->|"calls"| n93
+  n456 -->|"calls"| n94
   n457 -->|"calls"| n84
-  n457 -->|"calls"| n85
   n457 -->|"calls"| n86
-  n457 -->|"calls"| n89
-  n457 -->|"calls"| n107
-  n458 -->|"calls"| n75
+  n457 -->|"calls"| n93
+  n458 -->|"calls"| n84
+  n458 -->|"calls"| n85
   n458 -->|"calls"| n86
-  n458 -->|"calls"| n103
+  n458 -->|"calls"| n89
+  n458 -->|"calls"| n107
   n459 -->|"calls"| n75
   n459 -->|"calls"| n86
-  n459 -->|"calls"| n102
   n459 -->|"calls"| n103
-  n460 -->|"calls"| n77
-  n460 -->|"calls"| n80
-  n460 -->|"calls"| n83
+  n460 -->|"calls"| n75
   n460 -->|"calls"| n86
-  n460 -->|"calls"| n88
+  n460 -->|"calls"| n102
+  n460 -->|"calls"| n103
   n461 -->|"calls"| n77
+  n461 -->|"calls"| n80
   n461 -->|"calls"| n83
-  n461 -->|"calls"| n85
   n461 -->|"calls"| n86
+  n461 -->|"calls"| n88
+  n462 -->|"calls"| n77
+  n462 -->|"calls"| n83
   n462 -->|"calls"| n85
   n462 -->|"calls"| n86
-  n462 -->|"calls"| n106
+  n463 -->|"calls"| n85
   n463 -->|"calls"| n86
   n463 -->|"calls"| n106
-  n464 -->|"calls"| n84
   n464 -->|"calls"| n86
   n464 -->|"calls"| n106
+  n465 -->|"calls"| n84
+  n465 -->|"calls"| n86
+  n465 -->|"calls"| n106
 ```
 
 <!-- MANUAL:notes -->

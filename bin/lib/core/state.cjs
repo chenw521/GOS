@@ -1268,12 +1268,12 @@ const COMMANDS = {
     desc: 'status alias (no-arg call)', class: 'read', aliasOf: 'status', aliases: [''], core: true,
   },
   'init': {
-    desc: 'init task: gos init <level> "<intent>" | --project (Lv4 container bootstrap, never a task state)', class: 'write', aliases: [], core: true,
-    subs: ['<level> "<intent>"', '--project', '--project=<milestone-name>'], flags: [
+    desc: 'init task: gos init <level> "<intent>" | --project (Lv4 container bootstrap, never a task state) | coding (seeds the coding-standards book set, no task state)', class: 'write', aliases: [], core: true,
+    subs: ['<level> "<intent>"', '--project', '--project=<milestone-name>', 'coding'], flags: [
       { name: '--force', scope: 'init', effect: 'discard existing task state and re-init', risk: 'destructive' },
       { name: '--fresh', scope: 'project', effect: 'reset the existing Lv4 container and re-bootstrap (empty project.json skeleton with a fresh open milestone)', risk: 'destructive' },
     ],
-    usage: 'gos init <level> "<intent>" | gos init --project [<milestone-name>] [--fresh]',
+    usage: 'gos init <level> "<intent>" | gos init --project [<milestone-name>] [--fresh] | coding',
     next: ['gos', 'gos context think'],
     contractKeys: [],
   },

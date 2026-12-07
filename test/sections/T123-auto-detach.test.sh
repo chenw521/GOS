@@ -24,6 +24,9 @@
 #   C5  --fg opts back into the foreground -- in-process run, no run log
 #       created, nothing rotated, no detach lines
 #   C6  locale parity -- the autoDetach keys exist non-empty in en + zh
+#   C7  paused-report detail line -- an injected run resolving a paused
+#       report: report.detail prints as one bounded line (first line, at
+#       most 400 codepoints) beside the guidance block
 # HOME and XDG_DATA_HOME are pinned per case under TESTBASE. Standalone-safe:
 # self-provisions env when not under test/run-sections.sh.
 
@@ -224,6 +227,42 @@ const keys = ['autoDetach.completed', 'autoDetach.waitTimeout', 'autoDetach.exit
 const bad = keys.filter((k) => !en[k] || !zh[k]);
 console.log(bad.length ? 'BAD ' + bad.join(',') : 'OK');")"
 t123_eq "C6: autoDetach keys present in en and zh locales" "OK" "$T123_C6"
+
+# ---------------------------------------------------------------- C7 --
+# Paused-report detail line: the in-process report rendering prints
+# report.detail as ONE bounded line beside the guidance block (first line
+# only, at most 400 codepoints), so a matched deny pattern and the denied
+# command reach the run log. The loop is replaced by an injected run that
+# resolves a paused report; the first detail line is over the cap and carries
+# astral codepoints (2 UTF-16 units each), a second line must never print.
+t123_case c7
+t123_state SHIP > .gos/state.json
+cat > c7-inject.cjs <<'EOF'
+const path = require('path');
+const loop = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/auto/loop.cjs'));
+const cli = require(path.join(process.env.GOS_ROOT, 'bin/lib/ops/auto/cli.cjs'));
+loop.createLoop = () => ({
+  ok: true,
+  loop: {
+    run: async () => ({
+      ok: false, status: 'paused', paused: true, reason: 'deny-command',
+      detail: "deny 'rm -rf': rm -rf c7-target " + '\u{1D11E}'.repeat(500) + '\nsecond line must not print',
+      guidance: { what: 'spawn output matched a deny pattern', why: 'c7 fixture why', fix: 'c7 fixture fix' },
+    }),
+  },
+});
+cli.cmdAuto(['run', '--fg']);
+EOF
+node c7-inject.cjs > c7-run.txt 2>&1; C7_RC=$?
+t123_exit "C7: a paused report fails the run" 1 "$C7_RC"
+t123_contains "C7: summary line names the paused status" "auto run: paused (deny-command)" "$(cat c7-run.txt)"
+t123_contains "C7: guidance block still renders" "    fix: c7 fixture fix" "$(cat c7-run.txt)"
+t123_contains "C7: report.detail prints as a labelled spawn-output line" "    detail: [spawn] deny 'rm -rf': rm -rf c7-target" "$(cat c7-run.txt)"
+if grep -q 'second line must not print' c7-run.txt; then t123_bad "C7: only the first detail line prints"; else t123_ok "C7: only the first detail line prints"; fi
+C7_SHAPE="$(grep -F '    detail: ' c7-run.txt | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const line=s.replace(/\n$/,"");console.log([...line].length+" "+line.endsWith("\u2026"))})')"
+t123_eq "C7: detail line holds at most 400 codepoints after its label and is marked truncated" "412 true" "$C7_SHAPE"
+C7_ORDER="$(node -e 'const t=require("fs").readFileSync("c7-run.txt","utf8");const f=t.indexOf("    fix: c7 fixture fix");const d=t.indexOf("    detail: ");console.log(f>-1&&d>f?"after":"before")')"
+t123_eq "C7: the detail line follows the guidance block" "after" "$C7_ORDER"
 
 echo "--- T123 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

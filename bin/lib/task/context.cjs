@@ -110,7 +110,11 @@ function cmdContext(args) {
   } else if (stage === 'PLAN') {
     out.read_files = [path.relative(process.cwd(), core.specPathOf(state))];
     pushCuratedConcerns(out);
-    out.uncovered_decisions = state.decisions.filter(d => !d.covered).map(d => ({ id: d.id, title: d.title }));
+    // coverage scope: deferred rows are out of scope and stay visible under
+    // their own key; uncovered_decisions = eligible rows no task covers.
+    const cov = nav.decisionCoverage(state);
+    out.uncovered_decisions = cov.uncovered.map(d => ({ id: d.id, title: d.title }));
+    out.deferred_decisions = cov.deferred.map(d => ({ id: d.id, title: d.title, defer_to: d.defer_to || null }));
     out.requirements = state.requirements.map(r => ({ id: r.id, text: r.text.slice(0, 60), claimed: !!r.phase }));
     out.produce = `${path.relative(process.cwd(), core.planPathOf(state))} (tasks with Covers/Wave/Depends)`;
     out.template = `${path.join(core.GOS_SELF_ROOT, 'templates', 'plan-template.md')} (readonly skeleton — copy it to the produce path, never edit the in-package original; example at ${path.join(core.GOS_SELF_ROOT, 'skills', 'gos-plan', 'examples', 'complete-plan.md')})`;
@@ -144,7 +148,7 @@ function cmdContext(args) {
     if (fs.existsSync(concernsFileR) && knowledge.concernsEntryLines(fs.readFileSync(concernsFileR, 'utf8')).length > 0) {
       out.read_files.push('.gos/concerns.md');
     }
-    out.decisions_to_audit = state.decisions.map(d => d.id);
+    out.decisions_to_audit = nav.decisionCoverage(state).eligible.map(d => d.id);
     out.requirements_to_audit = state.requirements.map(r => r.id);
     out.produce = 'review findings (severity-classified)';
     out.gates = ['all Critical/Major fixed'];

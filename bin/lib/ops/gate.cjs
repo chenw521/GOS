@@ -41,9 +41,28 @@ function getSemanticPlanTasks(state) {
   return { tasks: task.buildPlanSnapshotTasks(parsed), source: 'plan.md' };
 }
 
+// Splits the decision rows by coverage scope: rows with status 'deferred' are
+// out of scope for every coverage consumer, every other row is eligible.
+// `note` is the accounting line printed whenever deferred rows are present
+// (empty when there are none).
+function decisionScopeRows(state) {
+  const rows = (state && Array.isArray(state.decisions)) ? state.decisions : [];
+  const deferred = rows.filter((d) => d.status === 'deferred');
+  const eligible = rows.filter((d) => d.status !== 'deferred');
+  const note = deferred.length
+    ? `⚠ decisions: ${deferred.length} deferred (out of scope) — ${deferred.slice(0, 8).map((d) => `${d.id} → ${d.defer_to || '(no target)'}`).join('; ')}${deferred.length > 8 ? ', …' : ''}`
+    : '';
+  return { eligible, deferred, note };
+}
+
+// Bidirectional Covers check over the eligible decisions: every plan Covers
+// id must resolve to an eligible decision or a known requirement, and every
+// eligible decision must be named by some task. Deferred rows are skipped.
 function checkBidirectional(state, tasks) {
   const failures = [];
-  const decIds = new Set(state.decisions.map((d) => d.id));
+  const scope = decisionScopeRows(state);
+  const decIds = new Set(scope.eligible.map((d) => d.id));
+  const deferredById = new Map(scope.deferred.map((d) => [d.id, d]));
   const reqIds = new Set(state.requirements.map((r) => r.id));
   const covered = new Set();
   const ghostD = [];
@@ -54,20 +73,23 @@ function checkBidirectional(state, tasks) {
         if (!reqIds.has(c)) ghostR.push(`${c} (task ${t.id})`);
       } else {
         covered.add(c);
-        if (!decIds.has(c)) ghostD.push(`${c} (task ${t.id})`);
+        if (!decIds.has(c)) {
+          const deferredRow = deferredById.get(c);
+          ghostD.push(deferredRow ? `${c} (task ${t.id}; deferred to ${deferredRow.defer_to || '(no target)'})` : `${c} (task ${t.id})`);
+        }
       }
     }
   }
   if (ghostD.length) failures.push(core.gateFail('plan-covers-ghost-decision', {
-    verdict: 'plan Covers reference decisions that do not exist in state.decisions',
+    verdict: 'plan Covers reference decisions that do not exist in state.decisions, or that are deferred out of this plan\'s scope',
     evidence: [...new Set(ghostD)],
-    fix: core.gateCmd('node bin/gos.cjs decision list') + ' — align Covers ids with the real decision set (cross-phase needs --all / project DECISIONS.md)',
+    fix: core.gateCmd('node bin/gos.cjs decision list') + ' — align Covers ids with the real decision set (cross-phase needs --all / project DECISIONS.md); a deferred row returns to scope with ' + core.gateCmd('node bin/gos.cjs decision defer --undo', '<id>'),
   }));
-  const uncovered = state.decisions.filter((d) => !covered.has(d.id));
+  const uncovered = scope.eligible.filter((d) => !covered.has(d.id));
   if (uncovered.length) failures.push(core.gateFail('decision-uncovered', {
     verdict: 'decisions recorded in state but not covered by any plan task',
     evidence: uncovered.map((d) => `${d.id} (${d.title})`),
-    fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a task covering them, or drop the decision',
+    fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a task covering them, drop the decision, or move it out of scope: ' + core.gateCmd('node bin/gos.cjs decision defer', '<id>') + ' --to "<target>"',
   }));
   if (ghostR.length) failures.push(core.gateFail('plan-covers-ghost-requirement', {
     verdict: 'plan Covers reference requirements that do not exist in state.requirements',
@@ -84,7 +106,7 @@ function checkBidirectional(state, tasks) {
       fix: core.gateCmd('node bin/gos.cjs status'),
     }));
   }
-  return { failures, coveredCount: covered.size };
+  return { failures, coveredCount: scope.eligible.filter((d) => covered.has(d.id)).length, scope };
 }
 
 function loadSemanticAllowlist(state) {
@@ -560,9 +582,10 @@ function semanticChecks(opts = {}) {
     console.log(`⚠ ${sibConfig.SEMANTIC_RUNTIME.skipNoPlan}`); // Lv0/1 or not yet planned
   } else {
     const bid = checkBidirectional(state, tasksSrc.tasks);
+    if (bid.scope.note) console.log(bid.scope.note);
     if (bid.failures.length) failures.push(...bid.failures);
     else {
-      console.log(`✓ bidirectional: ${bid.coveredCount}/${state.decisions.length} decisions covered exactly, Covers R-NN ⊆ requirements`);
+      console.log(`✓ bidirectional: ${bid.coveredCount}/${bid.scope.eligible.length} decisions covered exactly, Covers R-NN ⊆ requirements`);
       passes++;
     }
     if (!core.gitInWorkTree()) {
@@ -1001,24 +1024,38 @@ function computeGateVerdicts(ctx = {}) {
       console.log(`⚠ ${sibConfig.SEMANTIC_RUNTIME.doneIdleCoverage}`);
       idleAdvisories.push(sibConfig.SEMANTIC_RUNTIME.doneIdleCoverage);
     } else {
-      // First check state.json booleans (quick)
-      const uncoveredState = state.decisions.filter(d => !d.covered);
-      // Then cross-check plan.md actual content (deep)
-      const planTasks = task.parsePlanMd();
-      let coveredInPlan = new Set();
-      if (planTasks) {
-        for (const t of planTasks) for (const c of t.covers) coveredInPlan.add(c);
-      }
-      const uncoveredDeep = state.decisions.filter(d =>
-        !d.covered && !coveredInPlan.has(d.id)
-      );
-      const uncovered = (planTasks && planTasks.length) ? uncoveredDeep : uncoveredState;
-      if (uncovered.length) {
-        failures.push(core.gateFail('coverage-uncovered', { verdict: 'decisions not covered by any task', evidence: uncovered.map((d) => `${d.id} (${d.title})`), fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a covering task or drop the decision' }));
+      const scope = decisionScopeRows(state);
+      if (scope.deferred.length && !scope.eligible.length) {
+        failures.push(core.gateFail('coverage-all-deferred', {
+          verdict: 'every decision in state is deferred — nothing is left in this plan\'s coverage scope',
+          evidence: scope.deferred.map((d) => `${d.id} (${d.title}) → ${d.defer_to || '(no target)'}`),
+          fix: core.gateCmd('node bin/gos.cjs decision defer --undo', '<id>') + ' — return a decision to scope, or close the task if nothing is left to deliver',
+        }));
       } else {
-        const viaPlan = planTasks ? ` (${coveredInPlan.size} via plan.md scan)` : '';
-        console.log(`✓ coverage: ${state.decisions.length}/${state.decisions.length} decisions covered${viaPlan}`);
-        semanticPass++;
+        if (scope.note) console.log(scope.note);
+        // First check state.json booleans (quick)
+        const uncoveredState = scope.eligible.filter(d => !d.covered);
+        // Then cross-check plan.md actual content (deep)
+        const planTasks = task.parsePlanMd();
+        let coveredInPlan = new Set();
+        if (planTasks) {
+          for (const t of planTasks) for (const c of t.covers) coveredInPlan.add(c);
+        }
+        const uncoveredDeep = scope.eligible.filter(d =>
+          !d.covered && !coveredInPlan.has(d.id)
+        );
+        const uncovered = (planTasks && planTasks.length) ? uncoveredDeep : uncoveredState;
+        if (uncovered.length) {
+          failures.push(core.gateFail('coverage-uncovered', {
+            verdict: 'decisions not covered by any task',
+            evidence: uncovered.map((d) => `${d.id} (${d.title})`),
+            fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a covering task, drop the decision, or move it out of scope: ' + core.gateCmd('node bin/gos.cjs decision defer', '<id>') + ' --to "<target>"',
+          }));
+        } else {
+          const viaPlan = planTasks ? ` (${coveredInPlan.size} via plan.md scan)` : '';
+          console.log(`✓ coverage: ${scope.eligible.length}/${scope.eligible.length} decisions covered${viaPlan}`);
+          semanticPass++;
+        }
       }
     }
   }

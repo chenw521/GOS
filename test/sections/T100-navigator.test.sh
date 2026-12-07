@@ -11,6 +11,8 @@
 #   N4 file line count = 1 header + deps-math unmapped count (header accounted)
 #   N5 unborn repo (no commits): header anchor degrades to "@ unborn" (mapGitInfo marker)
 #   N6 `gos context think` JSON carries navigator {hint, map_data, provenance} tiers
+#   N7 `gos init coding` is a registered init form: COMMANDS.init.subs lists it,
+#      the init detail page renders it, and the dispatcher routes the verb
 # Env: GOS, TESTBASE, assert helpers sourced by runner (standalone-safe).
 T100_STANDALONE=0
 if [ -z "${TESTBASE:-}" ]; then
@@ -130,6 +132,43 @@ except Exception as e:
 if [ "$V6" = "OK" ]; then
   echo "  ✓ T100.6 THINK context navigator hint {hint, map_data, provenance}"; PASS=$((PASS+1))
 else echo "  ✗ T100.6 $V6"; FAIL=$((FAIL+1)); fi
+
+# --- N7: init coding is a registered init form — COMMANDS.init.subs lists it,
+# the detail page renders it, and the dispatcher routes the verb (an unknown
+# flag dies inside the coding branch, never in the task lane) ---
+t100_teardown; t100_setup
+node "$GOS" help --json > env.json 2>/dev/null
+V7="$(python3 -c "
+import json
+try:
+    subs = json.load(open('env.json'))['commands']['init']['subs']
+    assert 'coding' in subs, 'SUBS-WITHOUT-CODING: %r' % (subs,)
+    print('OK')
+except Exception as e:
+    print('ERR: %s' % e)
+" 2>/dev/null)"
+if [ "$V7" = "OK" ]; then
+  echo "  ✓ T100.7a COMMANDS.init.subs lists coding"; PASS=$((PASS+1))
+else echo "  ✗ T100.7a $V7"; FAIL=$((FAIL+1)); fi
+node "$GOS" help init > detail.txt 2>&1
+V7="$(python3 -c "
+try:
+    lines = open('detail.txt').read().splitlines()
+    subs = [l for l in lines if l.startswith('  subs:')]
+    assert subs and 'coding' in subs[0].split(), 'SUBS-LINE-WITHOUT-CODING'
+    assert any(l.startswith('  coding:') and 'gos init coding' in l for l in lines), 'CODING-DETAIL-LINE-MISSING'
+    print('OK')
+except Exception as e:
+    print('ERR: %s' % e)
+" 2>/dev/null)"
+if [ "$V7" = "OK" ]; then
+  echo "  ✓ T100.7b help init renders coding (subs line + coding detail line)"; PASS=$((PASS+1))
+else echo "  ✗ T100.7b $V7"; FAIL=$((FAIL+1)); fi
+git init -q . && git commit -q --allow-empty -m root
+set +e; P7=$(node "$GOS" init coding --no-such-flag </dev/null 2>&1); P7RC=$?; set -e
+if [ "$P7RC" -eq 1 ] && printf '%s\n' "$P7" | grep -q "unknown flag for init coding"; then
+  echo "  ✓ T100.7c dispatcher routes init coding to the coding verb"; PASS=$((PASS+1))
+else echo "  ✗ T100.7c dispatcher rc=$P7RC out=$(printf '%s' "$P7" | head -1)"; FAIL=$((FAIL+1)); fi
 
 t100_teardown
 if [ "$T100_STANDALONE" = "1" ]; then

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# gos-map:fn bin/lib/ops/gitseed.cjs#fn:seedGitignoreLines bin/lib/ops/gitseed.cjs#fn:gitignoreHasLock bin/lib/ops/gitseed.cjs#fn:gitignoreZoneLines bin/lib/task/init.cjs#fn:seedGosIgnore
-# gos-map:cmd brownfield,init
+# gos-map:fn bin/lib/ops/gitseed.cjs#fn:seedGitignoreLines bin/lib/ops/gitseed.cjs#fn:gitignoreHasLock bin/lib/ops/gitseed.cjs#fn:gitignoreZoneLines bin/lib/task/init.cjs#fn:seedGosIgnore bin/lib/task/commit.cjs#fn:cmdCommit
+# gos-map:cmd brownfield,init,commit
 # .gos/.gitignore seed: the machine lock plus the cache/logs zones are
 # ignored from birth. Fresh init writes the full text when the file is
 # absent and appends only what an existing file lacks; the append helper
@@ -11,6 +11,11 @@
 # lock-less file through the same helper when forced, and reports a
 # zone-not-ignored advisory when the withheld zone seed leaves the file
 # with nothing but negations under that zone.
+# Stage-advance add guard (each leg drops the seeded zone lines first, so
+# the guard is under test, not the seed): untracked cache/logs files stay
+# out of the advance commit while tracked zone files keep flowing, the
+# tracked re-add carries the spawn baseline, and a git that rejects
+# exclusion pathspecs keeps the plain per-path sweep as the floor.
 # Env: GOS (CLI path), GOS_ROOT, TESTBASE (sandbox base), assert helpers sourced by runner
 T143_DIR=""
 
@@ -62,12 +67,40 @@ t143_count() { grep -cxF -- "$1" "$2" 2>/dev/null || true; }   # exact-line coun
 
 t143_lines() { printf '%s\n' "$@"; }   # expected multi-line text, newline-safe under \$(...)
 
+t143_commit() {  # t143_commit <repo> [args...] -> output in $OUT, rc in $RC
+  local repo="$1"; shift
+  OUT=$( cd "$T143_DIR/$repo" && node "$GOS" commit "$@" 2>&1 ); RC=$?
+}
+
+t143_unseed_zones() {  # t143_unseed_zones <repo> — drop the seeded cache/logs lines from the sandbox ignore file
+  local gi="$T143_DIR/$1/.gos/.gitignore"
+  grep -vxF -e 'cache/**' -e 'logs/**' "$gi" > "$gi.unseed" || true
+  mv "$gi.unseed" "$gi"
+}
+
+t143_track_zone() {  # t143_track_zone <repo> <zone-relative-path> <content> — force-track one zone file in its own commit
+  mkdir -p "$(dirname "$T143_DIR/$1/$2")"
+  printf '%s\n' "$3" > "$T143_DIR/$1/$2"
+  git -C "$T143_DIR/$1" add -f "$2" && git -C "$T143_DIR/$1" commit -q -m "seed $2"
+}
+
+t143_git() { git -C "$T143_DIR/$1" "${@:2}" 2>/dev/null; }   # git inside one sandbox repo, stderr dropped
+
+t143_spawn_commit() {  # t143_spawn_commit <repo> <dirty-baseline-json> -> output in $OUT, rc in $RC
+  # The dirty baseline rides a marker session only; cmdCommit is driven directly so the leg stays on the add sweep.
+  local repo="$1" baseline="$2"
+  OUT=$( cd "$T143_DIR/$repo" && GOS_AUTO_SPAWNED=1 GOS_AUTO_DIRTY_BASELINE="$baseline" node -e "
+    const commit = require(process.env.GOS_ROOT + '/bin/lib/task/commit.cjs');
+    commit.cmdCommit(['intent'], {});
+  " 2>&1 ); RC=$?
+}
+
 t143_teardown() { cd "$TESTBASE" >/dev/null 2>&1; rm -rf "$T143_DIR"; }
 
 t143_setup
 trap 't143_teardown' EXIT
 PASS=0; FAIL=0
-echo "--- T143: cache zone guard (seed legs: gitignore lines from init + brownfield) ---"
+echo "--- T143: cache zone guard (seed legs: gitignore lines from init + brownfield; add-guard legs: advance commit vs the zones) ---"
 FULL="$(t143_lines '.lock' 'cache/**' 'logs/**')"
 
 # --- S1: append helper (pure function) ---
@@ -213,6 +246,82 @@ cmp -s <(printf 'node_modules/\n') "$T143_DIR/nolock/.gos/.gitignore.gos-bak"; a
 # --- S9: single source — the seed lines are not restated in brownfield.cjs or init.cjs ---
 assert_eq "S9a seed lines live in gitseed.cjs only" "" "$(grep -n "'cache/\*\*'\|\"cache/\*\*\"" "$GOS_ROOT/bin/lib/ops/brownfield.cjs" "$GOS_ROOT/bin/lib/task/init.cjs" || true)"
 grep -n "cache/\*\*" "$GOS_ROOT/bin/lib/ops/gitseed.cjs" >/dev/null; assert_exit "S9b gitseed.cjs carries the cache zone seed line" 0 "$?"
+
+# --- S10: add guard — untracked zone files stay out of the advance commit, the rest of .gos/ lands ---
+t143_repo guard-untracked
+t143_init guard-untracked 1 "t143 untracked zone guard"
+assert_exit "S10a init exits 0" 0 "$RC"
+t143_unseed_zones guard-untracked
+assert_eq "S10b zone seed lines removed (only the lock line stays)" ".lock" "$(cat "$T143_DIR/guard-untracked/.gos/.gitignore")"
+git -C "$T143_DIR/guard-untracked" check-ignore -q .gos/cache/x.json; assert_exit "S10c precondition: an untracked zone file is no longer ignored" 1 "$?"
+mkdir -p "$T143_DIR/guard-untracked/.gos/cache" "$T143_DIR/guard-untracked/.gos/logs"
+printf '{}\n' > "$T143_DIR/guard-untracked/.gos/cache/x.json"
+printf 'line\n' > "$T143_DIR/guard-untracked/.gos/logs/y.log"
+t143_commit guard-untracked intent
+assert_exit "S10d commit intent exits 0 beside untracked zone files" 0 "$RC"
+assert_contains "S10e the advance commit landed" "Committed INTENT" "$OUT"
+assert_eq "S10f untracked .gos/cache files stay out of the index" "" "$(t143_git guard-untracked ls-files .gos/cache)"
+assert_eq "S10g untracked .gos/logs files stay out of the index" "" "$(t143_git guard-untracked ls-files .gos/logs)"
+assert_eq "S10h .gos/state.json and .gos/.gitignore are committed" "$(t143_lines .gos/.gitignore .gos/state.json)" "$(t143_git guard-untracked ls-tree -r --name-only HEAD -- .gos/state.json .gos/.gitignore)"
+assert_eq "S10i the committed ignore file is the unseeded one" ".lock" "$(t143_git guard-untracked show HEAD:.gos/.gitignore)"
+
+# --- S11: tracked zone files keep flowing — modification and removal, with the sibling zone absent ---
+t143_repo guard-tracked
+t143_init guard-tracked 1 "t143 tracked zone guard"
+assert_exit "S11a init exits 0" 0 "$RC"
+t143_unseed_zones guard-tracked
+t143_track_zone guard-tracked .gos/cache/keep.lock '{"v":1}'
+t143_track_zone guard-tracked .gos/cache/gone.tmp 'gone'
+printf '{"v":2}\n' > "$T143_DIR/guard-tracked/.gos/cache/keep.lock"
+rm "$T143_DIR/guard-tracked/.gos/cache/gone.tmp"
+assert_eq "S11b precondition: .gos/logs is absent beside the tracked cache files" "" "$(ls -d "$T143_DIR/guard-tracked/.gos/logs" 2>/dev/null)"
+t143_commit guard-tracked intent
+assert_exit "S11c commit intent exits 0 beside modified tracked zone files" 0 "$RC"
+assert_eq "S11d the tracked cache modification lands in the advance commit" '{"v":2}' "$(t143_git guard-tracked show HEAD:.gos/cache/keep.lock)"
+assert_eq "S11e the removed tracked zone file leaves the advance commit" "" "$(t143_git guard-tracked ls-tree -r --name-only HEAD -- .gos/cache/gone.tmp)"
+assert_eq "S11f exactly the tracked cache file is committed under the zones" ".gos/cache/keep.lock" "$(t143_git guard-tracked ls-tree -r --name-only HEAD -- .gos/cache .gos/logs)"
+
+# --- S12: the tracked re-add carries the spawn baseline — a foreign dirty tracked zone file stays out ---
+t143_repo guard-baseline
+t143_init guard-baseline 1 "t143 baseline zone guard"
+assert_exit "S12a init exits 0" 0 "$RC"
+t143_unseed_zones guard-baseline
+t143_track_zone guard-baseline .gos/cache/foreign.json '{"v":1}'
+t143_track_zone guard-baseline .gos/cache/mine.lock '{"v":1}'
+printf '{"v":2}\n' > "$T143_DIR/guard-baseline/.gos/cache/foreign.json"
+printf '{"v":2}\n' > "$T143_DIR/guard-baseline/.gos/cache/mine.lock"
+t143_spawn_commit guard-baseline '[".gos/cache/foreign.json"]'
+assert_exit "S12b marker-session advance exits 0" 0 "$RC"
+assert_contains "S12c the spawn baseline guard is active" "spawn baseline guard" "$OUT"
+assert_eq "S12d the foreign dirty tracked zone file stays out of the commit" '{"v":1}' "$(t143_git guard-baseline show HEAD:.gos/cache/foreign.json)"
+assert_eq "S12e the foreign file stays dirty in the worktree" " M .gos/cache/foreign.json" "$(t143_git guard-baseline status --porcelain -- .gos/cache/foreign.json)"
+assert_eq "S12f the own tracked zone modification still lands" '{"v":2}' "$(t143_git guard-baseline show HEAD:.gos/cache/mine.lock)"
+
+# --- S13: a git that rejects exclusion pathspecs keeps the plain per-path sweep as the floor ---
+T143_REAL_GIT="$(command -v git)"
+export T143_REAL_GIT
+mkdir -p "$T143_DIR/shim"
+cat > "$T143_DIR/shim/git" <<'T143SHIM'
+#!/bin/sh
+for a in "$@"; do
+  case "$a" in ':(exclude)'*) echo "fatal: pathspec magic unsupported by this git (T143 shim)" >&2; exit 128 ;; esac
+done
+exec "$T143_REAL_GIT" "$@"
+T143SHIM
+chmod +x "$T143_DIR/shim/git"
+t143_repo guard-fallback
+t143_init guard-fallback 1 "t143 fallback zone guard"
+assert_exit "S13a init exits 0" 0 "$RC"
+t143_unseed_zones guard-fallback
+t143_track_zone guard-fallback .gos/cache/keep.lock '{"v":1}'
+printf '{"v":2}\n' > "$T143_DIR/guard-fallback/.gos/cache/keep.lock"
+printf '{}\n' > "$T143_DIR/guard-fallback/.gos/cache/x.json"
+OUT=$( cd "$T143_DIR/guard-fallback" && PATH="$T143_DIR/shim:$PATH" node "$GOS" commit intent 2>&1 ); RC=$?
+assert_exit "S13b commit intent exits 0 on a git that rejects exclusion pathspecs" 0 "$RC"
+assert_eq "S13c the tracked zone modification lands in the advance commit" '{"v":2}' "$(t143_git guard-fallback show HEAD:.gos/cache/keep.lock)"
+assert_eq "S13d the plain per-path sweep ran: the untracked zone file is swept in (floor)" ".gos/cache/x.json" "$(t143_git guard-fallback ls-tree -r --name-only HEAD -- .gos/cache/x.json)"
+assert_eq "S13e .gos/state.json is committed" ".gos/state.json" "$(t143_git guard-fallback ls-tree -r --name-only HEAD -- .gos/state.json)"
+unset T143_REAL_GIT
 
 t143_teardown
 echo "--- T143 done ---"

@@ -8,8 +8,9 @@
 # teardown removes managed files and legacy symlinks only. resolve-model:
 # the different tier never returns the host default (session) model; a host
 # without a projection adapter gets one unreachable warning on stderr while
-# stdout stays JSON; the opencode host gets no warning. Fake HOME +
-# OPENCODE_CONFIG_DIR throughout — the real config tree is never touched.
+# stdout stays JSON; the opencode host gets no warning; the tier heuristics
+# read the model id only (the provider segment never matches).
+# Fake HOME + OPENCODE_CONFIG_DIR throughout — the real config tree is never touched.
 T141_DIR=""
 
 t141_setup() {
@@ -162,6 +163,16 @@ else
   echo "  ✓ opencode host prints no unreachable warning"; PASS=$((PASS+1))
 fi
 assert_contains "opencode host resolves the same model" '"model":"prov/strong-9"' "$OUT"
+
+# --- P11: the tier heuristics read the model id only — a provider whose name
+# contains a tier keyword (prov ~ pro) never decides the tier; the strong tier
+# resolves to the model whose ID carries the strong marker. code-reviewer: team
+# profile -> strong tier, no pin in the global config for this agent.
+printf '{ "provider": { "prov": { "models": { "fast-1": {}, "strong-9.5": {} } } } }' > "$OPENCODE_CONFIG_DIR/opencode.json"
+set +e; OUT=$(node "$GOS" resolve-model code-reviewer 2>/dev/null); RC=$?; set -e
+assert_exit "resolve-model code-reviewer exits 0 with a prov-provider model list" 0 "$RC"
+assert_contains "strong tier is resolved for the prov provider" '"tier":"strong"' "$OUT"
+assert_contains "strong tier reads the model id, never the provider segment" '"model":"prov/strong-9.5"' "$OUT"
 
 t141_teardown
 echo "--- T141 summary: $PASS passed, $FAIL failed ---"

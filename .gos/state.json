@@ -710,7 +710,7 @@
       }
     }
   },
-  "changelog_user_summary": "the router matrix tops out at Lv3 with a risk floor, a size ceiling and an explicit priority chain, and the example card routes a shared-surface change to Lv3",
+  "changelog_user_summary": "a claim in the project container pins spec and plan paths on the new task like an init-created one",
   "semantic": {
     "allowlist": [
       "test/sections/T25-map-selfcheck.test.sh",

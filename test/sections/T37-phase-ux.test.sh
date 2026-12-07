@@ -144,6 +144,12 @@ OUT2=$(node -e "console.log(JSON.parse(require('fs').readFileSync('.gos/state.js
 assert_eq "T37.6m re-claim runs at the persisted row level" "2" "$OUT2"
 if echo "$OUT" | grep -q "defaults to Lv3"; then echo "  ✗ T37.6n persisted-level claim prints no advisory"; FAIL=$((FAIL+1)); else echo "  ✓ T37.6n persisted-level claim prints no advisory"; PASS=$((PASS+1)); fi
 
+# --- claimed state pins its task paths like an init-created one: spec_path /
+# plan_path resolve to task/<phase-code>/ from the phase code, stored
+# repo-relative (the state on disk is the latest re-claim of phase 0) ---
+OUT=$(node -e "const s=JSON.parse(require('fs').readFileSync('.gos/state.json','utf8')); console.log(s.phase_name, s.spec_path, s.plan_path)")
+assert_eq "T37.7a claimed state carries spec_path/plan_path under the phase-code task dir" "A-alpha: first .gos/task/a-alpha/spec.md .gos/task/a-alpha/plan.md" "$OUT"
+
 t37_teardown
 echo "--- T37 done: PASS=$PASS FAIL=$FAIL ---"
 [ "$FAIL" -eq 0 ] || exit 1

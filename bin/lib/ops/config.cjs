@@ -176,10 +176,10 @@ function probeModels() {
     for (const m of Object.keys(def.models || {})) all.push(`${prov}/${m}`);
   }
   if (!all.length) return null;
-  // Heuristics: strong = matches 5.x/opus/max/pro/large/latest-ish; fast = flash/mini/haiku/small/lite
-  const strong = all.find(m => /(5\.[0-9]|4\.[7-9]|[0-9]+\.5|opus|max|pro|large)/i.test(m) && !/flash|mini|lite/i.test(m))
-    || all.find(m => !/flash|mini|lite|haiku|small/i.test(m));
-  const fast = all.find(m => /(flash|mini|lite|haiku|small)/i.test(m)) || all[all.length - 1];
+  // Heuristics read the model ID only (segment after the last '/') — never the provider segment. strong = 5.x/opus/max/pro/large-ish; fast = flash/mini/haiku/small/lite
+  const strong = all.find(m => /(5\.[0-9]|4\.[7-9]|[0-9]+\.5|opus|max|pro|large)/i.test(m.split('/').pop()) && !/flash|mini|lite/i.test(m.split('/').pop()))
+    || all.find(m => !/flash|mini|lite|haiku|small/i.test(m.split('/').pop()));
+  const fast = all.find(m => /(flash|mini|lite|haiku|small)/i.test(m.split('/').pop())) || all[all.length - 1];
   // session = the host default model (top-level `model` in opencode.json); the different tier excludes it
   return { all, strong, fast, session: typeof raw.model === 'string' ? raw.model : null };
 }

@@ -72,8 +72,10 @@ function cmdHelp(args) {
       console.log('  headless: non-TTY or GOS_HEADLESS∈{1,true,yes,on} → init one-shots confirmed=true (audited in state.intent.confirmation)');
       console.log('  two-step: interactive init creates confirmed=false → user verbal yes → bare `gos init --confirm`');
       // git sub-mode documented at the nav layer (the COMMANDS entry is
-      // core-owned); seeding never touches task state.
+      // core-owned); coding is listed in COMMANDS.init.subs and documented
+      // the same way. Seeding never touches task state.
       console.log('  git:      gos init git seeds the git workflow bundle into the work-tree (no task state; flags: --codeowner <v> --overwrite --non-interactive --json --render-self); seeded files are adaptable starters — keep, change, or remove freely');
+      console.log('  coding:   gos init coding seeds the coding-standards book set (no task state)');
     }
     if (t.next && t.next.length) console.log(`  next:    ${t.next.join(' | ')}`);
     if (t.contractKeys && t.contractKeys.length) {

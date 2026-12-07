@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# gos-map:fn bin/lib/knowledge/decisions.cjs#fn:cmdDecision bin/lib/knowledge/decisions.cjs#fn:decisionFind bin/lib/core/state.cjs#fn:validateDecision
-# gos-map:cmd decision
+# gos-map:fn bin/lib/knowledge/decisions.cjs#fn:cmdDecision bin/lib/knowledge/decisions.cjs#fn:decisionFind bin/lib/core/state.cjs#fn:validateDecision bin/lib/ops/gate.cjs#fn:checkBidirectional bin/lib/ops/gate.cjs#fn:decisionScopeRows bin/lib/nav/status.cjs#fn:decisionCoverage bin/lib/nav/cmds.cjs#fn:cmdResume bin/lib/nav/cmds.cjs#fn:cmdTrace bin/lib/task/context.cjs#fn:cmdContext
+# gos-map:cmd decision gate status resume trace context instructions
 # Decision defer: `decision defer <id> --to` writes status/defer_to/deferred_at,
 # the default list renders the deferred status, `--undo` restores open and
 # drops the pair, superseded/covered/archived rows refuse, cover refuses a
 # deferred row, the stateless repo lane defers project-only rows, and the
 # schema accepts the deferred row for later write-class commands.
+# Consumer legs: gate coverage / gate semantic / resume / status / trace /
+# context / instructions count deferred rows out of scope, every display
+# shares one coverage predicate (stored flag OR plan Covers), and a task whose
+# every decision is deferred fails coverage with coverage-all-deferred.
 T142_DIR=""
 
 t142_setup() {
@@ -146,6 +150,193 @@ assert_contains "stateless lane undo restored open" '"status":"open"' "$PROJ"
 # leg 10: usage line carries the verb
 OUT=$(node "$GOS" decision 2>&1)
 assert_contains "usage line names defer" "gos decision <add|amend|cover|defer|list|import>" "$OUT"
+
+# ---- consumer legs: every coverage consumer and display skips deferred rows ----
+# Fixture: Lv3 task at THINK holding two decisions, an eligible row and a
+# deferred row (ids in creation order), both with the stored covered flag
+# unset. t142_plan lands a one-task plan whose Covers is the argument at the
+# path `gos context plan` supplies, and touches the declared file so the
+# semantic diff-hit arm is satisfied.
+t142_consumers() {
+  t142_teardown; t142_setup
+  DIG='{"command":"cat probe.txt","output_excerpt":"probe line one","anchor":"probe.txt:1"}'
+  node "$GOS" init 3 "defer consumers" >/dev/null 2>&1
+  node "$GOS" commit intent >/dev/null 2>&1
+  node "$GOS" decision add D-01 "eligible row" --rationale r --dig "$DIG" >/dev/null 2>&1
+  node "$GOS" decision add D-02 "deferred row" --rationale r --dig "$DIG" >/dev/null 2>&1
+}
+
+t142_plan() {
+  PLAN="$(node "$GOS" context plan 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["artifact_paths"]["plan"])' 2>/dev/null || true)"
+  {
+    printf '# Plan\n\n### Wave 1\n\n#### T1: impl eligible row\n'
+    printf -- '- **Covers**: %s\n' "$1"
+    printf -- '- **Files**: probe.txt\n'
+  } > "$PLAN"
+  echo more >> probe.txt
+}
+
+t142_ctx_ids() {
+  printf '%s' "$1" | python3 -c "import json,sys; print(','.join(d['id'] for d in json.load(sys.stdin)['$2']))" 2>/dev/null
+}
+
+# leg 11: gate coverage — a stored-covered row plus a deferred row exits 0
+t142_consumers
+node -e "
+const fs=require('fs');
+const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));
+const d=s.decisions.find((x)=>x.id==='D-01');
+d.status='covered'; d.covered=true; d.covered_by='P0:T1';
+fs.writeFileSync('.gos/state.json', JSON.stringify(s,null,2));
+"
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" gate coverage 2>&1); RC=$?; set -e
+assert_exit "coverage: stored-covered + deferred exits 0" 0 "$RC"
+assert_contains "coverage: ✓ line reports covered over eligible" "✓ coverage: 1/1 decisions covered" "$OUT"
+assert_contains "coverage: deferred accounting line names the row as out of scope" "decisions: 1 deferred (out of scope) — D-02 → P29: structural phases" "$OUT"
+
+# leg 12: gate coverage — a plan-covered row (stored flag unset) plus a deferred row exits 0
+t142_consumers
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+t142_plan "D-01"
+set +e; OUT=$(node "$GOS" gate coverage 2>&1); RC=$?; set -e
+assert_exit "coverage: plan-covered + deferred exits 0" 0 "$RC"
+assert_contains "coverage: ✓ line credits the plan scan" "✓ coverage: 1/1 decisions covered (1 via plan.md scan)" "$OUT"
+
+# leg 13: gate coverage — every row deferred is the defer-all floor (the only new failure)
+t142_consumers
+node "$GOS" decision defer D-01 --to "P29: structural phases" >/dev/null 2>&1
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" gate coverage 2>&1); RC=$?; set -e
+assert_exit "coverage: all rows deferred exits 1" 1 "$RC"
+assert_contains "coverage: all-deferred names its code" "coverage-all-deferred" "$OUT"
+assert_contains "coverage: all-deferred evidence lists the rows" "D-02 (deferred row)" "$OUT"
+assert_contains "coverage: all-deferred fix names the undo cure" "decision defer --undo '<id>'" "$OUT"
+if printf '%s' "$OUT" | grep -q "coverage-uncovered"; then
+  echo "  ✗ coverage: all-deferred also raised coverage-uncovered"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ coverage: all-deferred is the only failure raised"; PASS=$((PASS+1))
+fi
+
+# leg 13b: gate coverage — a task without decisions is not the defer-all floor
+t142_teardown; t142_setup
+node "$GOS" init 3 "no decisions" >/dev/null 2>&1
+node "$GOS" commit intent >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" gate coverage 2>&1); RC=$?; set -e
+assert_exit "coverage: no decisions exits 0" 0 "$RC"
+assert_contains "coverage: no decisions keeps the 0/0 ✓ line" "✓ coverage: 0/0 decisions covered" "$OUT"
+if printf '%s' "$OUT" | grep -q "coverage-all-deferred"; then
+  echo "  ✗ coverage: a decision-less task raised coverage-all-deferred"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ coverage: the floor needs a deferred row"; PASS=$((PASS+1))
+fi
+
+# leg 14: gate semantic — decision-uncovered lists eligible rows only; its fix names decision defer
+t142_consumers
+node "$GOS" decision add D-03 "still uncovered row" --rationale r --dig "$DIG" >/dev/null 2>&1
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+t142_plan "D-01"
+set +e; OUT=$(node "$GOS" gate semantic 2>&1); RC=$?; set -e
+assert_exit "semantic: an uncovered eligible row still exits 1" 1 "$RC"
+assert_contains "semantic: decision-uncovered fires for the eligible row" "decision-uncovered" "$OUT"
+assert_contains "semantic: evidence names the uncovered eligible row" "evidence: D-03 (still uncovered row)" "$OUT"
+assert_contains "semantic: fix names the defer verb" "decision defer '<id>' --to \"<target>\"" "$OUT"
+assert_contains "semantic: deferred accounting line is printed" "decisions: 1 deferred (out of scope) — D-02 → P29: structural phases" "$OUT"
+if printf '%s' "$OUT" | grep -q "evidence: D-02"; then
+  echo "  ✗ semantic: decision-uncovered evidence still lists the deferred row"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ semantic: deferred row is absent from the evidence"; PASS=$((PASS+1))
+fi
+
+# leg 15: gate semantic — the bidirectional ✓ line passes with a deferred row present
+t142_consumers
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+t142_plan "D-01"
+set +e; OUT=$(node "$GOS" gate semantic 2>&1); RC=$?; set -e
+assert_exit "semantic: plan-covered + deferred exits 0" 0 "$RC"
+assert_contains "semantic: bidirectional ✓ line reports covered over eligible" "✓ bidirectional: 1/1 decisions covered exactly" "$OUT"
+
+# leg 16: gate semantic — a task Covering a deferred decision is a Covers/scope misalignment
+t142_consumers
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+t142_plan "D-01, D-02"
+set +e; OUT=$(node "$GOS" gate semantic 2>&1); RC=$?; set -e
+assert_exit "semantic: Covers naming a deferred decision exits 1" 1 "$RC"
+assert_contains "semantic: the ghost-decision code names the misalignment" "plan-covers-ghost-decision" "$OUT"
+assert_contains "semantic: ghost evidence names the deferred row and its task" "D-02 (task T1; deferred to P29: structural phases)" "$OUT"
+
+# leg 17: gos resume — plan-covered row renders ✓covered; the deferred row is out of scope
+t142_consumers
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+t142_plan "D-01"
+set +e; OUT=$(node "$GOS" resume 2>&1); RC=$?; set -e
+assert_exit "resume: exits 0" 0 "$RC"
+assert_contains "resume: plan-covered row prints ✓covered" "D-01: eligible row ✓covered" "$OUT"
+assert_contains "resume: header reports covered over eligible" "Decisions: 1/1 covered · 1 deferred (out of scope)" "$OUT"
+assert_contains "resume: deferred row renders its status" "D-02: deferred row ⏸deferred" "$OUT"
+if printf '%s' "$OUT" | grep -q "✗uncovered"; then
+  echo "  ✗ resume: a plan-covered or deferred row still renders ✗uncovered"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ resume: no ✗uncovered mark for covered or deferred rows"; PASS=$((PASS+1))
+fi
+
+# leg 18: gos status — the coverage line counts the deferred row out of scope
+set +e; OUT=$(node "$GOS" status 2>&1); RC=$?; set -e
+assert_exit "status: exits 0" 0 "$RC"
+LINE="$(printf '%s\n' "$OUT" | grep -o "Decisions: .*" || true)"
+assert_eq "status: coverage line reports covered over eligible" "Decisions: 1/1 covered · 1 deferred (out of scope)" "$LINE"
+
+# leg 19: gos trace decisions — plan-covered row prints ✓; the deferred row is not ✗
+set +e; OUT=$(node "$GOS" trace decisions 2>&1); RC=$?; set -e
+assert_exit "trace decisions: exits 0" 0 "$RC"
+assert_contains "trace decisions: plan-covered row prints ✓" "| D-01 | eligible row | ✓ |" "$OUT"
+assert_contains "trace decisions: deferred row prints its status" "| D-02 | deferred row | ⏸ deferred |" "$OUT"
+if printf '%s' "$OUT" | grep -q "| ✗ |"; then
+  echo "  ✗ trace decisions: a plan-covered or deferred row still prints ✗"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ trace decisions: no ✗ for covered or deferred rows"; PASS=$((PASS+1))
+fi
+
+# leg 20: gos context plan — uncovered_decisions = eligible minus covered; deferred_decisions keeps out-of-scope rows visible
+node "$GOS" decision add D-03 "still uncovered row" --rationale r --dig "$DIG" >/dev/null 2>&1
+set +e; CTX=$(node "$GOS" context plan 2>/dev/null); RC=$?; set -e
+assert_exit "context plan: exits 0" 0 "$RC"
+assert_eq "context plan: uncovered_decisions holds the eligible uncovered row only" "D-03" "$(t142_ctx_ids "$CTX" uncovered_decisions)"
+assert_eq "context plan: deferred_decisions lists the deferred row" "D-02" "$(t142_ctx_ids "$CTX" deferred_decisions)"
+assert_contains "context plan: deferred rows carry their target" '"defer_to": "P29: structural phases"' "$CTX"
+
+# leg 21: gos instructions — the guidance inventory counts eligible rows; deferred rows are out of scope
+OUT=$(node "$GOS" instructions plan 2>&1)
+assert_contains "instructions plan: inventory reports uncovered over eligible" "Decision inventory: 2 D-NN (1 uncovered) · 1 deferred (out of scope)" "$OUT"
+assert_contains "instructions plan: uncovered list names the eligible row" "    D-03: still uncovered row" "$OUT"
+if printf '%s' "$OUT" | grep -q "D-02: deferred row"; then
+  echo "  ✗ instructions plan: deferred row listed as needing tasks"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ instructions plan: deferred row is not listed as needing tasks"; PASS=$((PASS+1))
+fi
+OUT=$(node "$GOS" instructions think 2>&1)
+assert_contains "instructions think: decision count covers eligible rows" "Decisions so far: 2 (1 need PLAN coverage) · 1 deferred (out of scope)" "$OUT"
+
+# leg 22: review surfaces audit eligible rows only
+OUT=$(node "$GOS" instructions review 2>&1)
+assert_contains "instructions review: audit count covers eligible rows" "2 decisions to audit" "$OUT"
+set +e; CTX=$(node "$GOS" context review 2>/dev/null); RC=$?; set -e
+assert_exit "context review: exits 0" 0 "$RC"
+assert_eq "context review: decisions_to_audit holds eligible rows only" "D-01,D-03" "$(printf '%s' "$CTX" | python3 -c "import json,sys; print(','.join(json.load(sys.stdin)['decisions_to_audit']))" 2>/dev/null)"
+
+# leg 23: gos status — the frozen snapshot source keeps its note and the deferred accounting
+t142_consumers
+node "$GOS" decision defer D-02 --to "P29: structural phases" >/dev/null 2>&1
+node -e "
+const fs=require('fs');
+const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));
+s.plan_snapshot={tasks:[{id:'T1',covers:['D-01'],files:['probe.txt']}]};
+fs.writeFileSync('.gos/state.json', JSON.stringify(s,null,2));
+"
+set +e; OUT=$(node "$GOS" status 2>&1); RC=$?; set -e
+assert_exit "status (snapshot): exits 0" 0 "$RC"
+LINE="$(printf '%s\n' "$OUT" | grep -o "Decisions: .*" || true)"
+assert_eq "status (snapshot): coverage line carries the snapshot note and the deferred accounting" "Decisions: 1/1 covered (snapshot) · 1 deferred (out of scope)" "$LINE"
 
 t142_teardown
 echo "--- T142 summary: $PASS passed, $FAIL failed ---"

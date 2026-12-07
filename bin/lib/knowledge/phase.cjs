@@ -294,6 +294,10 @@ function cmdPhase(args) {
       ? state.task_head_history.filter((r) => r && typeof r === 'object')
       : [];
     fresh.task_head_history = [...prevRows, { sha: headSha, at: new Date().toISOString(), what: prevRows.length ? 're-claim' : 'claim' }];
+    // pin spec/plan to task/<id>/ at claim — the same single resolution an
+    // init-created state carries (phase code first, task_head[0:8] fallback);
+    // stored repo-relative.
+    core.pinTaskPaths(fresh);
     // Branch close loop: the replaced holder state's work-branch record
     // rides into the claimed phase state (same carry discipline as init).
     core.carryWorkBranchRecord(state, fresh);

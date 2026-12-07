@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a claim in the project container pins spec and plan paths on the new task like an init-created one (R-01) [2026-12-07]
+- Add auto run prints the paused report's detail as one bounded line beside the guidance block so the matched deny pattern reaches the run log (R-01) [2026-12-07]
+- Add resolve-model applies the strong and fast heuristics to the model id only, never to the provider segment (R-01) [2026-12-07]
+- Docs gos help init and the command registry document the init coding form (D-153) [2026-12-07]
+- Add the stage-advance commit never adds untracked files under the cache and logs zones while tracked files there keep flowing, with the spawn-baseline excludes carried on the restage (D-148) [2026-12-07]
+- Add gos resume, gos trace decisions and gos context derive decision coverage from one shared predicate that unions the stored flag with the plan Covers, so a plan-covered decision no longer renders as uncovered (D-142) [2026-12-07]
+- Add deferred decisions leave coverage scope everywhere: gate coverage and the bidirectional check skip them, an all-deferred task fails as coverage-all-deferred, and resume, status, trace, context and instructions count them as out of scope (D-142) [2026-12-07]
 - Docs the router matrix tops out at Lv3 with a risk floor, a size ceiling and an explicit priority chain, and the example card routes a shared-surface change to Lv3 (D-150) [2026-12-07]
 - Add gos setup renders a managed code-reviewer agent file carrying the resolved model, replaces the legacy symlink, and leaves user-owned files untouched (D-149) [2026-12-07]
 - Add gos push scopes the main-push exemption to its own push child and prints the aggregate-channel audit line, so a hooked repo needs no exported env (D-147) [2026-12-07]

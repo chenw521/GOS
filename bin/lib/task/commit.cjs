@@ -762,6 +762,9 @@ function cmdCommit(argv, deps = {}) {
         'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'LICENSE', '.gitattributes', '.gitignore',
         '.github/', 'CHANGELOG.md', '.changes.md', 'hooks/', 'scripts/', 'commitlint.config.yaml',
         'census.json'];
+      // Machine-local zones the advance commit never adds through `.gos/`:
+      // untracked files stay out, tracked ones are restaged below.
+      const ZONE_PATHS = ['.gos/cache', '.gos/logs'];
       // Spawned-session hygiene: files already uncommitted when this spawn
       // started belong to someone outside the loop; the advance commit must
       // not sweep them in. The exclusion rides the git pathspec so foreign
@@ -784,13 +787,25 @@ function cmdCommit(argv, deps = {}) {
       // would fail the whole command and drop the exclusions), with the
       // spawn baseline carried as negative pathspecs: foreign dirty files
       // never enter the index, so a group-kill cannot strand them there.
+      // The machine-local cache/logs zones ride as negative pathspecs too:
+      // an untracked zone file never enters the index through `.gos/`
+      // (a repo without the ignore seed, or a negated zone line).
       const existingPaths = ADD_PATHS.filter((p) => fs.existsSync(p));
-      const addArgs = ['add', '--', ...existingPaths, ...baselineExcludes];
+      const zoneExcludes = ZONE_PATHS.map((z) => `:(exclude)${z}/**`);
+      const addArgs = ['add', '--', ...existingPaths, ...zoneExcludes, ...baselineExcludes];
       try { gitRun(addArgs, { stdio: 'pipe' }); } catch {
         // Exclusion pathspecs failing wholesale on very old gits — retry as
-        // the plain tolerant sweep, keeping the old behavior as the floor.
+        // the plain tolerant sweep, keeping the old behavior as the floor
+        // (untracked zone files are swept there too).
         for (const p of ADD_PATHS) { try { gitRun(['add', p], { stdio: 'pipe' }); } catch { /* tolerant */ } }
       }
+      // Tracked files under the machine-local zones keep flowing past the
+      // zone exclusion above: `--update` restages their modifications and
+      // removals and never adds an untracked file. One call per zone,
+      // tolerant: a zone directory absent from the worktree fails its whole
+      // pathspec, so it must not take the other zone down. The spawn
+      // baseline rides along on the same terms as the primary sweep.
+      for (const zone of ZONE_PATHS) { try { gitRun(['add', '--update', '--', zone, ...baselineExcludes], { stdio: 'pipe' }); } catch { /* tolerant */ } }
       gitRun(['commit', ...(allowEmptyAdvance ? ['--allow-empty'] : []), '-m', msg], { stdio: 'pipe' });
       const sha = gitRun(['rev-parse', '--short', 'HEAD'], { stdio: 'pipe' }).toString().trim();
       console.log(`${core.CONTRACTS.state_semantics.committed} ${stage}: ${sha}`);
