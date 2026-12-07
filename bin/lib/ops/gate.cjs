@@ -159,7 +159,7 @@ function loadSemanticAllowlist(state) {
 
 // Catch-all veto over one allowlist entry, evaluated on every brace-expanded
 // pattern: a depth probe set (a, a/b, a/b/c) that the matcher must not fully
-// accept, a nested probe set (a/b, a/b/c, .gos/x) that catches the
+// accept, a nested probe set (a/b, a/b/c, p/q/r) that catches the
 // directory-prefix forms (`**/`, `*/`) which match every nested repo path
 // while missing the bare `a` probe, and the bare ** / * / /* literals.
 // Returns the offending expanded pattern, or null when every expansion is
@@ -170,7 +170,7 @@ function broadAllowlistPattern(entry) {
   try { expanded = core.expandGlobBraces(entry); }
   catch (e) { core.die(`semantic allowlist: '${entry}' — ${e.message} (fail-closed)`); }
   const probes = ['a', 'a/b', 'a/b/c'];
-  const nested = ['a/b', 'a/b/c', '.gos/x'];
+  const nested = ['a/b', 'a/b/c', 'p/q/r'];
   const catchAll = expanded.find((p) => {
     const re = core.globToRegex(p);
     return probes.every((probe) => re.test(probe)) || nested.every((probe) => re.test(probe));
