@@ -2,11 +2,12 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "BUILD",
+  "current_stage": "REVIEW",
   "completed_stages": [
     "INTENT",
     "THINK",
-    "PLAN"
+    "PLAN",
+    "BUILD"
   ],
   "intent": {
     "summary": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class before structural work). Gate/commit class: #86 dig-closure-forged-anchor has no CLI exit, #84 plan Files brace groups are not expanded, #83 requirement claim does not mirror project requirements into task state, #77 truth verify --replay artifact gate mismatch, #74 gates forbid layer self-reference plus PCRE under POSIX ERE, #73 gos push deadlocks with its own commitlint pre-push guard, #72 stage auto-commit captures machine-local state. Routing class: #85 heterogeneous model routing unreachable for in-session subagent dispatch, #82 router complexity matrix routes the Lv3 profile into the Lv4 band. UX/workflow class: #76 headless init auto-confirms INTENT, #75 phase claim has no per-phase level entry, #97 no verb defers a decision in the task state (gos decision defer), #89 gos init coding form missing from the help registry.",
@@ -742,6 +743,13 @@
       "done": "5",
       "remaining": "0",
       "at": "2026-12-07T10:05:38.335Z"
+    },
+    {
+      "stage": "BUILD",
+      "unit": "all-waves (auto at commit)",
+      "done": "T1,T2,T3,T4,T5,T6,T7,T19,T8,T9,T10,T11,T12,T13,T14,T20,T15,T16,T17,T18",
+      "remaining": "",
+      "at": "2026-12-07T10:05:44.197Z"
     }
   ]
 }
