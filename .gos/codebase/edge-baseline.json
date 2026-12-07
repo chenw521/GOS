@@ -1,9 +1,9 @@
 {
   "current": {
-    "total": 1808,
-    "callgraph": 1174,
+    "total": 1809,
+    "callgraph": 1175,
     "testof_fn": 154,
-    "fn_count": 1068,
+    "fn_count": 1069,
     "fns": [
       "absTaskPath",
       "ackWaitMs",
@@ -130,6 +130,7 @@
       "checkEdgesIntegrity",
       "checkInputConstraint",
       "checkManifest",
+      "checkPlanCoversRequirements",
       "chokedGitRunner",
       "claimsPath",
       "classify",
@@ -1950,6 +1951,7 @@
       "appendLedgerRow": "bin/lib/ops/feedback.cjs",
       "getSemanticPlanTasks": "bin/lib/ops/gate.cjs",
       "decisionScopeRows": "bin/lib/ops/gate.cjs",
+      "checkPlanCoversRequirements": "bin/lib/ops/gate.cjs",
       "checkBidirectional": "bin/lib/ops/gate.cjs",
       "loadSemanticAllowlist": "bin/lib/ops/gate.cjs",
       "broadAllowlistPattern": "bin/lib/ops/gate.cjs",
@@ -2144,8 +2146,8 @@
       "pushLazyFreezeLedger": "bin/lib/task/plansnap.cjs",
       "cmdStage": "bin/lib/task/stage.cjs"
     },
-    "fp": "e4aa563c48b5db5d",
-    "at": "2026-12-07T09:14:06.515Z"
+    "fp": "f1d21fdc18df2b57",
+    "at": "2026-12-07T09:50:15.278Z"
   },
   "peak": {
     "total": 2065,

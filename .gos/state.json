@@ -717,7 +717,8 @@
       "test/sections/T31-map-gate.test.sh",
       "test/sections/T80-brownfield-adopt.test.sh",
       "test/sections/T98a-track-core.test.sh",
-      "test/sections/T98b-track-txn.test.sh"
+      "test/sections/T98b-track-txn.test.sh",
+      "test/sections/T17-semantic-engine.test.sh"
     ]
   },
   "checkpoints": [
@@ -734,6 +735,13 @@
       "done": "4",
       "remaining": "1",
       "at": "2026-12-07T09:28:29.293Z"
+    },
+    {
+      "stage": "BUILD",
+      "unit": "wave",
+      "done": "5",
+      "remaining": "0",
+      "at": "2026-12-07T10:05:38.335Z"
     }
   ]
 }
