@@ -9,13 +9,13 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 
 | family | count |
 |:--|:--|
-| calls (② call sites → cmd anchors) | 857 |
+| calls (② call sites → cmd anchors) | 868 |
 | contracts (③ contract-string consumers) | 89 |
 | switch (④case↔cmdXxx) | 39 |
-| testof (⑤ section annotations → cmd) | 176 |
+| testof (⑤ section annotations → cmd) | 183 |
 | hand (hand edges from edges.json) | 1 |
-| callgraph (⑥fn↔fn, acorn) | 1169 |
-| testof_fn (⑦ section annotations → fn) | 147 |
+| callgraph (⑥fn↔fn, acorn) | 1174 |
+| testof_fn (⑦ section annotations → fn) | 154 |
 
 ### Hand-edge detail (edges.json)
 
@@ -32,17 +32,18 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 | brownfield | T143-cache-zone-guard, T78-registry-brownfield, T80-brownfield-adopt, T81-brownfield-handoff, T82-brownfield-edges |
 | changelog | T54-changelog-add, T55-changelog-lint, T61-gate-wiring, T63-cli-wiring, T89-changelog-path |
 | checkpoint | T94-schemav4, T95-repo-id-guard |
-| commit | T1-schema, T112-completed-at-cure, T113-dig-floor, T12-wiring, T122-dig-closure-floor, T14-state-b, T19-mounting, T35-u-closure-summary, T51-commit-guard, T61-gate-wiring |
+| commit | T1-schema, T112-completed-at-cure, T113-dig-floor, T12-wiring, T122-dig-closure-floor, T14-state-b, T143-cache-zone-guard, T19-mounting, T35-u-closure-summary, T51-commit-guard, T61-gate-wiring |
 | concerns | T23-concerns, T96-lang-boundary, T97-gap-migrate |
 | config | T87-config-twolayer, T89-changelog-path |
-| context | T100-navigator, T42-context-paths, T64-context-template-paths, T75-blast, T90-projectmd-gate |
+| context | T100-navigator, T142-decision-defer, T42-context-paths, T64-context-template-paths, T75-blast, T90-projectmd-gate |
 | decision | T113-dig-floor, T122-dig-closure-floor, T142-decision-defer, T3-decision, T6-brownfield, T96-lang-boundary |
 | doctor | T10-security-e2e |
 | feedback | T70-feedback-cmds |
 | gap | T96-lang-boundary, T97-gap-migrate |
-| gate | T100-navigator, T110-help-shortcircuit, T112-completed-at-cure, T119-map-ignore, T122-dig-closure-floor, T13-semantic-contracts, T140-glob-matcher, T17-semantic-engine, T18-f1-gate-lessons, T19-mounting, T22-map-gate-impact, T35-codemap-coverage, T35-u-closure-summary, T36-callgraph, T38-annotation-extensions, T38-fixture-demo, T43-orphan-gate, T44-static-splice, T46-module-structure, T47-module-require-direction, T48-byname-tiers, T49-baseline-c4, T5-guard, T55-changelog-lint, T61-gate-wiring, T67-gates-trust, T73-gate-evidence, T74-i18n, T9-contract, T91-ledger-reconcile, T92-logs-cmd, T99-gate-flip-leg |
+| gate | T100-navigator, T110-help-shortcircuit, T112-completed-at-cure, T119-map-ignore, T122-dig-closure-floor, T13-semantic-contracts, T140-glob-matcher, T142-decision-defer, T17-semantic-engine, T18-f1-gate-lessons, T19-mounting, T22-map-gate-impact, T35-codemap-coverage, T35-u-closure-summary, T36-callgraph, T38-annotation-extensions, T38-fixture-demo, T43-orphan-gate, T44-static-splice, T46-module-structure, T47-module-require-direction, T48-byname-tiers, T49-baseline-c4, T5-guard, T55-changelog-lint, T61-gate-wiring, T67-gates-trust, T73-gate-evidence, T74-i18n, T9-contract, T91-ledger-reconcile, T92-logs-cmd, T99-gate-flip-leg |
 | help | T110-help-shortcircuit, T29-command-registry, T35-u-status, T63-cli-wiring, T78-registry-brownfield, T9-contract, T92-logs-cmd |
 | init | T117-slug-prefix-init-bootstrap, T143-cache-zone-guard, T35-u-init, T52-gitseed-render, T56-init-git, T69-init-coding, T77-gitseed-neveroverwrite, T94-schemav4, T95-repo-id-guard |
+| instructions | T142-decision-defer |
 | lessons | T15-lessons, T18-f1-gate-lessons, T72-lessons-json, T74-i18n, T87-config-twolayer, T96-lang-boundary |
 | map | T119-map-ignore, T20-map-scan, T21-map-closure, T22-map-gate-impact, T23-concerns, T24-map-contracts, T25-map-selfcheck, T30-map-edges, T31-map-gate, T32-map-render, T33-map-manifest, T34-map-tsection, T35-codemap-coverage, T36-callgraph, T38-annotation-extensions, T46-module-structure, T47-module-require-direction, T48-byname-tiers, T49-baseline-c4, T65-allowlist-product, T75-blast |
 | milestone | T114-milestone-open-close, T118-milestone-ceremony |
@@ -53,12 +54,13 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 | render | T7-render, T88-autorender |
 | requirement | T4-requirement |
 | resolve-model | T141-model-projection, T87-config-twolayer |
-| resume | T116-stateless-resume, T28-router-state-first |
+| resume | T116-stateless-resume, T142-decision-defer, T28-router-state-first |
 | section | T68-section-run |
 | setup | T10-security-e2e, T141-model-projection, T60-commitlint-hook, T67-gates-trust, T74-i18n |
 | stage | T95-repo-id-guard |
-| status | T1-schema, T12-wiring, T14-state-b, T26-nav-hints, T28-router-state-first, T35-u-status, T74-i18n, T94-schemav4, T95-repo-id-guard |
+| status | T1-schema, T12-wiring, T14-state-b, T142-decision-defer, T26-nav-hints, T28-router-state-first, T35-u-status, T74-i18n, T94-schemav4, T95-repo-id-guard |
 | teardown | T141-model-projection |
+| trace | T142-decision-defer |
 | track | T98a-track-core, T98b-track-txn, T99-gate-flip-leg |
 | truth | T16-truth, T19-mounting, T86-truth-replay-surface, T92-logs-cmd |
 
@@ -98,8 +100,10 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 | bin/lib/map/engine.cjs#fn:scanSources | T119-map-ignore |
 | bin/lib/map/engine.cjs#fn:writeDeps | T49-baseline-c4 |
 | bin/lib/map/index.cjs#fn:cmdMap | T35-codemap-coverage, T38-annotation-extensions, T46-module-structure |
-| bin/lib/nav/cmds.cjs#fn:cmdResume | T116-stateless-resume |
+| bin/lib/nav/cmds.cjs#fn:cmdResume | T116-stateless-resume, T142-decision-defer |
+| bin/lib/nav/cmds.cjs#fn:cmdTrace | T142-decision-defer |
 | bin/lib/nav/status.cjs#fn:cmdStatus | T12-wiring |
+| bin/lib/nav/status.cjs#fn:decisionCoverage | T142-decision-defer |
 | bin/lib/ops/brownfield-probe.cjs#fn:classifyHooksPath | T79-brownfield-probe |
 | bin/lib/ops/brownfield-probe.cjs#fn:detectCommitlintConfigs | T79-brownfield-probe |
 | bin/lib/ops/brownfield-probe.cjs#fn:hookOwnership | T79-brownfield-probe |
@@ -127,12 +131,14 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 | bin/lib/ops/doctor.cjs#fn:detectOrphans | T43-orphan-gate, T45-ship-transaction |
 | bin/lib/ops/feedback.cjs#fn:cmdFeedback | T70-feedback-cmds |
 | bin/lib/ops/gate.cjs#fn:changelogObligationLeg | T55-changelog-lint |
+| bin/lib/ops/gate.cjs#fn:checkBidirectional | T142-decision-defer |
 | bin/lib/ops/gate.cjs#fn:checkManifest | T91-ledger-reconcile |
 | bin/lib/ops/gate.cjs#fn:cmdGate | T100-navigator, T13-semantic-contracts, T17-semantic-engine, T35-codemap-coverage, T38-annotation-extensions, T38-fixture-demo, T43-orphan-gate, T46-module-structure, T47-module-require-direction, T48-byname-tiers, T49-baseline-c4, T61-gate-wiring, T67-gates-trust |
 | bin/lib/ops/gate.cjs#fn:cmdGateTrust | T67-gates-trust |
 | bin/lib/ops/gate.cjs#fn:cmdLogs | T92-logs-cmd |
 | bin/lib/ops/gate.cjs#fn:computeGateVerdicts | T112-completed-at-cure |
 | bin/lib/ops/gate.cjs#fn:consumeExemptions | T91-ledger-reconcile |
+| bin/lib/ops/gate.cjs#fn:decisionScopeRows | T142-decision-defer |
 | bin/lib/ops/gate.cjs#fn:digClosureFailures | T122-dig-closure-floor |
 | bin/lib/ops/gate.cjs#fn:digFloorFreezeCheck | T113-dig-floor, T122-dig-closure-floor |
 | bin/lib/ops/gate.cjs#fn:flipReconcileLeg | T99-gate-flip-leg |
@@ -162,9 +168,9 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 | bin/lib/task/archive.cjs#fn:cmdArchive | T112-completed-at-cure, T118-milestone-ceremony, T45-ship-transaction, T50-archive-transaction, T57-archive-single-track, T89-changelog-path, T90-projectmd-gate |
 | bin/lib/task/archive.cjs#fn:specDecisionTitles | T83-delta-decisions |
 | bin/lib/task/changelog.cjs#fn:cmdChangelogLint | T55-changelog-lint |
-| bin/lib/task/commit.cjs#fn:cmdCommit | T112-completed-at-cure, T113-dig-floor, T12-wiring, T51-commit-guard, T66-census-reconcile |
+| bin/lib/task/commit.cjs#fn:cmdCommit | T112-completed-at-cure, T113-dig-floor, T12-wiring, T143-cache-zone-guard, T51-commit-guard, T66-census-reconcile |
 | bin/lib/task/context.cjs#fn:archiveSlugParts | T117-slug-prefix-init-bootstrap, T42-context-paths |
-| bin/lib/task/context.cjs#fn:cmdContext | T100-navigator, T42-context-paths, T64-context-template-paths, T90-projectmd-gate |
+| bin/lib/task/context.cjs#fn:cmdContext | T100-navigator, T142-decision-defer, T42-context-paths, T64-context-template-paths, T90-projectmd-gate |
 | bin/lib/task/init.cjs#fn:cmdInitCoding | T69-init-coding |
 | bin/lib/task/init.cjs#fn:cmdInitGit | T56-init-git |
 | bin/lib/task/init.cjs#fn:cmdInitProject | T117-slug-prefix-init-bootstrap |
@@ -911,6 +917,7 @@ graph TD
   n12 -->|"calls"| n72
   n12 -->|"calls"| n73
   n12 -->|"calls"| n76
+  n12 -->|"calls"| n79
   n12 -->|"calls"| n80
   n12 -->|"calls"| n83
   n12 -->|"calls"| n85
@@ -920,7 +927,9 @@ graph TD
   n12 -->|"calls"| n90
   n12 -->|"calls"| n91
   n12 -->|"calls"| n95
+  n12 -->|"calls"| n99
   n12 -->|"calls"| n101
+  n12 -->|"calls"| n105
   n12 -->|"calls"| n106
   n68 -->|"dispatches"| n108
   n69 -->|"dispatches"| n109
@@ -1045,8 +1054,15 @@ graph TD
   n214 -->|"tested-by"| n98
   n214 -->|"tested-by"| n101
   n214 -->|"tested-by"| n104
+  n215 -->|"tested-by"| n79
   n215 -->|"tested-by"| n80
+  n215 -->|"tested-by"| n84
+  n215 -->|"tested-by"| n87
+  n215 -->|"tested-by"| n99
+  n215 -->|"tested-by"| n103
+  n215 -->|"tested-by"| n105
   n216 -->|"tested-by"| n73
+  n216 -->|"tested-by"| n76
   n216 -->|"tested-by"| n86
   n217 -->|"tested-by"| n88
   n218 -->|"tested-by"| n107
@@ -1338,6 +1354,7 @@ graph TD
   n349 -->|"calls"| n103
   n350 -->|"calls"| n79
   n350 -->|"calls"| n84
+  n350 -->|"calls"| n85
   n350 -->|"calls"| n86
   n350 -->|"calls"| n90
   n351 -->|"calls"| n74
@@ -1463,9 +1480,16 @@ graph TD
   n379 -->|"calls"| n101
   n379 -->|"calls"| n104
   n380 -->|"calls"| n76
+  n380 -->|"calls"| n79
   n380 -->|"calls"| n80
+  n380 -->|"calls"| n84
   n380 -->|"calls"| n86
+  n380 -->|"calls"| n87
+  n380 -->|"calls"| n99
+  n380 -->|"calls"| n103
+  n380 -->|"calls"| n105
   n381 -->|"calls"| n73
+  n381 -->|"calls"| n76
   n381 -->|"calls"| n86
   n382 -->|"calls"| n84
   n383 -->|"calls"| n69

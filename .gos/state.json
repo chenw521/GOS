@@ -719,5 +719,14 @@
       "test/sections/T98a-track-core.test.sh",
       "test/sections/T98b-track-txn.test.sh"
     ]
-  }
+  },
+  "checkpoints": [
+    {
+      "stage": "BUILD",
+      "unit": "wave",
+      "done": "3",
+      "remaining": "2",
+      "at": "2026-12-07T07:28:30.474Z"
+    }
+  ]
 }

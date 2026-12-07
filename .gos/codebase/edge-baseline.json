@@ -1,9 +1,9 @@
 {
   "current": {
-    "total": 1789,
-    "callgraph": 1169,
-    "testof_fn": 147,
-    "fn_count": 1065,
+    "total": 1808,
+    "callgraph": 1174,
+    "testof_fn": 154,
+    "fn_count": 1068,
     "fns": [
       "absTaskPath",
       "ackWaitMs",
@@ -267,12 +267,14 @@
       "dataHome",
       "deadEdgesIn",
       "decisionChainReaches",
+      "decisionCoverage",
       "decisionDualStore",
       "decisionFind",
       "decisionNextId",
       "decisionParseOpts",
       "decisionPlanTasks",
       "decisionRationaleErr",
+      "decisionScopeRows",
       "decisionTitleErr",
       "decodeBranchName",
       "deepenClosed",
@@ -308,6 +310,7 @@
       "deriveTraceRefs",
       "describeApproval",
       "detachChildArgv",
+      "detailLineArg",
       "detectActivationSource",
       "detectAdvance",
       "detectBrownfield",
@@ -1438,6 +1441,7 @@
       "stageIndex": "bin/lib/nav/status.cjs",
       "nextStage": "bin/lib/nav/status.cjs",
       "progressBar": "bin/lib/nav/status.cjs",
+      "decisionCoverage": "bin/lib/nav/status.cjs",
       "nextHint": "bin/lib/nav/status.cjs",
       "handoffBlock": "bin/lib/nav/status.cjs",
       "doneHint": "bin/lib/nav/status.cjs",
@@ -1507,6 +1511,7 @@
       "clearanceTerms": "bin/lib/ops/auto/cli.cjs",
       "trackedApprovals": "bin/lib/ops/auto/cli.cjs",
       "tripDetailArg": "bin/lib/ops/auto/cli.cjs",
+      "detailLineArg": "bin/lib/ops/auto/cli.cjs",
       "autoStatus": "bin/lib/ops/auto/cli.cjs",
       "autoRun": "bin/lib/ops/auto/cli.cjs",
       "autoDisposition": "bin/lib/ops/auto/cli.cjs",
@@ -1944,6 +1949,7 @@
       "finalizePublished": "bin/lib/ops/feedback.cjs",
       "appendLedgerRow": "bin/lib/ops/feedback.cjs",
       "getSemanticPlanTasks": "bin/lib/ops/gate.cjs",
+      "decisionScopeRows": "bin/lib/ops/gate.cjs",
       "checkBidirectional": "bin/lib/ops/gate.cjs",
       "loadSemanticAllowlist": "bin/lib/ops/gate.cjs",
       "broadAllowlistPattern": "bin/lib/ops/gate.cjs",
@@ -2138,8 +2144,8 @@
       "pushLazyFreezeLedger": "bin/lib/task/plansnap.cjs",
       "cmdStage": "bin/lib/task/stage.cjs"
     },
-    "fp": "f46accc0b1fc1638",
-    "at": "2026-12-07T05:05:19.874Z"
+    "fp": "e4aa563c48b5db5d",
+    "at": "2026-12-07T06:06:10.563Z"
   },
   "peak": {
     "total": 2065,
