@@ -188,6 +188,9 @@ function sectionChildEnv(base) {
     GIT_COMMITTER_NAME: 'gos-test',
     GIT_COMMITTER_EMAIL: 'gos-test@test.invalid',
     GOS_HEADLESS: '1',
+    // product sections drive init through the opt-in lane — the unconfirmed
+    // headless landing is exercised per-case via `env -u GOS_HEADLESS_CONFIRM`
+    GOS_HEADLESS_CONFIRM: '1',
     XDG_CONFIG_HOME: path.join(base, 'xdg', 'config'),
     XDG_DATA_HOME: path.join(base, 'xdg', 'data'),
     TMPDIR: path.join(base, 'tmp'),

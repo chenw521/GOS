@@ -59,7 +59,7 @@ function nextHint(state) {
   const skillMap = { THINK: 'gos-think', PLAN: 'gos-plan', BUILD: 'gos-build', REVIEW: 'gos-review', VERIFY: 'gos-verify', SHIP: 'gos-ship', INTENT: 'gos-router' };
   const nxt = nextStage(state);
   const lines = [];
-  if (stage === 'INTENT' && !state.intent.confirmed) lines.push('Confirm intent with the user, then `gos init <level> "<intent>"`');
+  if (stage === 'INTENT' && !state.intent.confirmed) lines.push('Confirm intent with the user, then bare `gos init --confirm`');
   else lines.push(`Finish ${stage}, then advance: \`gos commit ${stage.toLowerCase()}\``);
   if (nxt && nxt !== 'DONE') {
     lines.push(`Next stage: ${nxt} → load skill \`${skillMap[nxt] || 'gos-router'}\``);
@@ -290,7 +290,7 @@ function structuredNextActions(state) {
 function printStatus(state) {
   const lv = state.level ?? '?';
   console.log(`📊 GOS: ${core.sanitizeEcho(state.intent.summary) || '(no task)'}  (Lv${lv})`);
-  if (state.intent.confirmation && state.intent.confirmation.mode === 'headless-auto') console.log(core.t('status.headlessAutoConfirm'));
+  if (state.intent.confirmation && state.intent.confirmation.mode === 'headless-auto-optin') console.log(core.t('status.headlessAutoConfirm'));
   console.log(`📍 Stage: ${state.current_stage}   ${progressBar((() => {
     const flow = levelFlow(state.level);
     const i = flow.indexOf(state.current_stage);

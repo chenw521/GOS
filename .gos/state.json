@@ -710,7 +710,7 @@
       }
     }
   },
-  "changelog_user_summary": "a claim in the project container pins spec and plan paths on the new task like an init-created one",
+  "changelog_user_summary": "headless init lands unconfirmed by default, the INTENT advance gate refuses unconfirmed commits, and GOS_HEADLESS_CONFIRM opts in",
   "semantic": {
     "allowlist": [
       "test/sections/T25-map-selfcheck.test.sh",

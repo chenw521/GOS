@@ -9,7 +9,7 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 
 | family | count |
 |:--|:--|
-| calls (② call sites → cmd anchors) | 868 |
+| calls (② call sites → cmd anchors) | 870 |
 | contracts (③ contract-string consumers) | 89 |
 | switch (④case↔cmdXxx) | 39 |
 | testof (⑤ section annotations → cmd) | 183 |
@@ -1608,6 +1608,7 @@ graph TD
   n404 -->|"calls"| n84
   n404 -->|"calls"| n86
   n404 -->|"calls"| n90
+  n405 -->|"calls"| n76
   n405 -->|"calls"| n86
   n405 -->|"calls"| n103
   n406 -->|"calls"| n85
@@ -1715,6 +1716,7 @@ graph TD
   n434 -->|"calls"| n86
   n434 -->|"calls"| n93
   n434 -->|"calls"| n101
+  n434 -->|"calls"| n106
   n435 -->|"calls"| n85
   n435 -->|"calls"| n100
   n436 -->|"calls"| n86

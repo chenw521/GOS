@@ -68,7 +68,7 @@ module.exports = {
   'status.aiChatContinue': '→ 在 AI 对话中: "用 GOS 继续"',
   'guidance.intent.confirm1': '→ 与用户确认意图。给出 2-3 个带取舍说明的设计选项。',
   'guidance.intent.confirm2': '→ 展示全部档位（Lv0-Lv4），高亮推荐项。',
-  'guidance.intent.confirm3': '→ 用户确认后: `gos init <level> "<确认后的意图>"`',
+  'guidance.intent.confirm3': '→ 用户确认后: 直接运行 `gos init --confirm`',
   'guidance.build.core': '→ 改动前习惯: 编辑共享文件前先跑 `gos map blast <paths>`——它会列出还需连带检查什么、为什么。',
   'guidance.build.aggregate': '→ 每个并行波次之后: 跑聚合脚本（一条命令 = 冲突扫描 + 对接 + 统一构建）。',
   'guidance.build.commit': '→ 全部任务完成 + 测试全绿: `gos commit build`，然后加载 `gos-review`。',
@@ -279,7 +279,8 @@ module.exports = {
     why: '未知戳记必须关门失败，新状态不能在旧 CLI 下空转放行',
   },
 
-  // ---- commit 侧守卫（阶段单调性） ----
+  // ---- commit 侧守卫（阶段单调性、意图确认） ----
+  'commit.intent-unconfirmed': '意图未确认 — 待用户同意后运行 `gos init --confirm`',
   'commit.stage-regression-blocked': {
     what: '请求的阶段 {stage} 落后于当前阶段 {current}',
     why: '已越过的阶段不能重复推进——该提交会给历史早已越过的节点再写一次推进标签',

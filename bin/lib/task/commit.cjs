@@ -330,6 +330,17 @@ function cmdCommit(argv, deps = {}) {
   if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze] [--keep-branch]  (e.g. gos commit think --refreeze)');
   if (refreezeFlag && stage !== 'THINK') core.die('gos commit --refreeze is only legal with the think stage — it re-freezes the spec without advancing the stage');
 
+  // ---- intent-confirmation advance gate: while current_stage is INTENT and
+  // the intent is unconfirmed (headless default landing and interactive
+  // two-step alike) every commit verb refuses before any state mutation.
+  // --force is not consulted — confirmation is a user act, not an operator
+  // override. ----
+  if (String(state.current_stage || '').toUpperCase() === 'INTENT' && !(state.intent && state.intent.confirmed === true)) {
+    console.error(`${core.CONTRACTS.state_semantics.commitBlocked} (intent gate):`);
+    console.error(`✗ ${core.t('commit.intent-unconfirmed')}`);
+    process.exit(1);
+  }
+
   if (refreezeFlag) {
     // Pure state operation: recompute the sha, keep the stamp (absent stamp
     // probes like a first freeze), no stage advance, no git commit.

@@ -29,6 +29,11 @@ assert_exit "S2 CONTRACTS key exists" 0 "$?"
 J=$(node "$GOS" help --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print('headless_mode' in d)")
 assert_eq "S3 help --json has headless_mode" "True" "$J"
 
+# S3b headless_mode.effect documents the unconfirmed landing (not auto-confirm)
+E=$(node "$GOS" help --json 2>/dev/null | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['headless_mode']['effect'])")
+assert_contains "S3b effect names headless-unconfirmed" "headless-unconfirmed" "$E"
+assert_contains "S3c effect names GOS_HEADLESS_CONFIRM opt-in" "GOS_HEADLESS_CONFIRM" "$E"
+
 # S4 help init detail page carries the headless note (explicit lookup surface)
 H=$(node "$GOS" help init 2>&1)
 assert_contains "S4 help init detail headless" "headless" "$H"

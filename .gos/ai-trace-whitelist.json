@@ -127,7 +127,7 @@
       },
       {
         "line": 71,
-        "sha256": "085bca11a0ebc8b937fb750a2786b876dd85a7040824244907fcd383dc73819e"
+        "sha256": "bb8197c2aa6817f12b645f794f7d7322e1b13aa9ffdd36e7130071b8824c1d10"
       },
       {
         "line": 159,
@@ -765,15 +765,15 @@
         "sha256": "6d3196b5e6a8ffbffa3a81b00146cbe43f0993099f3a37f75cfcd87e2910a6dc"
       },
       {
-        "line": 1597,
+        "line": 1617,
         "sha256": "3471b41ccdef2d24fb7a74200e8483f22be994e0e242eed44e74ee4f33f2a2a5"
       },
       {
-        "line": 1633,
+        "line": 1653,
         "sha256": "af52abb2e8bb517c35de7f3eefb9506167750108c4f946e3a1fda9f3f69c6b65"
       },
       {
-        "line": 1670,
+        "line": 1690,
         "sha256": "76b61f6ea9edff48418c510972f1a37168708b30c4ec1969ae883ca70632f7db"
       }
     ]
@@ -906,27 +906,27 @@
         "sha256": "a064e8412ae3d281e5c96fe898775d078c92db514fc636ddcf350f155ba24c66"
       },
       {
-        "line": 575,
+        "line": 586,
         "sha256": "aa8fe970ed66b9709c6d5d86d529747fc96b06d4e6b4592fe42d0b8bcddc9cc6"
       },
       {
-        "line": 591,
+        "line": 602,
         "sha256": "a4f6de1c08fe635a6d35acbfffbda8d2cf7f66d25d9d6248d5e5649b0c697f4b"
       },
       {
-        "line": 666,
+        "line": 677,
         "sha256": "4db0d21811326a7b3d419cd2248bd3285ce39ba2ad16cec26fec864218a6ca86"
       },
       {
-        "line": 754,
+        "line": 765,
         "sha256": "2cb3e3cdb36470b0e240873a3a0d4e7cbd6f5cf983787c13db2a3ed932220b94"
       },
       {
-        "line": 757,
+        "line": 768,
         "sha256": "a6069318b2995096085266d5104175719d458edc088e727dd37307ec98c61f1b"
       },
       {
-        "line": 759,
+        "line": 770,
         "sha256": "de87e2674cddab5f2dd808fed2d807f9284d03fe53a0cdb8673986b190bf0397"
       }
     ]
@@ -948,15 +948,15 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 126,
+        "line": 128,
         "sha256": "367f6ec57c2fb11fa27df4078857209522133f3feed278d86b28ab246337d429"
       },
       {
-        "line": 156,
+        "line": 160,
         "sha256": "4542fe52aeb41510a0d6f5bf99cad0fdd8ecc10e7c7f1ac3a00469c0378c47b1"
       },
       {
-        "line": 191,
+        "line": 195,
         "sha256": "e3ab1267f11cdf86dd0e194d4a44a052dde959fc7bc504e7c80eb5da385e7817"
       }
     ]

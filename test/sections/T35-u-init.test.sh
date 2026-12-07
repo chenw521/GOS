@@ -17,6 +17,7 @@ t35_teardown() { cd "$TESTBASE" >/dev/null 2>&1; rm -rf "$T35_DIR"; }
 
 hl_confirmed() { python3 -c "import json;print(json.load(open('.gos/state.json'))['intent']['confirmed'])" 2>/dev/null; }
 hl_confirmmode() { python3 -c "import json;print(json.load(open('.gos/state.json'))['intent'].get('confirmation',{}).get('mode',''))" 2>/dev/null; }
+hl_confirmchannel() { python3 -c "import json;print(json.load(open('.gos/state.json'))['intent'].get('confirmation',{}).get('channel',''))" 2>/dev/null; }
 hl_src() { python3 -c "import json;print(json.load(open('.gos/state.json')).get('activation_source',''))" 2>/dev/null; }
 hl_level() { python3 -c "import json;print(json.load(open('.gos/state.json')).get('level'))" 2>/dev/null; }
 hl_summary() { python3 -c "import json;print(json.load(open('.gos/state.json'))['intent']['summary'])" 2>/dev/null; }
@@ -25,11 +26,26 @@ t35_setup
 echo "--- T35: init state machine (dual-mode / confirm-only / alias / audit / level / source / echo) ---"
 
 
-# U1 headless: one-shot init sets confirmed + audit
-out=$(GOS_HEADLESS=1 node "$GOS" init 1 "u1 headless oneshot" 2>&1); rc=$?
+# U1 headless WITHOUT opt-in (env -u): init lands UNCONFIRMED; advance gate refuses commit intent
+out=$(env -u GOS_HEADLESS_CONFIRM GOS_HEADLESS=1 node "$GOS" init 1 "u1 headless unconfirmed" 2>&1); rc=$?
 assert_exit "U1 headless init rc" 0 "$rc"
-assert_eq "U1 headless confirmed=true" "True" "$(hl_confirmed)"
-assert_eq "U1 headless audit mode" "headless-auto" "$(hl_confirmmode)"
+assert_eq "U1 headless confirmed=false" "False" "$(hl_confirmed)"
+assert_eq "U1 headless audit mode" "headless-unconfirmed" "$(hl_confirmmode)"
+out=$(env -u GOS_HEADLESS_CONFIRM node "$GOS" commit intent 2>&1); rc=$?
+assert_exit "U1 gate commit intent rc" 1 "$rc"
+assert_contains "U1 gate message" "intent not confirmed" "$out"
+out=$(env -u GOS_HEADLESS_CONFIRM node "$GOS" commit intent --force 2>&1); rc=$?
+assert_exit "U1 gate --force no bypass rc" 1 "$rc"
+# U1b confirm-only repair records the interactive audit (mode + activation channel)
+env -u GOS_HEADLESS_CONFIRM GOS_HEADLESS=1 node "$GOS" init --confirm >/dev/null 2>&1
+assert_eq "U1b confirm-only mode" "interactive" "$(hl_confirmmode)"
+assert_eq "U1b confirm-only channel" "headless" "$(hl_confirmchannel)"
+
+# U1c headless WITH explicit opt-in: one-shot confirm + audit mode headless-auto-optin
+t35_setup
+GOS_HEADLESS=1 GOS_HEADLESS_CONFIRM=1 node "$GOS" init 1 "u1 optin oneshot" >/dev/null 2>&1
+assert_eq "U1c optin confirmed=true" "True" "$(hl_confirmed)"
+assert_eq "U1c optin audit mode" "headless-auto-optin" "$(hl_confirmmode)"
 
 # U2 headless via pipe (no TTY, no env): also headless
 t35_setup

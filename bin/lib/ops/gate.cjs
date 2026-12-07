@@ -14,7 +14,7 @@ const render = require('../render/views.cjs');
 const fs = require('fs');
 const path = require('path');
 const util = require('util');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const EXEMPT_LOG_REL = core.GOS_PATHS.exemptions.rel; // T16: logs/ via registry (relative read/write path join)
 
@@ -1321,18 +1321,38 @@ function computeGateVerdicts(ctx = {}) {
         if (!out.ok) failures.push(core.gateFail('gates-lint-exit', { verdict: `lint rule "${rules.lint}" exited ${out.code}`, evidence: out.out.split('\n').slice(-5), fix: core.gateCmd('node bin/gos.cjs gate', 'all') + ' — fix the lint violations above' }));
         else console.log(`✓ lint: "${rules.lint}" passed`);
       }
-      // forbid: pattern must not appear in tracked files
+      // forbid: pattern must not appear in tracked files (POSIX ERE only).
+      // The rule store is excluded from every search so a **-scoped rule
+      // never flags .gos/gates.json itself; grep runs exit-code-aware and
+      // any exit besides 0 (match) / 1 (no match) fails the gate closed.
       if (Array.isArray(rules.forbid) && rules.forbid.length) {
         checked++;
         const violations = [];
+        const tierFailures = [];
         for (const rule of rules.forbid) {
-          const m = rule.match(/^(.*?)\s+in\s+(.*)$/);
-          const [pat, dir] = m ? [m[1], m[2]] : [rule, '.'];
-          const out = core.safeGitArgv(['grep', '-l', '-E', pat, '--', dir]);
-          if (out.trim()) violations.push(`${pat} found in: ${out.trim().split('\n').slice(0, 3).join(', ')}`);
+          const text = String(rule);
+          const seps = text.match(/\s+in\s+/g) || [];
+          if (seps.length > 1) {
+            tierFailures.push(core.gateFail('gates-forbid-ambiguous', { verdict: `forbid rule "${text}" carries more than one " in " separator — pattern/path split is ambiguous`, evidence: [text], fix: 'keep exactly one " in " between the pattern and the path' }));
+            continue;
+          }
+          const m = text.match(/^(.*?)\s+in\s+(.*)$/);
+          const [pat, dir] = m ? [m[1], m[2]] : [text, '.'];
+          const posixNotes = [];
+          if (/\\d/.test(pat)) posixNotes.push('\\d → [0-9]');
+          if (pat.includes('(?=') || pat.includes('(?!') || pat.includes('(?<')) posixNotes.push('lookaround → unsupported in POSIX ERE, restructure the pattern');
+          if (posixNotes.length) {
+            tierFailures.push(core.gateFail('gates-forbid-pcre-atom', { verdict: `forbid rule "${pat}" uses PCRE-only atoms that silently mis-match under grep -E (${posixNotes.join('; ')})`, evidence: [pat], fix: `translate to POSIX ERE: ${posixNotes.join('; ')}` }));
+            continue;
+          }
+          if (/\\[wsb]/.test(pat)) console.log(`⚠ forbid: rule "${pat}" uses \\w/\\s/\\b — matches on glibc grep, silently dead on busybox/musl builds`);
+          const res = spawnSync('git', ['grep', '-l', '-E', pat, '--', dir, ':(exclude).gos/gates.json'], { encoding: 'utf8' });
+          if (res.status === 0) violations.push(`${pat} found in: ${res.stdout.trim().split('\n').filter(Boolean).slice(0, 3).join(', ')}`);
+          else if (res.status !== 1) tierFailures.push(core.gateFail('gates-forbid-grep-error', { verdict: `forbid grep exited ${res.status == null ? 'without a status (spawn failure)' : res.status} on rule "${pat}" — the pattern cannot be verified`, evidence: String(res.stderr || '').trim().split('\n').filter(Boolean).slice(0, 3), fix: 'fix the regex in .gos/gates.json — unbalanced brackets/parens make grep refuse the pattern (fail closed)' }));
         }
-        if (violations.length) failures.push(core.gateFail('gates-forbid-pattern', { verdict: 'forbid-pattern rule matched — the matched text is banned in this repo', evidence: violations, fix: 'remove the banned text' }));
-        else console.log(`✓ forbid: ${rules.forbid.length} rule(s), no violation`);
+        if (violations.length) tierFailures.push(core.gateFail('gates-forbid-pattern', { verdict: 'forbid-pattern rule matched — the matched text is banned in this repo', evidence: violations, fix: 'remove the banned text' }));
+        failures.push(...tierFailures);
+        if (!tierFailures.length) console.log(`✓ forbid: ${rules.forbid.length} rule(s), no violation (POSIX ERE only)`);
       }
     } catch (e) {
       gatesJsonActive = true;   // broken file is already a FAIL — never also hint "empty"

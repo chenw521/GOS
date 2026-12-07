@@ -24,7 +24,7 @@ function helpEnvelope() {
     // the default human help page never teaches the auto-confirm path.
     headless_mode: {
       signal: 'non-TTY (stdin+stdout) OR env GOS_HEADLESS in {1,true,yes,on}',
-      effect: 'gos init one-shots intent.confirmed=true with audit intent.confirmation={mode:headless-auto,ts}',
+      effect: 'gos init in headless lands intent.confirmed=false (mode headless-unconfirmed); env GOS_HEADLESS_CONFIRM∈{1,true,yes,on} opts into confirmed=true (mode headless-auto-optin)',
       guard: 'in-flight guard / DONE soft path / --force protection all still apply',
       flag_note: '--confirm/--confirmed on a NEW task dies in both modes (two-step protocol; alias retired)',
     },
@@ -69,7 +69,7 @@ function cmdHelp(args) {
     console.log(`  usage:   ${t.usage}`);
     if (tName === 'init') {
  // headless dual-mode detail lives HERE (explicit lookup) — never in the default index
-      console.log('  headless: non-TTY or GOS_HEADLESS∈{1,true,yes,on} → init one-shots confirmed=true (audited in state.intent.confirmation)');
+      console.log('  headless: non-TTY or GOS_HEADLESS∈{1,true,yes,on} → init lands confirmed=false (headless-unconfirmed); GOS_HEADLESS_CONFIRM∈{1,true,yes,on} opts into confirmed=true (headless-auto-optin, audited)');
       console.log('  two-step: interactive init creates confirmed=false → user verbal yes → bare `gos init --confirm`');
       // git sub-mode documented at the nav layer (the COMMANDS entry is
       // core-owned); coding is listed in COMMANDS.init.subs and documented

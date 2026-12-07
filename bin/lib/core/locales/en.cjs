@@ -59,7 +59,7 @@ module.exports = {
   'status.aiChatContinue': '→ In AI chat: "continue with GOS"',
   'guidance.intent.confirm1': '→ Confirm intent with user. Present 2-3 design options with trade-offs.',
   'guidance.intent.confirm2': '→ Show all levels (Lv0-Lv4) with recommendation highlighted.',
-  'guidance.intent.confirm3': '→ After user confirms: `gos init <level> "<confirmed intent>"`',
+  'guidance.intent.confirm3': '→ After user confirms: bare `gos init --confirm`',
   'guidance.build.core': '→ Pre-change habit: `gos map blast <paths>` before editing shared files — it lists what else must be checked and why.',
   'guidance.build.aggregate': '→ After each parallel wave: run the aggregation script (one command = conflict scan + docking + unified build).',
   'guidance.build.commit': '→ All tasks done + tests green: `gos commit build` then load `gos-review`.',
@@ -286,7 +286,8 @@ module.exports = {
     why: 'an unknown stamp fails closed so a newer state can never vacuous-pass under an older CLI',
   },
 
-  // ---- commit-side guards (stage monotonicity) ----
+  // ---- commit-side guards (stage monotonicity, intent confirmation) ----
+  'commit.intent-unconfirmed': 'intent not confirmed — run `gos init --confirm` after the user\'s yes',
   'commit.stage-regression-blocked': {
     what: 'requested stage {stage} is behind the current stage {current}',
     why: 'an already-passed stage cannot re-advance — the commit would write an advance label history already moved past',

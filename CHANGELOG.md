@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add headless init lands unconfirmed by default, the INTENT advance gate refuses unconfirmed commits, and GOS_HEADLESS_CONFIRM opts in (D-151) [2026-12-07]
+- Add the forbid layer excludes its rule store, rejects PCRE atoms and ambiguous separators, and fails closed on grep errors (D-146) [2026-12-07]
 - Add a claim in the project container pins spec and plan paths on the new task like an init-created one (R-01) [2026-12-07]
 - Add auto run prints the paused report's detail as one bounded line beside the guidance block so the matched deny pattern reaches the run log (R-01) [2026-12-07]
 - Add resolve-model applies the strong and fast heuristics to the model id only, never to the provider segment (R-01) [2026-12-07]

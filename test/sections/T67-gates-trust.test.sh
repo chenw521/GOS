@@ -172,6 +172,41 @@ assert_exit "h1 empty custom layer keeps gate green" 0 "$RC"
 assert_contains "h2 empty-state hint appears" "no custom gates" "$OUT"
 assert_contains "h3 hint points at seeding" "gos setup" "$OUT"
 
+# ===== F2(k): forbid layer — store exclusion, ERE dialect tiers, fail-closed grep =====
+t67_setup
+GOS_HEADLESS=1 node "$GOS" init 1 "t67 forbid store" >/dev/null 2>&1
+printf '{ "_comment": "probe", "forbid": ["SECRET in **"] }\n' > .gos/gates.json
+git add -f .gos/gates.json
+GOS_HEADLESS_CONFIRM=1 node "$GOS" track -- .gos/gates.json >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k1 ** rule no longer flags the rule store itself" 0 "$RC"
+if echo "$OUT" | grep -q "\.gos/gates\.json"; then
+  echo "  ✗ k2 forbid evidence still names the rule store"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ k2 forbid evidence never names .gos/gates.json"; PASS=$((PASS+1))
+fi
+printf '{ "_comment": "probe", "forbid": ["id\\\\d+ in src/"] }\n' > .gos/gates.json
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k3 \\d rule fails the gate" 1 "$RC"
+assert_contains "k4 failure names the PCRE tier" "gates-forbid-pcre-atom" "$OUT"
+assert_contains "k5 verdict carries the POSIX translation" '\[0-9\]' "$OUT"
+printf '{ "_comment": "probe", "forbid": ["\\\\w+@corp in src/"] }\n' > .gos/gates.json
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k6 \\w rule stays green (warning only)" 0 "$RC"
+assert_contains "k7 portability warning names the fragile builds" "busybox/musl" "$OUT"
+printf '{ "_comment": "probe", "forbid": ["secret in src in cache"] }\n' > .gos/gates.json
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k8 two-separator rule fails as ambiguous" 1 "$RC"
+assert_contains "k9 failure names the ambiguity tier" "gates-forbid-ambiguous" "$OUT"
+printf '{ "_comment": "probe", "forbid": ["SECRET[ in src/"] }\n' > .gos/gates.json
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k10 unbalanced bracket fails closed" 1 "$RC"
+assert_contains "k11 failure names the grep-error tier" "gates-forbid-grep-error" "$OUT"
+printf '{ "_comment": "probe", "forbid": ["console\\\\.log in src/"] }\n' > .gos/gates.json
+set +e; OUT=$(node "$GOS" gate all 2>&1); RC=$?; set -e
+assert_exit "k12 clean POSIX rule stays green" 0 "$RC"
+assert_contains "k13 success line scoped to POSIX ERE" "(POSIX ERE only)" "$OUT"
+
 # ===== G: registry surface (help / paths / contracts) =====
 set +e; HELP=$(node "$GOS" help gate 2>&1); RC=$?; set -e
 assert_exit "G1 help gate exits 0" 0 "$RC"
