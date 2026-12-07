@@ -37,6 +37,9 @@ function detectBrownfield() {
 const PROJECT_MD_MIN_CP = 20;
 const PROJECT_MD_SEPARATOR_RE = /^[-=_*\s]+$/;
 
+// Level-selection reference printed by the claim advisory.
+const ROUTER_MATRIX_PATH = 'skills/gos-router/reference/complexity-matrix.md';
+
 function projectMdSectionReport(text) {
   const sections = [];
   let cur = null;
@@ -60,6 +63,17 @@ function projectMdFilled(text) {
   return r.sections.length >= 1 && r.lacking.length === 0;
 }
 
+// Task depth of a phase: an integer 0-3, in flag or stored form. Returns
+// null when absent; any other value dies naming the range. The project
+// container is Lv4 and never a task depth, so 4 is refused here although
+// init accepts it.
+function phaseLevelArg(raw, where) {
+  if (raw === undefined) return null;
+  const s = String(raw === null ? '' : raw).trim();
+  if (!/^[0-3]$/.test(s)) core.die(core.t('phase.levelOutOfRange', { where: where || '--level', got: s }));
+  return parseInt(s, 10);
+}
+
 function cmdPhase(args) {
   const sub = (args[0] || '').toLowerCase();
   const rest = args.slice(1);
@@ -67,19 +81,23 @@ function cmdPhase(args) {
   if (sub === 'add') {
     // repo-level gate: the Lv4 marker or project.json (isLv4Repo) — never the task state
     if (!core.isLv4Repo()) core.die('phase add requires an Lv4 project (gos init --project)');
-    const { pos, opt } = decisions.decisionParseOpts(rest, ['--goal']);
+    const { pos, opt } = decisions.decisionParseOpts(rest, ['--goal', '--level']);
     const name = pos.join(' ').trim();
     const goal = opt['--goal'] !== undefined && opt['--goal'] !== null ? String(opt['--goal']).trim() : '';
-    if (!name || !goal) core.die('Usage: gos phase add "P1: name" --goal "..."');
+    if (!name || !goal) core.die('Usage: gos phase add "P1: name" --goal "..." [--level <0-3>]');
     const nbt = core.badText(name);
     if (nbt) core.die(`name rejected (${nbt})`);
     const gbt = core.badText(goal);
     if (gbt) core.die(`goal rejected (${gbt})`);
+    const level = phaseLevelArg(opt['--level']);
     let project = core.loadProject();
     let fresh = false;
     if (!project) { project = core.emptyProject(); fresh = true; } // second legit creation point (with init --project)
     if (project.phases.some((p) => p && p.name === name)) core.die('phase name already exists');
-    project.phases.push({ name, goal, status: 'pending' });
+    const row = { name, goal, status: 'pending' };
+    // level: the depth a claim of this phase runs at; absent = claim default
+    if (level !== null) row.level = level;
+    project.phases.push(row);
     core.saveProject(project);
     if (fresh) {
       // same brownfield warning as init --project — handwritten content about to be shadowed
@@ -181,9 +199,13 @@ function cmdPhase(args) {
   }
 
   if (sub === 'claim') {
-    const force = rest.includes('--force');
-    const nArg = rest.find((a) => !a.startsWith('--'));
-    if (nArg === undefined) core.die('Usage: gos phase claim <n|name-prefix> [--force]');
+    // --level consumes its value, so a level ahead of the index never reads
+    // as the phase argument.
+    const { pos, opt } = decisions.decisionParseOpts(rest, ['--level']);
+    const force = opt['--force'] === true;
+    const flagLevel = phaseLevelArg(opt['--level']);
+    const nArg = pos[0];
+    if (nArg === undefined) core.die('Usage: gos phase claim <n|name-prefix> [--force] [--level <0-3>]');
     const project = core.loadProject();
     const phases = (project && Array.isArray(project.phases)) ? project.phases : [];
     // Name-prefix claim (`gos phase claim Q`) — index-free reference; humans and
@@ -247,7 +269,12 @@ function cmdPhase(args) {
     // WRITE ORDER: new state atomically FIRST, then project status — a crash in between
     // leaves a pending phase + orphaned state, never a lying 'active' with no state.
     const goal = phases[n].goal;
-    const fresh = core.defaultState(3, goal);
+    // Task depth: the claim flag wins and is persisted on the row (later
+    // re-claims keep running at it); otherwise the row's stored level applies.
+    // With neither, the task runs at Lv3 and a print-only advisory names the
+    // override — identical headless and interactive, never a prompt.
+    const level = flagLevel !== null ? flagLevel : phaseLevelArg(phases[n].level, `phase ${n} level`);
+    const fresh = core.defaultState(level ?? 3, goal);
     fresh.intent.confirmed = true;
     // task-boundness stamp: this claimed child belongs to the project; repo
     // Lv4-ness is isLv4Repo (marker/project.json), independent of this field
@@ -255,7 +282,7 @@ function cmdPhase(args) {
     // [T4b/D-12] no project_root stamp — v4 identity is de-pathed (repo_id via
     // defaultState; repo root runtime-derived where needed).
     fresh.phase_name = phases[n].name;
-    fresh.requirements = core.extractRequirement(goal, 3);
+    fresh.requirements = core.extractRequirement(goal, level ?? 3);
     // Diff baseline at claim; history is append-only — re-claiming the SAME phase
     // appends what:'re-claim' instead of overwriting (baseline reset can't whitewash
     // the prior range). A different/first phase starts a fresh history.
@@ -272,8 +299,10 @@ function cmdPhase(args) {
     core.carryWorkBranchRecord(state, fresh);
     core.writeState(fresh);
     phases[n].status = 'active';
+    if (flagLevel !== null) phases[n].level = flagLevel;
     core.saveProject(project);
     console.log(`${core.CONTRACTS.command_contracts.phaseClaimed}${phases[n].name}`);
+    if (level === null) console.log(core.t('phase.levelAdvisory', { flag: '--level', matrix: ROUTER_MATRIX_PATH }));
     console.log('Next: THINK (intent = phase goal)');
     // Issue #28: the claim boundary is the highest-value session-rotation
     // moment — a new task's THINK must not inherit a stale conversation.
@@ -445,11 +474,11 @@ function cmdPhase(args) {
   }
 
   console.log('Usage: gos phase <add|amend|rename|list|claim|unclaim|park|move|mark-done>');
-  console.log('  add "P1: name" --goal "..."   add pending phase to project.json');
+  console.log('  add "P1: name" --goal "..." [--level <0-3>]   add pending phase to project.json (level = depth a claim runs at)');
   console.log('  amend <n> --goal "..."        replace goal of a PENDING phase (active/done/parked refused)');
   console.log('  rename <n> "<new name>"       rename a PENDING phase (grammar + collision guarded, prints old→new)');
   console.log('  list                          phase table');
-  console.log('  claim <n> [--force]           fresh Lv3 state for phase n (DONE + prev archived required)');
+  console.log('  claim <n> [--force] [--level <0-3>]   fresh state for phase n at its level (Lv3 default; DONE + prev archived required)');
   console.log('  unclaim                       revert active phase to pending (state orphaned)');
   console.log('  park <n> [--reason "..."]     explicitly defer a pending phase (blocks milestone, visible debt)');
   console.log('  park <n> --undo               back to pending');

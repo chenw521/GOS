@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# gos-map:fn bin/lib/ops/model-projection.cjs#fn:project bin/lib/ops/model-projection.cjs#fn:detectProjectionHosts bin/lib/ops/model-projection.cjs#fn:renderAgentMaster bin/lib/ops/model-projection.cjs#fn:removeProjectionArtifacts bin/lib/ops/setup.cjs#fn:cmdSetup
-# gos-map:cmd setup,teardown
+# gos-map:fn bin/lib/ops/model-projection.cjs#fn:project bin/lib/ops/model-projection.cjs#fn:detectProjectionHosts bin/lib/ops/model-projection.cjs#fn:renderAgentMaster bin/lib/ops/model-projection.cjs#fn:removeProjectionArtifacts bin/lib/ops/setup.cjs#fn:cmdSetup bin/lib/ops/config.cjs#fn:cmdResolveModel bin/lib/ops/config.cjs#fn:probeModels
+# gos-map:cmd setup,teardown,resolve-model
 # Model routing projection: setup renders a managed code-reviewer agent file
 # with the resolved model into the opencode agents dir; a legacy symlink to
 # the shipped master is migrated; a user-owned file is never written; a
 # managed file with a stale model is re-rendered with a stale-model notice;
-# teardown removes managed files and legacy symlinks only. Fake HOME +
+# teardown removes managed files and legacy symlinks only. resolve-model:
+# the different tier never returns the host default (session) model; a host
+# without a projection adapter gets one unreachable warning on stderr while
+# stdout stays JSON; the opencode host gets no warning. Fake HOME +
 # OPENCODE_CONFIG_DIR throughout — the real config tree is never touched.
 T141_DIR=""
 
@@ -30,7 +33,7 @@ AGENT="$OPENCODE_CONFIG_DIR/agents/code-reviewer.md"
 cd "$T141_DIR" || exit 1
 trap 't141_teardown' EXIT
 PASS=0; FAIL=0
-echo "--- T141: model projection (render, migrate, user-owned guard, stale model, teardown) ---"
+echo "--- T141: model projection (render, migrate, user-owned guard, stale model, teardown, resolve-model session dedup + unreachable warning) ---"
 
 MASTER_SHA_BEFORE=$(sha256sum "$MASTER" | cut -d' ' -f1)
 
@@ -103,6 +106,62 @@ fi
 # --- P7: the shipped master is never mutated by projection runs
 assert_eq "shipped master unchanged across all legs" "$MASTER_SHA_BEFORE" "$(sha256sum "$MASTER" | cut -d' ' -f1)"
 assert_contains "shipped master keeps the inherit template default" "model: inherit" "$(cat "$MASTER")"
+
+# --- P8: the different tier never returns the host default (session) model
+printf '{ "model": "prov/fast-1", "provider": { "prov": { "models": { "fast-1": {} } } } }' > "$OPENCODE_CONFIG_DIR/opencode.json"
+set +e; OUT=$(node "$GOS" resolve-model checker 2>"$T141_DIR/p8-err.txt"); RC=$?; set -e
+assert_exit "resolve-model checker exits 0 with a session-only model list" 0 "$RC"
+assert_contains "checker stdout is JSON carrying the different tier" '"tier":"different"' "$OUT"
+P8_MODEL=$(printf '%s' "$OUT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(String(JSON.parse(s).model)))')
+if [ -n "$P8_MODEL" ] && [ "$P8_MODEL" != "prov/fast-1" ]; then
+  echo "  ✓ different tier excludes the session model (got: $P8_MODEL)"; PASS=$((PASS+1))
+else
+  echo "  ✗ different tier returned the session model (got: $P8_MODEL)"; FAIL=$((FAIL+1))
+fi
+# two models, session on the strong one: the different tier picks the other one
+printf '{ "model": "prov/strong-9.5", "provider": { "prov": { "models": { "flash-1": {}, "strong-9.5": {} } } } }' > "$OPENCODE_CONFIG_DIR/opencode.json"
+set +e; OUT=$(node "$GOS" resolve-model checker 2>/dev/null); RC=$?; set -e
+assert_exit "resolve-model checker exits 0 with a two-model list" 0 "$RC"
+assert_contains "different tier picks the non-session model" '"model":"prov/flash-1"' "$OUT"
+
+# --- P9: a host without a projection adapter gets the warning on stderr only
+mkdir -p "$HOME/.claude"
+unset OPENCODE_CONFIG_DIR
+mv "$HOME/.config/opencode" "$T141_DIR/opencode-aside"
+mkdir -p "$HOME/.config/gos"
+printf '{"models":{"planner":"prov/strong-9"}}' > "$HOME/.config/gos/config.json"
+set +e; OUT=$(node "$GOS" resolve-model planner 2>"$T141_DIR/p9-err.txt"); RC=$?; set -e
+assert_exit "resolve-model planner exits 0 on a claude-only host" 0 "$RC"
+assert_contains "unreachable warning names the host" "model routing unreachable on claude: no projection adapter (opencode only) — in-session dispatch runs the session model" "$(cat "$T141_DIR/p9-err.txt")"
+assert_eq "unreachable warning is printed exactly once" "1" "$(grep -c "model routing unreachable" "$T141_DIR/p9-err.txt")"
+if printf '%s' "$OUT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{JSON.parse(s)})' 2>/dev/null; then
+  echo "  ✓ stdout is valid JSON on the claude-only host"; PASS=$((PASS+1))
+else
+  echo "  ✗ stdout is not valid JSON on the claude-only host: $OUT"; FAIL=$((FAIL+1))
+fi
+assert_contains "claude-only stdout still carries the resolved model" '"model":"prov/strong-9"' "$OUT"
+# an inherit resolution on the same host carries no unreachable warning
+set +e; OUT=$(node "$GOS" resolve-model code-reviewer 2>"$T141_DIR/p9b-err.txt"); RC=$?; set -e
+assert_exit "resolve-model code-reviewer exits 0 on a claude-only host" 0 "$RC"
+assert_contains "inherit resolution falls back with a hint" '"model":"inherit"' "$OUT"
+if grep -q "model routing unreachable" "$T141_DIR/p9b-err.txt"; then
+  echo "  ✗ inherit resolution printed the unreachable warning"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ inherit resolution prints no unreachable warning"; PASS=$((PASS+1))
+fi
+
+# --- P10: the same command on the opencode host prints no warning
+rm -rf "$HOME/.claude"
+mv "$T141_DIR/opencode-aside" "$HOME/.config/opencode"
+export OPENCODE_CONFIG_DIR="$HOME/.config/opencode"
+set +e; OUT=$(node "$GOS" resolve-model planner 2>"$T141_DIR/p10-err.txt"); RC=$?; set -e
+assert_exit "resolve-model planner exits 0 on the opencode host" 0 "$RC"
+if grep -q "model routing unreachable" "$T141_DIR/p10-err.txt"; then
+  echo "  ✗ opencode host printed the unreachable warning"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ opencode host prints no unreachable warning"; PASS=$((PASS+1))
+fi
+assert_contains "opencode host resolves the same model" '"model":"prov/strong-9"' "$OUT"
 
 t141_teardown
 echo "--- T141 summary: $PASS passed, $FAIL failed ---"

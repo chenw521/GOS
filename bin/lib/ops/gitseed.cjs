@@ -1,5 +1,5 @@
 // ops/gitseed — git workflow template masters: layered file registry, render,
-// and conflict-safe seeding.
+// and conflict-safe seeding; plus the .gos/.gitignore seed helper (file end).
 // Masters live under <repo>/templates/git and are ALWAYS resolved from
 // GOS_SELF_ROOT (never cwd), so a decoy ./templates/git in the target repo
 // cannot shadow the masters. Layer split:
@@ -314,4 +314,65 @@ function renderSelf() {
   return files;
 }
 
-module.exports = { render, renderLayer, validateCodeowner, validateRepoSlug, inferRepoSlug, seed, renderSelf, SELF_CODEOWNER, SELF_REPO_SLUG };
+// ---- .gos/.gitignore seed lines ----
+
+// Seed lines for .gos/.gitignore, in append order: the machine lock, then
+// the two machine-local zones in content-exclusion form ('cache/**', never
+// a bare 'cache/' — a directory exclusion also kills every negation
+// beneath it, and a negation is how a single cache file is flipped back
+// to tracked).
+const GOSIGNORE_SEED_LINES = ['.lock', 'cache/**', 'logs/**'];
+
+// What a missing .gos/.gitignore is created with: every seed line,
+// newline-terminated.
+const GOSIGNORE_SEED_TEXT = `${GOSIGNORE_SEED_LINES.join('\n')}\n`;
+
+// The top-level zone directory each directory seed line stands for.
+const GOSIGNORE_SEED_ZONES = { 'cache/**': 'cache', 'logs/**': 'logs' };
+
+// Pattern lines of a gitignore body: trailing CR stripped, surrounding
+// whitespace trimmed, blank and comment lines dropped. A negation keeps
+// its leading '!'.
+function gitignorePatternLines(text) {
+  const out = [];
+  for (const raw of String(text).split('\n')) {
+    const line = raw.replace(/\r$/, '').trim();
+    if (!line || line.startsWith('#')) continue;
+    out.push(line);
+  }
+  return out;
+}
+
+// True when an effective ignore line for the machine lock is present:
+// literal '.lock', anchored '/.lock', or the '*.lock' glob all ignore
+// .gos/.lock; comments and other lines do not.
+function gitignoreHasLock(text) {
+  return gitignorePatternLines(text).some((line) => line === '.lock' || line === '/.lock' || line === '*.lock');
+}
+
+// The pattern lines that touch the named top-level zone directory: the
+// first path segment is the zone (bare, '/'-anchored or behind a '**/'
+// prefix). Negations are returned too, '!' kept.
+function gitignoreZoneLines(text, zone) {
+  const re = new RegExp(`^!?/?(?:\\*\\*/)?${zone}(?:/|$)`);
+  return gitignorePatternLines(text).filter((line) => re.test(line));
+}
+
+// `cur` plus every seed line it lacks, appended in seed order at the end
+// of the body; the text is returned unchanged when nothing is missing.
+// The .lock line is appended unless an effective lock line exists. A zone
+// line is appended only when no existing pattern line touches that zone:
+// the last matching line wins in gitignore, so a seed line placed after
+// one of the user's own (possibly negating) lines could flip it.
+function seedGitignoreLines(cur) {
+  const text = String(cur);
+  const hasLock = gitignoreHasLock(text);
+  const missing = GOSIGNORE_SEED_LINES.filter((seed) => (seed === '.lock'
+    ? !hasLock
+    : gitignoreZoneLines(text, GOSIGNORE_SEED_ZONES[seed]).length === 0));
+  if (!missing.length) return text;
+  const body = text === '' || text.endsWith('\n') ? text : `${text}\n`;
+  return body + missing.join('\n') + '\n';
+}
+
+module.exports = { render, renderLayer, validateCodeowner, validateRepoSlug, inferRepoSlug, seed, renderSelf, SELF_CODEOWNER, SELF_REPO_SLUG, GOSIGNORE_SEED_LINES, GOSIGNORE_SEED_TEXT, GOSIGNORE_SEED_ZONES, gitignoreHasLock, gitignoreZoneLines, seedGitignoreLines };

@@ -171,7 +171,7 @@ trap runner_teardown EXIT
 export GOS_HEADLESS=1
 # Headless intent gate opt-in for the suite: sections that advance a task run
 # under the runner's confirmation; the unconfirmed default is exercised with
-# `env -u GOS_HEADLESS_CONFIRM` (see T35-u-init).
+# `env -u GOS_HEADLESS_CONFIRM` (see -u-init).
 export GOS_HEADLESS_CONFIRM=1
 # P15 /F10: sections pin en — locale-dependent output stays deterministic
 # regardless of the developer's environment (goldens live in section ).

@@ -371,10 +371,12 @@ assert_eq "G9b root .gitignore byte-identical (never touched)" "root-keep/" "$(c
 t80_repo ownlock
 mkdir -p "$T80_DIR/ownlock/.gos"
 printf '.lock\n# user note\n' > "$T80_DIR/ownlock/.gos/.gitignore"
-OWN_SHA=$(t80_sha "$T80_DIR/ownlock/.gos/.gitignore")
 t80_json ownlock --json
-assert_eq "G9d existing effective .lock line -> kept_identical" "kept_identical" "$(t80_row "$OUT" .gos/.gitignore status)"
-assert_eq "G9e effective .lock gitignore left byte-identical" "$OWN_SHA" "$(t80_sha "$T80_DIR/ownlock/.gos/.gitignore")"
+# a lock-only file gains the two machine-local zone lines on a plain run: the
+# user's lines stay first, only the missing seed lines are appended
+assert_eq "G9d lock-only file, zone lines missing -> created (appended)" "created" "$(t80_row "$OUT" .gos/.gitignore status)"
+assert_eq "G9e user lines stay first, zone lines follow" "$(printf '.lock\n# user note\ncache/**\nlogs/**')" "$(cat "$T80_DIR/ownlock/.gos/.gitignore")"
+cmp -s <(printf '.lock\n# user note\n') "$T80_DIR/ownlock/.gos/.gitignore.gos-bak"; assert_exit "G9f engine backup holds the user's original bytes" 0 "$?"
 
 # --- G11 (review M1): symlink directory escape — hooks symlinked outside the
 # repo is blocked (reason token), nothing is written through the symlink ---

@@ -258,7 +258,7 @@ module.exports = {
   'brownfield.why.divergedYamlRow': 'commitlint.config.yaml diverges from the GOS master — kept as-is',
   'brownfield.why.divergedGateRow': 'file diverges from the GOS-seeded content — kept as-is',
   'brownfield.why.noLock': '`.lock` not ignored — machine lock may be committed',
-  'brownfield.note.appended': 'missing .lock line appended',
+  'brownfield.note.appended': 'missing ignore lines appended (`.lock`, `cache/**`, `logs/**`)',
   'brownfield.why.agentAbsent': 'absent — a starter skeleton can be printed via {cmd:brownfield} --print-agents-skeleton (stdout only, never written); "brownfield" here means adopting an existing repo, not the D-22 decision-import',
   'brownfield.why.agentPresent': 'present — user-owned file, never touched',
   'brownfield.why.agentIrregular': 'path occupied by a non-regular entry — review manually',
@@ -266,7 +266,7 @@ module.exports = {
   'brownfield.why.engineSkip': 'not adoptable this run — engine skip reason: {outcome}; clear the entry at the path (directory or unreadable file) manually, then re-run',
   'brownfield.cons.replace': 'replaces your file; backup at {path}',
   "brownfield.cons.createBeside": "creates 'commitlint.config.yaml' — it takes precedence over your existing config ({names})",
-  'brownfield.cons.append': 'appends the missing .lock line to your file; backup at {path}',
+  'brownfield.cons.append': 'appends the missing ignore lines (`.lock`, `cache/**`, `logs/**`) to your file; backup at {path}',
   'brownfield.handoff.header': 'next steps:',
   'brownfield.handoff.mapPreview': 'codebase map: not run here — the single trigger is {cmd:init} <level> (Lv3 recommends, Lv4 auto-generates)',
   'brownfield.handoff.platformsHeader': 'AI-platform skills links (read-only probe):',
@@ -809,6 +809,10 @@ module.exports = {
   'phase.moveDone': '✓ Phase moved: {name} (index {from} → {to})',
   'phase.moveRefuseActive': 'refused — phase is active (claimed by in-flight state; its roadmap position is pinned until the task closes)',
   'phase.moveExpectMismatch': 'refused --expect guard: phase sits at index {actual}, advice said {expect} — the queue changed since; re-check with `{cmd:phase} list`',
+
+  // ---- phase task depth (add/claim level flag; stored per phase row)
+  'phase.levelAdvisory': '⚠ no level set for this phase — the task defaults to Lv3 (THINK → PLAN → BUILD → REVIEW → SHIP); pick the depth with {flag} <0-3> on {cmd:phase} add or claim (router matrix: {matrix}); Lv2 skips PLAN/REVIEW and {cmd:decision} add refuses below Lv3',
+  'phase.levelOutOfRange': "{where} wants a task level 0-3 — got '{got}' (Lv4 is the project container, never a task depth)",
 
  // ---- wrapper zombie retirement (legacy project-container state; dispatch-entry check)
   'retire.notice': '⚠ legacy wrapper state.json detected (Lv4 project container, no claimed phase) — non-interactive run left it in place; retire via GOS_RETIRE_WRAPPER=1 or an interactive re-run',

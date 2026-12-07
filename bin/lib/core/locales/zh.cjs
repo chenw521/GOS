@@ -251,7 +251,7 @@ module.exports = {
   'brownfield.why.divergedYamlRow': 'commitlint.config.yaml 与 GOS 母版不一致——原样保留',
   'brownfield.why.divergedGateRow': '文件与 GOS 种入的内容不一致——原样保留',
   'brownfield.why.noLock': '`.lock` 未被忽略——机器锁可能被提交',
-  'brownfield.note.appended': '已补上缺失的 .lock 行',
+  'brownfield.note.appended': '已补上缺失的忽略行（`.lock`、`cache/**`、`logs/**`）',
   'brownfield.why.agentAbsent': '缺失——可通过 {cmd:brownfield} --print-agents-skeleton 打印起始骨架（仅 stdout，绝不写入）；此处 brownfield 指接管既有仓库，不是 D-22 决策导入',
   'brownfield.why.agentPresent': '已存在——用户自有文件，绝不触碰',
   'brownfield.why.agentIrregular': '路径被非常规条目占用——请人工审查',
@@ -259,7 +259,7 @@ module.exports = {
   'brownfield.why.engineSkip': '本次不可接管——引擎跳过原因：{outcome}；请手动清理该路径上的目录或不可读文件后重试',
   'brownfield.cons.replace': '替换你的文件；备份在 {path}',
   "brownfield.cons.createBeside": "创建 'commitlint.config.yaml'——它会优先于你现有的配置生效（{names}）",
-  'brownfield.cons.append': '向你的文件追加缺失的 .lock 行；备份在 {path}',
+  'brownfield.cons.append': '向你的文件追加缺失的忽略行（`.lock`、`cache/**`、`logs/**`）；备份在 {path}',
   'brownfield.handoff.header': '下一步：',
   'brownfield.handoff.mapPreview': 'codebase map：此处不运行——唯一触发点是 {cmd:init} <level>（Lv3 推荐、Lv4 自动生成）',
   'brownfield.handoff.platformsHeader': 'AI 平台技能链接（只读探测）：',
@@ -802,6 +802,10 @@ module.exports = {
   'phase.moveDone': '✓ 阶段已移动：{name}（索引 {from} → {to}）',
   'phase.moveRefuseActive': '拒绝——该阶段处于 active（被进行中的任务状态持有；其路线图位置在任务关闭前固定不动）',
   'phase.moveExpectMismatch': '拒绝——--expect 守卫不匹配：该阶段当前位于索引 {actual}，建议写的是 {expect}——队列在建议产生后已变化，请用 `{cmd:phase} list` 重新确认',
+
+  // ---- 阶段任务深度（add/claim 的级别旗标；按阶段行存储）
+  'phase.levelAdvisory': '⚠ 该阶段未设置级别——任务默认按 Lv3 运行（THINK → PLAN → BUILD → REVIEW → SHIP）；可在 {cmd:phase} add 或 claim 上用 {flag} <0-3> 指定深度（路由矩阵：{matrix}）；Lv2 跳过 PLAN/REVIEW，且 {cmd:decision} add 在 Lv3 以下拒绝写入',
+  'phase.levelOutOfRange': "{where} 需要 0-3 的任务级别——收到 '{got}'（Lv4 是项目容器，绝不是任务深度）",
 
   'retire.notice': '⚠ 检测到遗留的包装态 state.json（Lv4 项目容器，未认领任何阶段）——非交互运行保持原样不动；可通过 GOS_RETIRE_WRAPPER=1 或交互式重跑来退役',
   'retire.prompt': '⚠ 检测到遗留的包装态 state.json（Lv4 项目容器，未认领任何阶段）。现在删除它吗？(y/N) ',

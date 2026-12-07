@@ -94,8 +94,9 @@ function loadSemanticAllowlist(state) {
   for (const raw of cfg) {
     const p = String(raw == null ? '' : raw).trim();
     if (!p) continue;
-    if (p === '**' || p === '*' || p === '/*') {
-      core.die(`semantic allowlist: '${p}' ${sibConfig.SEMANTIC_RUNTIME.tooBroad} — bare ** / * / /* rejected (fail-closed)`);
+    const broad = broadAllowlistPattern(p);
+    if (broad != null) {
+      core.die(`semantic allowlist: '${p}' ${sibConfig.SEMANTIC_RUNTIME.tooBroad} — expanded pattern '${broad}' rejected (fail-closed)`);
     }
     patterns.push(p);
   }
@@ -106,6 +107,21 @@ function loadSemanticAllowlist(state) {
     }
   }
   return { patterns, hardExcl, exemptExact };
+}
+
+// Catch-all veto over one allowlist entry, evaluated on every brace-expanded
+// pattern: a depth probe set (a, a/b, a/b/c) that the matcher must not fully
+// accept, and the bare ** / * / /* literals. Returns the offending expanded
+// pattern, or null when every expansion is narrow. An expansion the matcher
+// refuses (nested group, overflow) dies here with the matcher's own wording.
+function broadAllowlistPattern(entry) {
+  let expanded = null;
+  try { expanded = core.expandGlobBraces(entry); }
+  catch (e) { core.die(`semantic allowlist: '${entry}' — ${e.message} (fail-closed)`); }
+  const probes = ['a', 'a/b', 'a/b/c'];
+  const catchAll = expanded.find((p) => probes.every((probe) => core.globToRegex(p).test(probe)));
+  if (catchAll != null) return catchAll;
+  return expanded.find((p) => p === '**' || p === '*' || p === '/*') || null;
 }
 
 function semanticAllowlisted(file, allowlist) {

@@ -3,6 +3,7 @@
 
 const core = require('../core/index.cjs');
 const clcore = require('./changelog-core.cjs');
+const projection = require('./model-projection.cjs');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -179,9 +180,15 @@ function probeModels() {
   const strong = all.find(m => /(5\.[0-9]|4\.[7-9]|[0-9]+\.5|opus|max|pro|large)/i.test(m) && !/flash|mini|lite/i.test(m))
     || all.find(m => !/flash|mini|lite|haiku|small/i.test(m));
   const fast = all.find(m => /(flash|mini|lite|haiku|small)/i.test(m)) || all[all.length - 1];
-  return { all, strong, fast, session: null };
+  // session = the host default model (top-level `model` in opencode.json); the different tier excludes it
+  return { all, strong, fast, session: typeof raw.model === 'string' ? raw.model : null };
 }
 
+// stdout carries one JSON line (the auto loop parses it); notices go to
+// stderr. A non-inherit model reaches in-session dispatch only through the
+// agent file setup renders, and only adapter-bearing hosts get one — when no
+// such host is present the resolution is announced unreachable, naming the
+// first host setup detects by config-dir presence.
 function cmdResolveModel(args) {
   const agent = (args[0] || '').toLowerCase();
   if (!agent || !MODEL_PROFILES[agent]) {
@@ -193,14 +200,17 @@ function cmdResolveModel(args) {
   const cfg = loadConfig();
   const profile = cfg.model_profile || 'team';
   const override = (cfg.models || {})[agent];
-  if (override && MODEL_NAME_RE.test(override)) {
-    console.log(JSON.stringify({ agent, profile, tier: 'pinned', model: override }));
-    return;
-  }
-  const tier = MODEL_PROFILES[agent][profile] || 'inherit';
-  const r = resolveSemanticTier(tier);
+  const pinned = override && MODEL_NAME_RE.test(override);
+  const tier = pinned ? 'pinned' : (MODEL_PROFILES[agent][profile] || 'inherit');
+  const r = pinned ? { model: override } : resolveSemanticTier(tier);
   console.log(JSON.stringify({ agent, profile, tier, model: r.model, ...(r.hint ? { hint: r.hint } : {}) }));
   if (r.hint) console.error(`hint: ${r.hint}`);
+  if (r.model === 'inherit' || tier === 'inherit') return;
+  if (projection.detectProjectionHosts().some(projection.projectionReachable)) return;
+  const home = os.homedir();
+  const has = (dir) => fs.existsSync(path.join(home, dir));
+  const host = has('.codex') || has('.agents') ? 'codex' : has('.claude') ? 'claude' : 'unknown';
+  console.error(`model routing unreachable on ${host}: no projection adapter (opencode only) — in-session dispatch runs the session model`);
 }
 
 // `gos config changelog-path <rel>` — : record the changelog location

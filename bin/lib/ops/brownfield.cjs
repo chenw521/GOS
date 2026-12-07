@@ -102,7 +102,6 @@ const BF_RM_TRUST = ['gos', 'gate', 'trust', 'check.sh'];
 const BF_RM_SKELETON = ['gos', 'brownfield', '--print-agents-skeleton'];
 const BF_RM_LINK = ['gos', 'setup', '--no-onboard'];
 const BF_MAP_TRIGGER = ['gos', 'init', '<level>'];
-const BF_GITIGNORE_TEXT = '.lock\n';
 
 // ---- entry ----
 
@@ -215,15 +214,10 @@ function bfGatesSkeletonText() {
 }
 
 // Semantic .lock check : an effective ignore line for the machine
-// lock inside .gos/.gitignore — literal '.lock', anchored '/.lock', or the
-// '*.lock' glob all ignore .gos/.lock; comments/other lines do not.
+// lock inside .gos/.gitignore. The rule itself lives in gitseed (the
+// append helper decides "missing" by the same effective-line test).
 function bfGitignoreHasLock(text) {
-  for (let raw of String(text).split('\n')) {
-    const line = raw.replace(/\r$/, '').trim();
-    if (!line || line.startsWith('#')) continue;
-    if (line === '.lock' || line === '/.lock' || line === '*.lock') return true;
-  }
-  return false;
+  return gitseed.gitignoreHasLock(text);
 }
 
 // ---- classification (probe is the truth-source; no writes here) ----
@@ -235,7 +229,14 @@ function bfGitignoreHasLock(text) {
 //   locked           user-owned hook file (probe ownership)
 //   create / identical / conflict   engine-shaped file dispositions
 //   detect_conflict  yaml absent but an external commitlint config exists
-//   has_lock / no_lock  .gos/.gitignore semantic states
+//   .gos/.gitignore semantic states:
+//     create      absent
+//     no_lock     no effective .lock line (kept_conflict unless forced)
+//     has_gaps    .lock effective, seed lines missing (appended, never forced)
+//     has_lock    .lock effective and every seed line covered
+//   advisories   zone-not-ignored notes for a .gos/.gitignore whose only
+//                lines under a zone are negations (that zone's seed line
+//                is withheld, and nothing in the file excludes the zone)
 function bfProbeAll(top) {
   const masters = bfReadMasters();
   // review m8: the gates skeleton is derived ONCE here (probe pass) and
@@ -309,13 +310,26 @@ function bfProbeAll(top) {
   assets[BF_CHECK_SH_REL] = { kind: 'checksh', ...engineDisp(BF_CHECK_SH_REL, masters.checkSh) };
   {
     const v = verdict(BF_GOSIGNORE_REL);
-    if (!v.ok) assets[BF_GOSIGNORE_REL] = { kind: 'gosignore', disp: 'blocked', pfReason: v.reason };
+    if (!v.ok) assets[BF_GOSIGNORE_REL] = { kind: 'gosignore', disp: 'blocked', pfReason: v.reason, advisories: [] };
     else {
       let text = null;
       try { text = fs.readFileSync(path.join(top, BF_GOSIGNORE_REL), 'utf8'); } catch { text = null; }
-      assets[BF_GOSIGNORE_REL] = text === null
-        ? { kind: 'gosignore', disp: 'create' }
-        : { kind: 'gosignore', disp: bfGitignoreHasLock(text) ? 'has_lock' : 'no_lock' };
+      const advisories = [];
+      let disp = 'create';
+      if (text !== null) {
+        disp = !bfGitignoreHasLock(text) ? 'no_lock' : gitseed.seedGitignoreLines(text) === text ? 'has_lock' : 'has_gaps';
+        // A zone whose seed line the append helper withholds is reported
+        // when the file's own lines under that zone are all negations:
+        // nothing in this file excludes the zone, so the user is told to
+        // check that something else does. A non-negating line under the
+        // zone means the file already excludes it and nothing is reported.
+        for (const zone of Object.values(gitseed.GOSIGNORE_SEED_ZONES)) {
+          const zoneLines = gitseed.gitignoreZoneLines(text, zone);
+          if (!zoneLines.length || zoneLines.some((line) => !line.startsWith('!'))) continue;
+          advisories.push(`${zone} zone not ignored — a negation under ${zone}/ in .gos/.gitignore keeps '${zone}/**' out (a later line would flip it); add the exclusion yourself unless another ignore file covers the zone`);
+        }
+      }
+      assets[BF_GOSIGNORE_REL] = { kind: 'gosignore', disp, advisories };
     }
   }
   for (const rel of BF_AGENTS_RELS) {
@@ -484,7 +498,7 @@ async function bfAdopt(top, plan, forced) {
     else if (a.disp === 'create') {
       let failed = false;
       let outcome = null;
-      try { outcome = await engineOutcome(rel, BF_GITIGNORE_TEXT, forced.has(rel), false); }
+      try { outcome = await engineOutcome(rel, gitseed.GOSIGNORE_SEED_TEXT, forced.has(rel), false); }
       catch (e) { row(rel, BF_STATUS.reportOnly, { reason: H.whyWriteFailed(e) }); failed = true; }
       if (!failed) {
         if (outcome === 'created' || outcome === 'overwritten') row(rel, BF_STATUS.created, {});
@@ -495,24 +509,28 @@ async function bfAdopt(top, plan, forced) {
       row(rel, BF_STATUS.keptConflict, { reason: H.whyNoLock() });
       overrideEntry(rel, H.consAppend(rel));
     } else {
-      // no_lock + forced: repair, not replace — keep the user's lines, append
-      // the missing .lock line; the engine still writes backup + atomic body.
+      // gap fill (lock effective, seed lines missing) or forced repair of a
+      // lock-less file — never a replace: the user's lines stay first and
+      // only the missing seed lines are appended; the engine still writes
+      // the backup + atomic body.
       let failed = false;
       let outcome = null;
       try {
         let cur = '';
         try { cur = fs.readFileSync(path.join(top, rel), 'utf8'); } catch { /* race: treat as empty */ }
-        const merged = cur === '' || cur.endsWith('\n') ? cur : `${cur}\n`;
-        outcome = await engineOutcome(rel, merged + BF_GITIGNORE_TEXT, true, false);
+        const merged = gitseed.seedGitignoreLines(cur);
+        outcome = merged === cur ? 'identical' : await engineOutcome(rel, merged, true, false);
       } catch (e) {
         row(rel, BF_STATUS.reportOnly, { reason: H.whyWriteFailed(e) });
         failed = true;
       }
       if (!failed) {
         if (outcome === 'created' || outcome === 'overwritten') row(rel, BF_STATUS.created, { reason: H.noteAppended() });
+        else if (outcome === 'identical') row(rel, BF_STATUS.keptIdentical, {});
         else row(rel, BF_STATUS.reportOnly, { reason: H.whyEngineSkip(outcome) });
       }
     }
+    if (rows[rel] && a.advisories.length) rows[rel].advisories = a.advisories;
   }
 
  // ---- AGENTS family: report rows only — never a write
@@ -587,6 +605,7 @@ function bfRenderHuman(report) {
     const flags = r.state_flags.length ? ` [${r.state_flags.join(', ')}]` : '';
     console.log(H.assetLine(r.status, r.asset, flags));
     if (r.reason) console.log(`      ${H.reasonLine(r.reason)}`);
+    for (const advisory of r.advisories || []) console.log(`      ⚠ ${advisory}`);
   }
   const remRows = report.assets.filter((r) => r.remediation);
   if (remRows.length) {

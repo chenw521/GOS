@@ -44,3 +44,8 @@ Task tool:
 `gos resolve-model checker` → omit model param if `inherit`.
 In `team` staffing, checker resolves to a DIFFERENT model than yours —
 that heterogeneity is the point: it doesn't share your blind spots.
+
+The `model:` line reaches dispatch only through the setup-rendered agent
+file (`gos setup`); on a host without a projection adapter, in-session
+dispatch runs the session model — `gos resolve-model` prints that on
+stderr while stdout stays JSON.

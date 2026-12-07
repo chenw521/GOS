@@ -134,7 +134,9 @@ printf '# Plan\n\n### Wave 1\n\n#### T1: impl\n- **Covers**: D-01\n- **Files**: 
 node "$GOS" approve plan >/dev/null 2>&1
 node "$GOS" commit plan >/dev/null 2>&1
 node "$GOS" map edge adopt >/dev/null 2>&1   # freeze (edges.json auto-seeded by init)
-git add -A >/dev/null 2>&1 && git commit -qm frozen-edges >/dev/null 2>&1
+# the cache zone is ignored from birth in an init-created repo, so the commit-frozen
+# path needs the edges pair force-tracked: a plain add skips both files
+git add -A >/dev/null 2>&1 && git add -f .gos/cache/edges.json .gos/cache/edges.lock >/dev/null 2>&1 && git commit -qm frozen-edges >/dev/null 2>&1
 
 # a) integrity die takes precedence over every other gate check: tamper -> hand-edit message (not the diff-hit message)
 printf '  tamper\n' >> .gos/cache/edges.json

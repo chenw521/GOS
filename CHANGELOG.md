@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Docs the router matrix tops out at Lv3 with a risk floor, a size ceiling and an explicit priority chain, and the example card routes a shared-surface change to Lv3 (D-150) [2026-12-07]
+- Add gos setup renders a managed code-reviewer agent file carrying the resolved model, replaces the legacy symlink, and leaves user-owned files untouched (D-149) [2026-12-07]
+- Add gos push scopes the main-push exemption to its own push child and prints the aggregate-channel audit line, so a hooked repo needs no exported env (D-147) [2026-12-07]
+- Add truth verify --replay writes the cited cache or logs artifact from captured stdout, and a manual verify refuses a missing artifact up front (D-145) [2026-12-07]
+- Add gos decision defer <id> --to moves a decision out of coverage scope and --undo restores it (D-142) [2026-12-07]
+- Change a decision recorded after the THINK freeze is no longer flagged forged when its evidence hash is intact, and a post-freeze dig without a birth stamp fails as dig-closure-born-at-missing (D-141) [2026-12-07]
+- Add single-level brace groups and trailing-slash directory prefixes in glob patterns, with nested groups and expansions past 64 refused loudly (D-143) [2026-12-07]
+- Add a catch-all veto on the semantic allowlist, evaluated on every brace-expanded pattern, and plan Files entries that split on commas outside brace groups only (D-143) [2026-12-07]
+- Add resolve-model reads the host default model into the session slot so the different tier never returns it, and announces routing unreachable on hosts without a projection adapter (D-149) [2026-12-07]
+- Add a machine-local ignore seed for .gos/.gitignore: the machine lock and the cache/** and logs/** zones are written from birth, and a brownfield run appends the missing lines without placing a seed line after a user negation (D-148) [2026-12-07]
+- Add project phases can carry a --level <0-3> at add or claim time, stored on the row and honored by every later claim, and an unleveled claim prints a print-only advisory naming the override (D-152) [2026-12-07]
 - Add the branch close loop: gos branch close retires landed task branches with dry run by default and a locked human-gated apply, the auto loop closes the branch on an archived DONE exit, the intent commit claims its landing branch and refuses landed ones, and gos auto on --base pins a developer base line (R-01) [2026-12-01]
 - Split section CI into a PR tier running affected sections plus invariants plus the unmarked map:none floor, and a main-push closeout running the map:none complement plus the merge-diff blast closure plus invariants, via the runner --tier rosters with gos-tier:main markers (R-01) [2026-11-25]
 - Add Truth-evidence logs travel with the clone under a tracked evidence directory (D-114) [2026-11-24]

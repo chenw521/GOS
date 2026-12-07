@@ -709,5 +709,15 @@
         "waves": 5
       }
     }
+  },
+  "changelog_user_summary": "the router matrix tops out at Lv3 with a risk floor, a size ceiling and an explicit priority chain, and the example card routes a shared-surface change to Lv3",
+  "semantic": {
+    "allowlist": [
+      "test/sections/T25-map-selfcheck.test.sh",
+      "test/sections/T31-map-gate.test.sh",
+      "test/sections/T80-brownfield-adopt.test.sh",
+      "test/sections/T98a-track-core.test.sh",
+      "test/sections/T98b-track-txn.test.sh"
+    ]
   }
 }

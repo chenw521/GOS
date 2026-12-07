@@ -170,6 +170,14 @@ function cmdInit(args) {
   core.carryWorkBranchRecord(existing, state);
   core.writeState(state);
 
+  // seed the ignore file from birth — the machine lock and the cache/logs
+  // zones stay out of the index from the first status onward
+  try {
+    const ignoreSeed = seedGosIgnore(root);
+    if (ignoreSeed === 'created') console.log('✓ seeded .gos/.gitignore (machine lock + cache/logs zones)');
+    else if (ignoreSeed === 'appended') console.log('✓ appended missing ignore lines to .gos/.gitignore (machine lock + cache/logs zones)');
+  } catch { /* non-fatal — init must not die on an unwritable .gos/.gitignore */ }
+
  // [Phase D ] seed the anchor-network sidecar from birth ( rollout: missing == anomaly)
   if (seedEdgesIfAbsent(root)) {
     console.log('✓ seeded .gos/edges.json (map 2.0 anchor network — first gos commit freezes its lock)');
@@ -471,6 +479,21 @@ function reportGitSeed(res, o) {
     for (const f of res.overwritten) console.log(`    ${f}`);
   }
   console.log('  note: nothing is auto-staged — review, then git add what you need');
+}
+
+// Write .gos/.gitignore under `root`: the full seed text when the file is
+// absent, otherwise only the seed lines the file lacks (user lines stay
+// first). A complete file is left byte-identical. The write is
+// temp+fsync+rename and nothing is staged. Returns 'created', 'appended'
+// or null when there was nothing to write.
+function seedGosIgnore(root) {
+  const abs = path.join(root, '.gos', core.GOS_PATHS.gitignore.rel);
+  let cur = null;
+  try { cur = fs.readFileSync(abs, 'utf8'); } catch { cur = null; }
+  const next = cur === null ? gitseed.GOSIGNORE_SEED_TEXT : gitseed.seedGitignoreLines(cur);
+  if (next === cur) return null;
+  core.writeAtomicText(abs, next);
+  return cur === null ? 'created' : 'appended';
 }
 
 function seedEdgesIfAbsent(root) {   // gos init wiring: new repos hold the seed from birth
