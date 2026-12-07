@@ -46,7 +46,9 @@ SPECEOF
 - **Files**: $2
 PLANEOF
   node "$GOS" approve plan >/dev/null 2>&1
-  node "$GOS" commit plan >/dev/null 2>&1
+  # commit plan may legitimately refuse a ghost Covers row; the assertions
+  # below exercise `gate semantic`, which sees the same row.
+  node "$GOS" commit plan >/dev/null 2>&1 || true
 }
 
 t17_teardown() { cd "$TESTBASE" >/dev/null 2>&1; rm -rf "$T17_DIR"; }

@@ -55,6 +55,27 @@ function decisionScopeRows(state) {
   return { eligible, deferred, note };
 }
 
+// Plan-time Covers↔requirements leg shared by checkBidirectional and the
+// commit-side PLAN validation: every Covers id shaped R-NN must resolve to a
+// requirement row in state. Returns `code: verdict` strings (the commit side
+// prints them verbatim in its pre-mutation failures list); checkBidirectional
+// unpacks them into its object-shaped failure so the gate renderer keeps its
+// 3-part block.
+function checkPlanCoversRequirements(state, tasks) {
+  const reqIds = new Set(((state && state.requirements) || []).map((r) => r.id));
+  const ghostR = [];
+  for (const t of tasks) {
+    for (const c of (t.covers || [])) {
+      if (/^R-\d+$/i.test(c) && !reqIds.has(c)) ghostR.push(`${c} (task ${t.id})`);
+    }
+  }
+  if (!ghostR.length) return [];
+  const evidence = [...new Set(ghostR)];
+  const fix = core.gateCmd('node bin/gos.cjs requirement list')
+    + ' — align Covers ids with the real requirement set, or claim it into this task (gos requirement claim <R-NN> --phase "<phase>")';
+  return [`plan-covers-ghost-requirement: plan Covers reference requirements that do not exist in state.requirements (${evidence.join('; ')}) — fix: ${fix}`];
+}
+
 // Bidirectional Covers check over the eligible decisions: every plan Covers
 // id must resolve to an eligible decision or a known requirement, and every
 // eligible decision must be named by some task. Deferred rows are skipped.
@@ -63,15 +84,11 @@ function checkBidirectional(state, tasks) {
   const scope = decisionScopeRows(state);
   const decIds = new Set(scope.eligible.map((d) => d.id));
   const deferredById = new Map(scope.deferred.map((d) => [d.id, d]));
-  const reqIds = new Set(state.requirements.map((r) => r.id));
   const covered = new Set();
   const ghostD = [];
-  const ghostR = [];
   for (const t of tasks) {
     for (const c of (t.covers || [])) {
-      if (/^R-\d+$/i.test(c)) {
-        if (!reqIds.has(c)) ghostR.push(`${c} (task ${t.id})`);
-      } else {
+      if (!/^R-\d+$/i.test(c)) {
         covered.add(c);
         if (!decIds.has(c)) {
           const deferredRow = deferredById.get(c);
@@ -91,15 +108,24 @@ function checkBidirectional(state, tasks) {
     evidence: uncovered.map((d) => `${d.id} (${d.title})`),
     fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a task covering them, drop the decision, or move it out of scope: ' + core.gateCmd('node bin/gos.cjs decision defer', '<id>') + ' --to "<target>"',
   }));
-  if (ghostR.length) failures.push(core.gateFail('plan-covers-ghost-requirement', {
-    verdict: 'plan Covers reference requirements that do not exist in state.requirements',
-    evidence: [...new Set(ghostR)],
-    fix: core.gateCmd('node bin/gos.cjs requirement list') + ' — align Covers ids with the real requirement set',
-  }));
+  // Covers↔requirements leg (shared with commit-side PLAN validation): the
+  // shared leg returns `code: verdict` strings — unpack each into the
+  // object-shaped failure this renderer prints.
+  const ghostLeg = checkPlanCoversRequirements(state, tasks);
+  for (const s of ghostLeg) {
+    const cut = s.indexOf(': ');
+    const fixMark = ' — fix: ';
+    const fixCut = s.lastIndexOf(fixMark);
+    failures.push(core.gateFail(s.slice(0, cut), {
+      verdict: s.slice(cut + 2, fixCut),
+      evidence: [],
+      fix: s.slice(fixCut + fixMark.length),
+    }));
+  }
   // [D-07] teaching line on every ghost-family failure — the graceland exits were never
   // spoken before U2 (commit plan --force only overrides snapshot monotonicity, NOT this
   // check; the real exits are Covers↔state alignment or a stage-back re-plan).
-  if (ghostD.length || ghostR.length || uncovered.length) {
+  if (ghostD.length || ghostLeg.length || uncovered.length) {
     failures.push(core.gateFail('covers-teaching', {
       verdict: core.CONTRACTS.command_contracts.ghostFixTeaching,
       evidence: [],
@@ -2236,4 +2262,4 @@ function digClosureFailures(state) {
   return { failures, stamped, grandfathered };
 }
 
-module.exports = { getSemanticPlanTasks, checkBidirectional, loadSemanticAllowlist, semanticAllowlisted, semanticBaselineShas, diffHitCheck, semanticDiffPhase, readExemptions, consumeExemptions, checkManifest, impactClosurePhase, semanticChecks, loadTrustStore, cmdGateTrust, cmdGate, computeGateVerdicts, renderGateReport, cmdLogs, specCardFloorFailures, projectDecisionIds, stripSpecForScan, flipReconcileLeg, renderGateFailures, SPEC_CARD_FLOORS, CLI_MAX, probeSpecFloor, specGateVersionUnknownFailure, digFloorFreezeCheck, digClosureFailures };
+module.exports = { getSemanticPlanTasks, checkBidirectional, checkPlanCoversRequirements, loadSemanticAllowlist, semanticAllowlisted, semanticBaselineShas, diffHitCheck, semanticDiffPhase, readExemptions, consumeExemptions, checkManifest, impactClosurePhase, semanticChecks, loadTrustStore, cmdGateTrust, cmdGate, computeGateVerdicts, renderGateReport, cmdLogs, specCardFloorFailures, projectDecisionIds, stripSpecForScan, flipReconcileLeg, renderGateFailures, SPEC_CARD_FLOORS, CLI_MAX, probeSpecFloor, specGateVersionUnknownFailure, digFloorFreezeCheck, digClosureFailures };

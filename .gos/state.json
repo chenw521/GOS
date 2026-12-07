@@ -710,7 +710,7 @@
       }
     }
   },
-  "changelog_user_summary": "headless init lands unconfirmed by default, the INTENT advance gate refuses unconfirmed commits, and GOS_HEADLESS_CONFIRM opts in",
+  "changelog_user_summary": "requirement claim mirrors a project-only row into task state with its status, and commit plan refuses a plan Covers row absent from both stores",
   "semantic": {
     "allowlist": [
       "test/sections/T25-map-selfcheck.test.sh",

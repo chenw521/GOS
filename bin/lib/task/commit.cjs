@@ -581,6 +581,14 @@ function cmdCommit(argv, deps = {}) {
     const pp = core.planPathOf(state);
     if (!fs.existsSync(pp)) failures.push(`plan file not found: ${pp} (PLAN produces plan.md)`);
     if (!(state.approvals || {}).PLAN) failures.push('user approval missing for PLAN (core.ask the user, then `gos approve plan`)');
+    // Covers↔requirements leg at commit-plan time: validate the CURRENT plan
+    // file, never the possibly stale snapshot — a re-plan after `stage back`
+    // must meet the leg on its new Covers. An empty parse skips the leg: the
+    // freeze below already refuses malformed plans.
+    const parsed = sibPlansnap.parsePlanMd();
+    if (parsed && parsed.length) {
+      failures.push(...ops.checkPlanCoversRequirements(state, sibPlansnap.buildPlanSnapshotTasks(parsed)));
+    }
   }
   if (stage === 'VERIFY') {
     // T2 [R4-F13]: object-form evidence validation — the old `evidence.length < 5`

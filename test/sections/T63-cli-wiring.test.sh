@@ -72,6 +72,8 @@ assert_contains "C1 bare changelog prints usage" "Usage: gos changelog" "$OUT"
 
 # ===== S: instructions hints (needs active state) =====
 t63_setup
+MODE=$(python3 -c "import json;print(json.load(open('.gos/state.json'))['intent'].get('confirmation',{}).get('mode',''))" 2>/dev/null)
+assert_eq "S0 inline headless init lands opt-in mode (runner exports GOS_HEADLESS_CONFIRM)" "headless-auto-optin" "$MODE"
 OUT=$(node "$GOS" instructions build 2>&1)
 assert_contains "S1 BUILD hint carries changelog obligation" "gos changelog add" "$OUT"
 OUT=$(node "$GOS" instructions ship 2>&1)

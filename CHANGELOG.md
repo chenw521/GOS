@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add requirement claim mirrors a project-only row into task state with its status, and commit plan refuses a plan Covers row absent from both stores (D-144) [2026-12-07]
 - Add headless init lands unconfirmed by default, the INTENT advance gate refuses unconfirmed commits, and GOS_HEADLESS_CONFIRM opts in (D-151) [2026-12-07]
 - Add the forbid layer excludes its rule store, rejects PCRE atoms and ambiguous separators, and fails closed on grep errors (D-146) [2026-12-07]
 - Add a claim in the project container pins spec and plan paths on the new task like an init-created one (R-01) [2026-12-07]
