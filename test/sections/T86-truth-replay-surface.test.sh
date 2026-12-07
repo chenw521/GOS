@@ -265,6 +265,22 @@ assert_exit "N3 a symlink at the cited path refuses" 1 "$RC"
 assert_contains "N3 refusal names the regular-file rule" "not a regular file" "$OUT"
 
 t86_unverify
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact .gos/cache/../ESCAPED.txt 2>&1); RC=$?
+assert_exit "N3b a traversal path refuses before any write" 1 "$RC"
+assert_contains "N3b refusal names the path contract" ".. segments" "$OUT"
+if [ -e ./ESCAPED.txt ]; then
+  echo "  ✗ N3b traversal wrote outside the zone"; FAIL=$((FAIL+1))
+  rm -f ./ESCAPED.txt
+else
+  echo "  ✓ N3b nothing written outside the zone"; PASS=$((PASS+1))
+fi
+
+t86_unverify
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact /abs-escape.txt 2>&1); RC=$?
+assert_exit "N3c an absolute artifact path refuses" 1 "$RC"
+assert_contains "N3c refusal names the relative rule" "must be relative" "$OUT"
+
+t86_unverify
 OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact outside-zone.txt 2>&1); RC=$?
 assert_exit "N4 a non-zone absent artifact still refuses" 1 "$RC"
 assert_contains "N4 refusal names the staging cure" "git add outside-zone.txt" "$OUT"

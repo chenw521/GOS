@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add the semantic allowlist veto rejects directory-prefix catch-alls like a lone double-star slash that match every nested repo path (D-143) [2026-12-07]
+- Add replay artifact materialization validates the evidence path before any write, so a traversal or absolute artifact dies without leaving files behind (D-145) [2026-12-07]
 - Add requirement claim mirrors a project-only row into task state with its status, and commit plan refuses a plan Covers row absent from both stores (D-144) [2026-12-07]
 - Add headless init lands unconfirmed by default, the INTENT advance gate refuses unconfirmed commits, and GOS_HEADLESS_CONFIRM opts in (D-151) [2026-12-07]
 - Add the forbid layer excludes its rule store, rejects PCRE atoms and ambiguous separators, and fails closed on grep errors (D-146) [2026-12-07]

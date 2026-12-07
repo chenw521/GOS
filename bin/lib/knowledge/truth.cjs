@@ -156,22 +156,26 @@ function cmdTruth(args) {
       if (!hit) {
         core.die(`truth verify --replay: no stdout line hits a required feature (count/path/KV; synthetic exit-code|status keys are vetoed)${String(stdout).trim() ? '' : ' — stdout empty'} [B-1/R2-6]`);
       }
+      const commandStr = JSON.stringify(argv);
+      const ev = { command: commandStr, output_excerpt: hit, artifact_path: artifact, replay: true };
+      const evErr = core.validateEvidenceObject(ev, repoRoot);
+      if (evErr) core.die(`truth verify: ${evErr}`);
       // Materialize a cited machine-local artifact the run did not create:
       // the file lands byte-equal to the captured stdout so the evidence is
-      // re-checkable without re-running the command. A non-regular target
-      // (directory/symlink) refuses; non-zone absent paths keep the
-      // refuse-up-front contract in validateEvidenceObject below.
+      // re-checkable without re-running the command. The write happens only
+      // AFTER validateEvidenceObject, so a traversal path (`..`) or an
+      // absolute path dies on the path contract before anything touches the
+      // filesystem. A non-regular target (directory/symlink) refuses; the
+      // zone test resolves both sides, so the raw string cannot smuggle a
+      // prefix past it.
       if (artifact !== null) {
         const abs = path.resolve(repoRoot, artifact);
         let st = null;
         try { st = fs.lstatSync(abs); } catch { /* absent — the materialize case */ }
         if (st && !st.isFile()) core.die(`truth verify --replay: ${artifact} exists and is not a regular file (directory/symlink) — refuse to write over it`);
-        if (!st && MATERIALIZE_ZONES.some((z) => artifact.startsWith(z))) materializeArtifact(abs, stdout);
+        const zoneRoots = MATERIALIZE_ZONES.map((z) => path.resolve(repoRoot, z));
+        if (!st && zoneRoots.some((z) => abs === z || abs.startsWith(z + path.sep))) materializeArtifact(abs, stdout);
       }
-      const commandStr = JSON.stringify(argv);
-      const ev = { command: commandStr, output_excerpt: hit, artifact_path: artifact, replay: true };
-      const evErr = core.validateEvidenceObject(ev, repoRoot);
-      if (evErr) core.die(`truth verify: ${evErr}`);
       truthL.verified = true;
       truthL.evidence = ev;
       core.writeState(state);

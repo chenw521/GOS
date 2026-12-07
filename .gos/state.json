@@ -711,7 +711,7 @@
       }
     }
   },
-  "changelog_user_summary": "requirement claim mirrors a project-only row into task state with its status, and commit plan refuses a plan Covers row absent from both stores",
+  "changelog_user_summary": "the semantic allowlist veto rejects directory-prefix catch-alls like a lone double-star slash that match every nested repo path",
   "semantic": {
     "allowlist": [
       "test/sections/T25-map-selfcheck.test.sh",
@@ -750,6 +750,68 @@
       "done": "T1,T2,T3,T4,T5,T6,T7,T19,T8,T9,T10,T11,T12,T13,T14,T20,T15,T16,T17,T18",
       "remaining": "",
       "at": "2026-12-07T10:05:44.197Z"
+    }
+  ],
+  "review_findings": [
+    {
+      "severity": "minor",
+      "issue": "specPathIn task_id branch omits the .gos prefix, hashing a nonexistent path (near-dead lane; T108 C17 pins it)",
+      "status": "deferred",
+      "file": "bin/lib/ops/auto/workers.cjs:971"
+    },
+    {
+      "severity": "minor",
+      "issue": "checkPlanCoversRequirements returns packed strings re-unpacked via indexOf separators — fragile round-trip",
+      "status": "deferred",
+      "file": "bin/lib/ops/gate.cjs:64-77"
+    },
+    {
+      "severity": "minor",
+      "issue": "model resolution logic in three places (setup.cjs inline resolveModel vs config.cjs cmdResolveModel; unreachable warning duplicated)",
+      "status": "deferred",
+      "file": "bin/lib/ops/setup.cjs:106"
+    },
+    {
+      "severity": "minor",
+      "issue": "forbid grep fail-closed branch does not surface res.error (ENOENT vs ENOBUFS indistinguishable in verdict)",
+      "status": "deferred",
+      "file": "bin/lib/ops/gate.cjs:1375"
+    },
+    {
+      "severity": "minor",
+      "issue": "T46 fnTotal ledger received new task-narrative drift entries — legacy-debt style, do not imitate",
+      "status": "deferred",
+      "file": "test/sections/T46-module-structure.test.sh:50"
+    },
+    {
+      "severity": "minor",
+      "issue": "defer verb rough edges: --to silently dropped with --undo, defer_to uncapped, deferred-without-defer_to renders (no target)",
+      "status": "deferred",
+      "file": "bin/lib/knowledge/decisions.cjs:374"
+    },
+    {
+      "severity": "minor",
+      "issue": "gitignoreZoneLines regex misses cache* and !**/.lock negation shapes; empty zoneLines skips the brownfield advisory",
+      "status": "deferred",
+      "file": "bin/lib/ops/gitseed.cjs:356"
+    },
+    {
+      "severity": "minor",
+      "issue": "advance-commit ZONE_PATHS omits .gos/.lock and the Lv4 lane (init --project / phase claim) seeds no gitignore lines",
+      "status": "deferred",
+      "file": "bin/lib/task/commit.cjs:786"
+    },
+    {
+      "severity": "info",
+      "issue": "push aggregate channel unconditionally overrides caller-set GOS_ALLOW_MAIN_PUSH=0 in the child env; audit line prints on failure too (by design, on record)",
+      "status": "logged",
+      "file": "bin/lib/ops/push.cjs:87"
+    },
+    {
+      "severity": "info",
+      "issue": "the 5-line model-dispatch paragraph is duplicated verbatim across five skill files",
+      "status": "logged",
+      "file": "skills/gos-build/prompts/implementer.md"
     }
   ]
 }
