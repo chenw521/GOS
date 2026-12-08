@@ -318,6 +318,124 @@ check('S6', () => {
   return bad.length === 0 ? true : `non-string inputs accepted: ${JSON.stringify(bad)}`;
 });
 
+// --- D: batchAddsChangelogRecord today leg + bullet novelty ------------------
+// Fixed dates throughout: the predicate receives `today` as an argument, so
+// no assertion depends on the wall clock.
+
+const D0_DOC = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '## [1.3.0] - 2026-12-08',
+  '',
+  '- Add release-day changelog gate (D-155) [2026-12-08]',
+  '',
+].join('\n');
+
+const DELTA_BASE = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '- Fix archive sweep orphan edge (R-44) [2026-11-09]',
+  '',
+  '## [1.2.0] - 2026-10-20',
+  '',
+  '- Add lint command shell (R-06) [2026-10-01]',
+  '',
+].join('\n');
+
+// promote shape over DELTA_BASE: [Unreleased] emptied into a brand-new
+// version section, stamps stripped — every bullet still exists in base
+const DELTA_RECYCLED = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '## [1.3.0] - 2026-11-10',
+  '',
+  '- Fix archive sweep orphan edge (R-44)',
+  '',
+  '## [1.2.0] - 2026-10-20',
+  '',
+  '- Add lint command shell (R-06) [2026-10-01]',
+  '',
+].join('\n');
+
+// DELTA_RECYCLED plus one bullet that exists nowhere in base
+const DELTA_HONEST = DELTA_RECYCLED.replace(
+  '- Fix archive sweep orphan edge (R-44)',
+  '- Fix archive sweep orphan edge (R-44)\n- Add release-day changelog gate (D-155)'
+);
+
+// same-day dated section satisfies the file-shape fallback
+check('D0', () => {
+  const r = core.batchAddsChangelogRecord(D0_DOC, null, { today: '2026-12-08' });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// today absent or empty: behavior identical to the pre-today-leg code, and
+// the fail return carries no sectionDate field
+check('D1', () => {
+  const absent = core.batchAddsChangelogRecord(D0_DOC, null);
+  if (absent.ok || absent.reason !== 'unreleased-nonempty') return `absent today: ${JSON.stringify(absent)}`;
+  if ('sectionDate' in absent) return `absent today leaked sectionDate: ${JSON.stringify(absent)}`;
+  const empty = core.batchAddsChangelogRecord(D0_DOC, null, { today: '' });
+  if (empty.ok || empty.reason !== 'unreleased-nonempty') return `empty today: ${JSON.stringify(empty)}`;
+  if ('sectionDate' in empty) return `empty today leaked sectionDate: ${JSON.stringify(empty)}`;
+  return true;
+});
+
+// empty hand-dated section: the heading alone never satisfies the day leg
+check('D2', () => {
+  const empty = D0_DOC.replace('- Add release-day changelog gate (D-155) [2026-12-08]', '');
+  const r = core.batchAddsChangelogRecord(empty, null, { today: '2026-12-08' });
+  if (r.ok || r.reason !== 'unreleased-nonempty') return `verdict: ${JSON.stringify(r)}`;
+  return r.sectionDate === '2026-12-08' ? true : `sectionDate: ${JSON.stringify(r)}`;
+});
+
+// section dated another day: the failing verdict quotes the date it saw
+check('D3', () => {
+  const stale = D0_DOC.replace('## [1.3.0] - 2026-12-08', '## [1.3.0] - 2026-12-07');
+  const r = core.batchAddsChangelogRecord(stale, null, { today: '2026-12-08' });
+  if (r.ok || r.reason !== 'unreleased-nonempty') return `verdict: ${JSON.stringify(r)}`;
+  return r.sectionDate === '2026-12-07' ? true : `sectionDate: ${JSON.stringify(r)}`;
+});
+
+// the day leg is taskRefs-insensitive
+check('D4', () => {
+  const r = core.batchAddsChangelogRecord(D0_DOC, null, { today: '2026-12-08', taskRefs: ['R-99'] });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// with today set, a nonempty [Unreleased] still satisfies through the old leg
+check('D5', () => {
+  const doc = D0_DOC
+    .replace('## [1.3.0] - 2026-12-08', '## [1.3.0] - 2026-12-07')
+    .replace('## [Unreleased]', '## [Unreleased]\n\n- Add pending note (D-155) [2026-12-08]');
+  const r = core.batchAddsChangelogRecord(doc, null, { today: '2026-12-08' });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// recycled bullets under a brand-new heading count for nothing
+check('D6', () => {
+  const r = core.batchAddsChangelogRecord(DELTA_RECYCLED, DELTA_BASE);
+  return (!r.ok && r.reason === 'no-new-bullet') ? true : JSON.stringify(r);
+});
+
+// one genuinely-new bullet under the same heading satisfies the leg
+check('D7', () => {
+  const r = core.batchAddsChangelogRecord(DELTA_HONEST, DELTA_BASE);
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
 // --- Z1: every rejection message is English (zero CJK) ----------------------
 
 check('Z1', () => {
@@ -329,7 +447,7 @@ EOF
 
 set +e; HOUT="$(node harness.cjs 2>&1)"; HRC=$?; set -e
 
-ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 Z1"
+ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 D0 D1 D2 D3 D4 D5 D6 D7 Z1"
 for c in $ALL_CASES; do
   assert_contains "case $c" "CASE $c: OK" "$HOUT"
 done

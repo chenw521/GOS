@@ -214,31 +214,55 @@ function askConflict(destRel, timeoutMs) {
 }
 
 // Seed rendered templates into a target repository root. Conflict policy:
-//   missing file            -> create
+//   missing file            -> create (exclusive: 'wx' opened directly on
+//                              the dest, see TOCTOU below)
 //   existing identical file -> keep (re-run friendly, no prompt, no backup)
 //   directory at the path   -> keep (never seed over a directory)
+//   non-regular dest        -> keep (a symlink/fifo/socket at the path is
+//                              never followed and never replaced; reason
+//                              'non-regular')
 //   unreadable file         -> keep (fail-closed, no overwrite attempt)
+//   escaping dest           -> keep (a '..' segment in the dest, or an
+//                              existing ancestor that resolves outside the
+//                              repo root — a symlinked parent is an escape,
+//                              not a destination; reason 'escape')
+//   create failure          -> keep (parent not creatable, or the
+//                              exclusive write failed other than EEXIST;
+//                              debris-free; reason 'unwritable')
 //   conflicting file        -> overwrite ONLY via --overwrite or an explicit
 //                              interactive 'y'; every overwrite first writes
 //                              <file>.gos-bak, then renames the new content
-//                              into place (a symlink dest is replaced as an
-//                              entry — refuse passthrough).
+//                              into place.
+// TOCTOU: the create path opens the dest directly with 'wx', so a third
+// party materializing the dest inside the lstat->create window forces
+// EEXIST — seed re-enters the conflict ladder from a FRESH lstat
+// (identical -> keep, differing -> conflict/overwrite, neverOverwrite ->
+// keep), never a blind retry and never an overwrite of the third-party
+// bytes. The dest is containment-checked before any of this: every dest
+// (built-in templates and caller-supplied files alike) must stay inside
+// the repo root.
+// Atomicity: temp+fsync+rename (writeAtomicText) applies to the
+// overwrite/.gos-bak path only. The create path is a direct wx-on-dest
+// and makes NO atomic-visibility claim; the read->confirm double-write
+// window on the overwrite path remains, bounded by the .gos-bak backup —
+// named here, never claimed closed.
 // neverOverwrite (array of repo-relative dest paths) draws a hard line ABOVE
 // the conflict ladder: a listed dest that conflicts is ALWAYS kept — the
 // doOverwrite decision (flag or ask) is never even consulted for it. This is
 // the brownfield-adoption guard for files whose live content is authoritative
 // (e.g. an adopted repo's own README).
-// All file writes (create, .gos-bak, overwrite) go through
-// core.writeAtomicText — temp file + fsync + rename — so a reader (or a
-// concurrent seed of the same dest) never observes a torn or empty file; the
-// rename replaces a symlink dest atomically (refuse passthrough without the
-// missing-file window of the old unlink+recreate).
 // opts: { root, codeowner, repo | files, overwrite, nonInteractive, ask, askTimeoutMs, neverOverwrite }
 // Returns { created, skipped, overwritten, skippedDetail } — skippedDetail is
 // a parallel array of { dest, reason } aligned with skipped by index, with
 // reason from the closed set:
-//   identical | conflict-kept | never | directory | unreadable
-// (consumed by the brownfield command's five-state file vocabulary).
+//   identical | conflict-kept | never | directory | unreadable |
+//   non-regular | escape | unwritable
+// (non-regular = a non-regular, non-directory entry at the dest — symlink,
+//  fifo, socket; escape = the dest path refuses to stay inside the repo
+//  root, via a '..' segment or an ancestor resolving outside; unwritable =
+//  the exclusive create failed other than EEXIST. Consumed by the
+//  brownfield command's five-state file vocabulary — the irregular reasons
+//  render report_only.)
 // Nothing is ever staged — `git add` stays a user act.
 async function seed(opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
@@ -268,17 +292,58 @@ async function seed(opts) {
   const skippedDetail = [];
   const overwritten = [];
   const skip = (dest, reason) => { skipped.push(dest); skippedDetail.push({ dest, reason }); };
+  let rootReal;
+  try { rootReal = fs.realpathSync(root); } catch (e) {
+    throw new Error(`seed: repo root does not resolve (${e.message})`);
+  }
+  const insideRoot = (rp) => rp === rootReal || rp.startsWith(rootReal + path.sep);
   for (const dest of Object.keys(files).sort()) {
     const content = files[dest];
     const abs = path.join(root, dest);
+    if (dest.split('/').includes('..')) { skip(dest, 'escape'); continue; }
+    // Containment on every dest (built-in or caller-supplied): walk up to
+    // the nearest ancestor that resolves at all; an ancestor realpathing
+    // outside the repo root means the dest can never name a location
+    // inside this repository (symlinked parent). A resolution failure
+    // (raced removal, dangling leaf) keeps walking up; '/' fails the
+    // inside test, so refusal is the default.
+    let contained = false;
+    {
+      let cur = abs;
+      for (;;) {
+        let rp;
+        try { rp = fs.realpathSync(cur); }
+        catch {
+          const up = path.dirname(cur);
+          if (up === cur) break;
+          cur = up;
+          continue;
+        }
+        contained = insideRoot(rp);
+        break;
+      }
+    }
+    if (!contained) { skip(dest, 'escape'); continue; }
     let st = null;
     try { st = fs.lstatSync(abs); } catch { st = null; }
     if (!st) {
-      core.writeAtomicText(abs, content);
-      created.push(dest);
-      continue;
+      try { fs.mkdirSync(path.dirname(abs), { recursive: true }); }
+      catch { skip(dest, 'unwritable'); continue; }
+      try {
+        core.writeExclusiveText(abs, content);
+        created.push(dest);
+        continue;
+      } catch (e) {
+        if ((e && e.code) !== 'EEXIST') { skip(dest, 'unwritable'); continue; }
+      }
+      // EEXIST: a third party filled the create window — re-enter the
+      // conflict ladder below from a fresh lstat, never a blind retry of
+      // the exclusive write; if the dest vanished again, fail closed.
+      try { st = fs.lstatSync(abs); } catch { st = null; }
+      if (!st) { skip(dest, 'unwritable'); continue; }
     }
     if (st.isDirectory()) { skip(dest, 'directory'); continue; }
+    if (!st.isFile()) { skip(dest, 'non-regular'); continue; }
     let existing;
     try { existing = fs.readFileSync(abs); } catch { skip(dest, 'unreadable'); continue; }
     if (Buffer.compare(existing, Buffer.from(content, 'utf8')) === 0) { skip(dest, 'identical'); continue; }

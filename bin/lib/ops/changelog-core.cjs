@@ -362,7 +362,7 @@ function promoteUnreleased(text, tag) {
   for (let i = unrelIdx + 1; i < lines.length; i++) {
     if (H2_RE.test(lines[i])) { end = i; break; }
   }
-  const stripped = parsed.unreleased.map((e) => e.replace(/\s*\[\d{4}-\d{2}-\d{2}\]\s*$/, ''));
+  const stripped = parsed.unreleased.map(stripEntryStamp);
   const out = lines.slice(0, unrelIdx + 1); // up to and including the [Unreleased] heading (now empty)
   out.push('');
   out.push(`## [${String(tag).trim()}] - ${utcToday()}`);
@@ -411,26 +411,55 @@ function refsIntersectTaskRefs(entry, taskRefs) {
   return taskRefs.some((t) => tokens.has(t));
 }
 
+// Stamp normalization shared by promote and the structural-delta predicate:
+// drop the trailing ` [YYYY-MM-DD]` marker so a promoted (stamp-stripped)
+// bullet can be compared against the stamped bullet still present in a base
+// snapshot.
+function stripEntryStamp(entry) {
+  return String(entry).replace(STAMP_TAIL_RE, '');
+}
+
 // Does `headText` carry a changelog record that `baseText` does not already
-// contain? Two satisfying shapes: (a) a bullet under [Unreleased] whose
-// trimmed text is absent from the ENTIRE base text, or (b) a newest version
-// section whose heading (tag + date) has no counterpart in base — the
-// promote path strips entry stamps when moving bullets into the new section,
-// so that section's bullets count as new without a text lookup.
-// `baseText === null` (or `opts.noBaseText === true`) selects the file-shape
-// fallback for callers without a base snapshot: ok iff [Unreleased] holds at
-// least one bullet, reason 'unreleased-nonempty' otherwise. `opts.taskRefs`,
-// when non-empty, restricts satisfaction to new bullets whose trace-ref
-// group intersects the list. Pure: no clock, no filesystem.
+// contain? With a base snapshot, two shapes satisfy: (a) a bullet under
+// [Unreleased] whose text is absent from the ENTIRE base text, or (b) a
+// newest version section whose heading (tag + date) has no counterpart in
+// base AND at least one entry whose stamp-stripped text is absent from base
+// (bullet novelty — a recycled-base bullet under a brand-new heading counts
+// for nothing; stamps are stripped on both sides the way promoteUnreleased
+// strips them, so promoted bullets compare honestly against stamped base
+// bullets). `baseText === null` (or `opts.noBaseText === true`) selects the
+// file-shape fallback for callers without a base snapshot: ok iff
+// [Unreleased] holds at least one bullet — or, when `opts.today` is a
+// non-empty string, also when the newest version section is dated `opts.today`
+// and holds at least one entry (taskRefs-insensitive); a failing verdict
+// carries `sectionDate` (the newest section's raw date, null when the head
+// has no version section) so callers can quote the day the leg saw. When
+// `opts.today` is absent or empty the fallback behaves exactly as without it.
+// `opts.taskRefs`, when non-empty, restricts the base-snapshot shapes to new
+// bullets whose trace-ref group intersects the list. Pure: no clock, no
+// filesystem — `opts.today` arrives as an argument.
 function batchAddsChangelogRecord(headText, baseText, opts) {
   const head = parseChangelog(headText);
   if (baseText == null || (opts && opts.noBaseText === true)) {
+    const today = opts && typeof opts.today === 'string' && opts.today.length > 0 ? opts.today : '';
+    if (today) {
+      const newest = head.versions[0];
+      if (newest && newest.date === today && newest.entries.length > 0) {
+        return { ok: true, reason: null };
+      }
+      if (head.unreleased.length > 0) return { ok: true, reason: null };
+      return { ok: false, reason: 'unreleased-nonempty', sectionDate: newest ? newest.date : null };
+    }
     return head.unreleased.length > 0
       ? { ok: true, reason: null }
       : { ok: false, reason: 'unreleased-nonempty' };
   }
   const base = String(baseText);
-  const baseHeadings = new Set(parseChangelog(base).versions.map(versionSectionKey));
+  const baseDoc = parseChangelog(base);
+  const baseHeadings = new Set(baseDoc.versions.map(versionSectionKey));
+  const baseBullets = new Set(
+    [...baseDoc.unreleased, ...baseDoc.versions.flatMap((v) => v.entries)].map(stripEntryStamp)
+  );
   const taskRefs = normalizeTaskRefs(opts);
   const fresh = [];
   for (const entry of head.unreleased) {
@@ -438,7 +467,9 @@ function batchAddsChangelogRecord(headText, baseText, opts) {
   }
   const newest = head.versions[0];
   if (newest !== undefined && !baseHeadings.has(versionSectionKey(newest))) {
-    fresh.push(...newest.entries);
+    for (const entry of newest.entries) {
+      if (!baseBullets.has(stripEntryStamp(entry))) fresh.push(entry);
+    }
   }
   if (fresh.length === 0) return { ok: false, reason: 'no-new-bullet' };
   if (taskRefs.length === 0) return { ok: true, reason: null };

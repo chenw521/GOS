@@ -215,19 +215,21 @@ if grep -q "octocat/widget/discussions" "$SELFD/.github/ISSUE_TEMPLATE/config.ym
   echo "  ✓ L9 personalized Discussions URL survives render-self"; PASS=$((PASS+1))
 else echo "  ✗ L9 render-self reset the personalized Discussions URL"; FAIL=$((FAIL+1)); fi
 
-# --- M: symlink conflict — refuse passthrough, unlink then recreate ---
+# --- M: symlink dest — skipped with a named reason, never followed ---
 t56_mkrepo symrepo
 printf 'PRECIOUS\n' > secret.txt
 ln -s secret.txt commitlint.config.yaml
 out=$(node "$GOS" init git --codeowner '@octocat' --repo octocat/widget --overwrite </dev/null 2>&1); rc=$?
 assert_exit "M1 symlink conflict with --overwrite exit 0" 0 "$rc"
-if [ -L commitlint.config.yaml ]; then echo "  ✗ M2 still a symlink (would keep the passthrough surface)"; FAIL=$((FAIL+1))
-else echo "  ✓ M2 replaced by a regular file (unlink + recreate)"; PASS=$((PASS+1)); fi
+if [ -L commitlint.config.yaml ]; then echo "  ✓ M2 symlink kept (non-regular dest is skipped, never replaced)"; PASS=$((PASS+1))
+else echo "  ✗ M2 symlink was replaced (passthrough surface recreated)"; FAIL=$((FAIL+1)); fi
 assert_eq "M3 link target untouched" "PRECIOUS" "$(cat secret.txt)"
-if cmp -s commitlint.config.yaml "$GOS_ROOT/templates/git/commitlint.config.yaml"; then
-  echo "  ✓ M4 new file carries master content"; PASS=$((PASS+1))
-else echo "  ✗ M4 content mismatch after symlink replacement"; FAIL=$((FAIL+1)); fi
-assert_eq "M5 backup captured the old linked content" "PRECIOUS" "$(cat commitlint.config.yaml.gos-bak 2>/dev/null)"
+if cmp -s commitlint.config.yaml secret.txt; then
+  echo "  ✓ M4 dest still resolves through the link (no overwrite behind it)"; PASS=$((PASS+1))
+else echo "  ✗ M4 dest content changed despite symlink skip"; FAIL=$((FAIL+1)); fi
+if [ ! -e commitlint.config.yaml.gos-bak ]; then echo "  ✓ M5 no backup written for a skipped dest"; PASS=$((PASS+1))
+else echo "  ✗ M5 backup created for a skipped symlink dest"; FAIL=$((FAIL+1)); fi
+assert_contains "M6 skipped dest reported as kept" "commitlint.config.yaml" "$out"
 
 # --- N: --force rejected (destructive task-state semantics stay with init) ---
 t56_mkrepo forceflag

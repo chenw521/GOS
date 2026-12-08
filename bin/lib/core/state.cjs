@@ -1550,15 +1550,16 @@ const COMMANDS = {
     contractKeys: [],
   },
   'changelog': {
-    desc: 'single-track CHANGELOG.md: add (instantiated entry; mutates via internal lock) | lint', class: 'read', aliases: [], core: false,
-    subs: ['add --summary "<one sentence>" [--type <verb>] [--refs "D-nn,R-nn"]', 'lint'],
+    desc: 'single-track CHANGELOG.md: add (instantiated entry; mutates via internal lock) | lint | promote <tag> (fold [Unreleased] into a dated version section; gated, idempotent)', class: 'read', aliases: [], core: false,
+    subs: ['add --summary "<one sentence>" [--type <verb>] [--refs "D-nn,R-nn"]', 'lint', 'promote <tag> [--dry-run]'],
     flags: [
       { name: '--summary', scope: 'add', effect: 'one-sentence user summary (cached task-scoped after first use)', risk: 'safe' },
       { name: '--type', scope: 'add', effect: 'category verb override (default Add; must be a changelog-core CATEGORY_VERBS entry)', risk: 'safe' },
       { name: '--refs', scope: 'add', effect: 'explicit D-nn/R-nn trace refs (default: covered decisions + active requirements of the task)', risk: 'safe' },
+      { name: '--dry-run', scope: 'promote', effect: 'run the promote gate ladder read-only — no lock acquired, nothing written', risk: 'safe' },
     ],
     usage: 'gos changelog <sub> [args]',
-    next: ['gos changelog add', 'gos changelog lint'],
+    next: ['gos changelog add', 'gos changelog lint', 'gos changelog promote <tag>'],
     contractKeys: [],
   },
   'feedback': {

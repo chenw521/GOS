@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # gos-map:fn bin/lib/ops/gitseed.cjs#fn:seed
 # gos-map:cmd init
-# gitseed seed() engine upgrade ( neverOverwrite, atomic
-# writes, brownfield prerequisite) — three changes with `init git`
-# output bytes pinned unchanged: (1) neverOverwrite array opt, a listed
-# conflicting dest is ALWAYS kept and doOverwrite is never consulted for it;
-# (2) create/overwrite paths write temp + fsync + rename (.gos-bak still
-# written before overwrite); (3) skipped gains a parallel skippedDetail
-# array of {dest, reason} with the closed set
-# {identical, conflict-kept, never, directory, unreadable}.
+# gitseed seed() hardening (TOCTOU closure) — extends the neverOverwrite
+# engine with: (a) a non-regular dest gate — a symlink/fifo/etc. at the
+# dest is skipped with a named reason, never followed, never replaced;
+# (b) containment on every dest — '..' segments and any dest resolving
+# outside the repo root (a symlinked ancestor) are skipped 'escape';
+# (c) exclusive-create on the create path — 'wx' directly on the dest, so
+# a third-party file landing inside the create window forces EEXIST which
+# re-enters the conflict ladder from a fresh lstat (honest verdict, never
+# a blind retry); skipped gains a parallel skippedDetail array of
+# {dest, reason} with the closed set
+# {identical, conflict-kept, never, directory, unreadable,
+#  non-regular, escape, unwritable}.
+# Atomicity contract (narrowed): temp+fsync+rename applies to the
+# overwrite/.gos-bak path only; the create path is direct wx-on-dest (no
+# atomic-visibility claim); the read-to-confirm double-write window on the
+# overwrite path stays bounded-by-bak, not closed.
 # Cases: A=never beats --overwrite AND an ask() answering 'overwrite'
 #        B=non-listed conflict still overwrites with .gos-bak first
 #        C=CLI regression — $GOS init git --overwrite replaces a differing
@@ -17,6 +25,13 @@
 #          chmod 000 when not root; else noted, spec-sanctioned fallback)
 #        E=two concurrent seeds of the same dest — byte-exact rendered
 #          variant, parses cleanly (no torn write), no temp litter
+#        F=symlink leaf dest skipped 'non-regular', link target untouched
+#        G=escape dests skipped — symlinked parent dir, outside-pointing
+#          leaf, '..' segment; nothing written outside the root
+#        H=third-party create race (lstat armed to report the window
+#          missing) goes down the EEXIST ladder — conflict-kept or
+#          overwrite-with-bak, never a false 'created'
+#        I=no temp litter across the hardened paths
 T77_DIR=""
 
 t77_setup() {
@@ -171,6 +186,89 @@ if [ "$E_FAILS" -eq 0 ]; then
 fi
 TMPS=$(find "$T77_DIR/e" -maxdepth 1 -name '*.tmp*' | wc -l | tr -d ' ')
 assert_eq "E2 no temp-file litter left behind" "0" "$TMPS"
+
+# --- F: symlink leaf dest — skipped 'non-regular', never followed ---
+mkdir -p "$T77_DIR/f"
+printf '# target\n' > "$T77_DIR/f/target.md"
+ln -s target.md "$T77_DIR/f/LINK.md"
+RES=$(t77_seed "$T77_DIR/f" '{"LINK.md":"seeded-v1"}' '{"overwrite":true}'); RC=$?
+assert_exit "F1 seed onto a symlink leaf exits 0" 0 "$RC"
+assert_eq "F2 symlink dest lands in skipped" "LINK.md" "$(printf '%s' "$RES" | t77_field skipped.0)"
+assert_eq "F3 reason names the non-regular dest" "non-regular" "$(printf '%s' "$RES" | t77_field skippedDetail.0.reason)"
+assert_eq "F4 nothing created" "" "$(printf '%s' "$RES" | t77_field created)"
+assert_eq "F5 nothing overwritten even under --overwrite" "" "$(printf '%s' "$RES" | t77_field overwritten)"
+assert_eq "F6 link target bytes untouched" "# target" "$(cat "$T77_DIR/f/target.md")"
+assert_eq "F7 the link itself survives" "target.md" "$(readlink "$T77_DIR/f/LINK.md")"
+assert_eq "F8 no .gos-bak side effect on a skip" "" "$(cat "$T77_DIR/f/LINK.md.gos-bak" 2>/dev/null)"
+
+# --- G: escape dests — symlinked parent, outside leaf, '..' segment ---
+mkdir -p "$T77_DIR/g/sub" "$T77_DIR/outside"
+ln -s "$T77_DIR/outside" "$T77_DIR/g/sub/escape-dir"
+RES=$(t77_seed "$T77_DIR/g" '{"sub/escape-dir/x.md":"seeded-v1"}'); RC=$?
+assert_exit "G1 seed under an outside-pointing parent symlink exits 0" 0 "$RC"
+assert_eq "G2 escape dest lands in skipped" "sub/escape-dir/x.md" "$(printf '%s' "$RES" | t77_field skipped.0)"
+assert_eq "G3 reason names the escape" "escape" "$(printf '%s' "$RES" | t77_field skippedDetail.0.reason)"
+if [ ! -e "$T77_DIR/outside/x.md" ]; then
+  echo "  ✓ G4 nothing written outside the root"; PASS=$((PASS+1))
+else echo "  ✗ G4 file escaped outside the root"; FAIL=$((FAIL+1)); fi
+assert_eq "G4b nothing created" "" "$(printf '%s' "$RES" | t77_field created)"
+mkdir -p "$T77_DIR/g2"
+ln -s "$T77_DIR/outside" "$T77_DIR/g2/LINK-OUT.md"
+RES=$(t77_seed "$T77_DIR/g2" '{"LINK-OUT.md":"seeded-v1"}'); RC=$?
+assert_exit "G5 outside-pointing symlink leaf exits 0" 0 "$RC"
+assert_eq "G6 leaf resolving outside the root -> reason escape" "escape" "$(printf '%s' "$RES" | t77_field skippedDetail.0.reason)"
+assert_eq "G7 outside link target untouched" "" "$(cat "$T77_DIR/outside/LINK-OUT.md" 2>/dev/null)"
+mkdir -p "$T77_DIR/g3"
+RES=$(t77_seed "$T77_DIR/g3" '{"../escaped.md":"seeded-v1"}'); RC=$?
+assert_exit "G8 '..'-segment dest exits 0 (kept, not written)" 0 "$RC"
+assert_eq "G9 '..' segment -> reason escape" "escape" "$(printf '%s' "$RES" | t77_field skippedDetail.0.reason)"
+assert_eq "G10 nothing written next to the root" "" "$(cat "$T77_DIR/escaped.md" 2>/dev/null)"
+
+# --- H: third-party create race — EEXIST re-enters the conflict ladder ---
+mkdir -p "$T77_DIR/h"
+cat > "$T77_DIR/h/probe-race.cjs" <<'PB'
+// T77 H probe: lstat on the dest reports ENOENT until the exclusive-create
+// open ('wx') is attempted — the harness pre-created the real file, so the
+// exclusive write must fail with EEXIST and re-enter the conflict ladder
+// from a fresh lstat. Never a blind retry, never a false 'created'.
+const fs = require('fs');
+const path = require('path');
+const g = require(process.env.GOS_ROOT + '/bin/lib/ops/gitseed.cjs');
+const [root, filesJson, optsJson] = process.argv.slice(2);
+const dest = Object.keys(JSON.parse(filesJson))[0];
+const abs = path.join(root, dest);
+let armed = true;
+const realLstat = fs.lstatSync.bind(fs);
+const realOpen = fs.openSync.bind(fs);
+fs.lstatSync = function (p, ...a) {
+  if (armed && String(p) === abs) { const e = new Error('window: dest not found yet'); e.code = 'ENOENT'; throw e; }
+  return realLstat(p, ...a);
+};
+fs.openSync = function (p, flags, ...a) {
+  if (String(p) === abs && flags === 'wx') armed = false;
+  return realOpen(p, flags, ...a);
+};
+const o = { root, files: JSON.parse(filesJson), ...JSON.parse(optsJson || '{}') };
+g.seed(o).then((r) => console.log(JSON.stringify(r))).catch((e) => { console.error('PROBE-ERR ' + e.message); process.exit(1); });
+PB
+t77_seed_race() { node "$T77_DIR/h/probe-race.cjs" "$@" 2>&1; }
+printf '# third party\n' > "$T77_DIR/h/race.md"
+RES=$(t77_seed_race "$T77_DIR/h" '{"race.md":"seeded-v1"}' '{"nonInteractive":true}'); RC=$?
+assert_exit "H1 injected third-party create exits 0" 0 "$RC"
+assert_eq "H2 EEXIST goes down the ladder -> conflict-kept" "conflict-kept" "$(printf '%s' "$RES" | t77_field skippedDetail.0.reason)"
+assert_eq "H3 verdict honest — created stays empty" "" "$(printf '%s' "$RES" | t77_field created)"
+assert_eq "H4 third-party content survives the keep" "# third party" "$(cat "$T77_DIR/h/race.md")"
+printf '# third party\n' > "$T77_DIR/h/race2.md"
+RES=$(t77_seed_race "$T77_DIR/h" '{"race2.md":"seeded-v1"}' '{"overwrite":true}'); RC=$?
+assert_exit "H5 injected third-party create with --overwrite exits 0" 0 "$RC"
+assert_eq "H6 verdict honest: overwritten via the ladder" "race2.md" "$(printf '%s' "$RES" | t77_field overwritten.0)"
+assert_eq "H7 created stays empty under --overwrite too" "" "$(printf '%s' "$RES" | t77_field created)"
+assert_eq "H8 .gos-bak captured the third-party version" "# third party" "$(head -1 "$T77_DIR/h/race2.md.gos-bak" 2>/dev/null)"
+assert_eq "H9 seeded content in place after the explicit overwrite" "seeded-v1" "$(cat "$T77_DIR/h/race2.md")"
+
+# --- I: no temp litter across the hardened paths ---
+DEBRIS=$(find "$T77_DIR/f" "$T77_DIR/g" "$T77_DIR/g2" "$T77_DIR/g3" "$T77_DIR/h" -name '*.tmp*' -type f 2>/dev/null | wc -l | tr -d ' ')
+assert_eq "I1 no temp litter left by the hardened paths" "0" "$DEBRIS"
 
 t77_teardown
 echo "--- T77 done ---"

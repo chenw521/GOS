@@ -43,9 +43,11 @@ done
 if [ -z "$tag" ] || [ "$tag" = "--dry-run" ]; then usage; exit 2; fi
 [ -f "$CORE" ] || fail "internal: changelog-core.cjs not found at $CORE"
 
-# --- 1. semver (POSIX ERE; official semver grammar plus optional leading v) ---
-SEMVER_RE='^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(\+([0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*))?$'
-if ! [[ $tag =~ $SEMVER_RE ]]; then
+# --- 1. semver verdict from the shared grammar (isOfficialSemver in
+# changelog-core.cjs — the same source the promote command consumes; optional
+# leading lowercase v tolerated, uppercase V rejected, exit-code verdict is
+# fail-closed) ---
+if ! node -e 'process.exit(require(process.argv[1]).isOfficialSemver(process.argv[2]) ? 0 : 1)' "$CORE" "$tag"; then
   fail "semver: '$tag' is not a valid semver tag (expected vX.Y.Z with optional prerelease/build)"
 fi
 stripped="${tag#v}"; stripped="${stripped#V}"
