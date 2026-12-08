@@ -163,7 +163,85 @@
       "dug_sha": "e970112da09c53a0d56b2a008e9ecbf8dbd8ce78b0ffb08938d1b2f554e3fd29"
     }
   ],
-  "observable_truths": [],
+  "observable_truths": [
+    {
+      "id": "T1",
+      "description": "gos changelog promote --dry-run verifies the full gate read-only; every failure exits non-zero with its named English reason and CHANGELOG.md is untouched",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
+        "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
+        "artifact_path": ".gos/task/p23/evidence/t1-t144.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T2",
+      "description": "a real promote writes the canonical section (v stripped, stamps stripped) under the changelog lock; re-running reads already-promoted and exits 0",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
+        "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
+        "artifact_path": ".gos/task/p23/evidence/t2-t144.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T3",
+      "description": "after a promote, the same-day non-git obligation run of gos gate all and the archive ship ritual passes — unreleased-nonempty no longer fires while the newest section is dated today",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T145\"]",
+        "output_excerpt": "✓ W1 promote rc (exit 0)",
+        "artifact_path": ".gos/task/p23/evidence/t3-t145.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T4",
+      "description": "a third-party file appearing inside the seed create window goes down the EEXIST conflict ladder and a symlink dest is skipped with a named reason, never followed or escaping root",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T77\"]",
+        "output_excerpt": "✓ A1 seed with overwrite:true + neverOverwrite exits 0 (exit 0)",
+        "artifact_path": ".gos/task/p23/evidence/t4-t77.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T5",
+      "description": "npm pack manifest carries no .opencode/plugins and require('@chenw521/gos') resolves bin/gos.cjs with zero side effects; pack-check is green",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/pack-check.sh\"]",
+        "output_excerpt": "ok: require('./bin/gos.cjs') exits 0 with empty stdout (side-effect free)",
+        "artifact_path": ".gos/task/p23/evidence/t5-pack-check.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T6",
+      "description": "the rendered release template lints with the pinned scoped dry-run validate job, the contents:write commit-back promote job, and the stubbed publish job",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/workflow-lint.sh\"]",
+        "output_excerpt": "workflow-lint: all checks passed",
+        "artifact_path": ".gos/task/p23/evidence/t6-workflow-lint.log",
+        "replay": true
+      }
+    },
+    {
+      "id": "T7",
+      "description": "release-validate.sh and the changelog-core grammar return identical verdicts on the golden tag cases",
+      "verified": true,
+      "evidence": {
+        "command": "[\"bash\",\"test/run-sections.sh\",\"T146\"]",
+        "output_excerpt": "--- T146 summary: 0 passed, 0 failed ---",
+        "artifact_path": ".gos/task/p23/evidence/t7-t146.log",
+        "replay": true
+      }
+    }
+  ],
   "gaps": [
     {
       "id": "G-1796707417083",

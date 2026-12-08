@@ -1,0 +1,69 @@
+=== T77-gitseed-neveroverwrite ===
+--- T77: gitseed neverOverwrite + atomic writes + skippedDetail ---
+  ✓ A1 seed with overwrite:true + neverOverwrite exits 0 (exit 0)
+  ✓ A2 never-listed file lands in skipped
+  ✓ A3 overwritten stays empty despite --overwrite
+  ✓ A4 file content untouched
+  ✓ A5 skip reason is never
+  ✓ A6 seed with ask->overwrite + neverOverwrite exits 0 (exit 0)
+  ✓ A7 ask() never consulted for a never-listed conflict (would answer overwrite)
+  ✓ A8 kept even though ask would have said yes
+  ✓ B1 seed overwrite exits 0 (exit 0)
+  ✓ B2 non-listed conflict overwritten
+  ✓ B3 new content in place
+  ✓ B4 .gos-bak preserves the user version
+  ✓ B5 skipped empty
+  ✓ B6 skippedDetail empty for a pure overwrite
+  ✓ C1 init git --overwrite exit 0 (exit 0)
+  ✓ C2 CHANGELOG.md replaced with the rendered master
+  ✓ C3 user changelog preserved in .gos-bak
+  ✓ C4 report bytes unchanged (overwritten block)
+  ✓ C5 report lists CHANGELOG.md under overwritten
+  ✓ D1 seed identical exits 0 (exit 0)
+  ✓ D1 identical content -> reason identical
+  ✓ D2 seed non-interactive exits 0 (exit 0)
+  ✓ D2 conflict kept non-interactively -> reason conflict-kept
+  ✓ D3 seed never-listed exits 0 (exit 0)
+  ✓ D3 never-listed conflict -> reason never
+  ✓ D4 seed directory-at-path exits 0 (exit 0)
+  ✓ D4 directory at path -> reason directory
+  ✓ D4b skippedDetail dest aligns with skipped entry
+  ✓ D5 seed unreadable exits 0 (exit 0)
+  ✓ D5 unreadable file (chmod 000) -> reason unreadable
+  ✓ D6 unreadable content untouched even under --overwrite
+  ✓ E1 5/5 concurrent rounds land on a byte-exact rendered variant, JSON parses cleanly
+  ✓ E2 no temp-file litter left behind
+  ✓ F1 seed onto a symlink leaf exits 0 (exit 0)
+  ✓ F2 symlink dest lands in skipped
+  ✓ F3 reason names the non-regular dest
+  ✓ F4 nothing created
+  ✓ F5 nothing overwritten even under --overwrite
+  ✓ F6 link target bytes untouched
+  ✓ F7 the link itself survives
+  ✓ F8 no .gos-bak side effect on a skip
+  ✓ G1 seed under an outside-pointing parent symlink exits 0 (exit 0)
+  ✓ G2 escape dest lands in skipped
+  ✓ G3 reason names the escape
+  ✓ G4 nothing written outside the root
+  ✓ G4b nothing created
+  ✓ G5 outside-pointing symlink leaf exits 0 (exit 0)
+  ✓ G6 leaf resolving outside the root -> reason escape
+  ✓ G7 outside link target untouched
+  ✓ G8 '..'-segment dest exits 0 (kept, not written) (exit 0)
+  ✓ G9 '..' segment -> reason escape
+  ✓ G10 nothing written next to the root
+  ✓ H1 injected third-party create exits 0 (exit 0)
+  ✓ H2 EEXIST goes down the ladder -> conflict-kept
+  ✓ H3 verdict honest — created stays empty
+  ✓ H4 third-party content survives the keep
+  ✓ H5 injected third-party create with --overwrite exits 0 (exit 0)
+  ✓ H6 verdict honest: overwritten via the ladder
+  ✓ H7 created stays empty under --overwrite too
+  ✓ H8 .gos-bak captured the third-party version
+  ✓ H9 seeded content in place after the explicit overwrite
+  ✓ I1 no temp litter left by the hardened paths
+--- T77 done ---
+--- T77-gitseed-neveroverwrite: 62 passed, 0 failed ---
+
+=== Sections total: 62 passed, 0 failed ===
+full log: /work/run/projects/bio-06/GOS/.gos/cache/section-runs/20261208T061011Z-full2725.log
