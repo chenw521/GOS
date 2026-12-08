@@ -2,11 +2,12 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "BUILD",
+  "current_stage": "REVIEW",
   "completed_stages": [
     "INTENT",
     "THINK",
-    "PLAN"
+    "PLAN",
+    "BUILD"
   ],
   "intent": {
     "summary": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus changelog-lock participation (4b55189d), explicit release-day lint rule so promoteUnreleased does not structurally fail same-day obligations (cc928b96), verify-and-prune the npm files concern (0c347a67).",
@@ -352,5 +353,14 @@
       }
     }
   },
-  "changelog_user_summary": "Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload"
+  "changelog_user_summary": "Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload",
+  "checkpoints": [
+    {
+      "stage": "BUILD",
+      "unit": "all-waves (auto at commit)",
+      "done": "T1,T2,T4,T3,T5,T6,T8,T7,T9,T10,T11,T12",
+      "remaining": "",
+      "at": "2026-12-08T05:41:12.258Z"
+    }
+  ]
 }
