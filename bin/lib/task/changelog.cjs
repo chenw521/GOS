@@ -45,12 +45,19 @@
 // promote re-reads and re-gates under the dedicated changelog lock (same
 // pattern as add) so a file changed while waiting is re-verified before the
 // write.
+// `notes <tag> [flags]` is the read-only release-notes renderer: it turns a
+// promoted version section into the ORCA-style manual top region of a
+// release body (ops/changelog-notes owns the gates, the layout and the
+// highlights matcher; this shell owns argv parsing and stdout purity — the
+// rendered markdown is the only stdout content, GitHub auto notes append
+// the PR listing via `gh release create --generate-notes` downstream).
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 const core = require('../core/index.cjs');
 const clcore = require('../ops/changelog-core.cjs');
+const notes = require('../ops/changelog-notes.cjs');
 
 const TEMPLATE_MASTER = path.join(core.GOS_SELF_ROOT, 'templates', 'git', 'CHANGELOG.md.tpl');
 
@@ -70,7 +77,11 @@ function cmdChangelog(args) {
     cmdChangelogPromote((args || []).slice(1));
     return;
   }
-  core.die('Usage: gos changelog add [--summary "<one sentence>"] [--type <verb>] [--refs "D-nn,R-nn"] | gos changelog lint | gos changelog promote <tag> [--dry-run]');
+  if (sub === 'notes') {
+    cmdChangelogNotes((args || []).slice(1));
+    return;
+  }
+  core.die('Usage: gos changelog add [--summary "<one sentence>"] [--type <verb>] [--refs "D-nn,R-nn"] | gos changelog lint | gos changelog promote <tag> [--dry-run] | gos changelog notes <tag> [--headline "<text>"] [--highlights "tok|tok"] [--keep-refs] [--prev-url-prefix <prefix>]');
 }
 
 // Fail-closed order: active-state gate → summary resolution (arg > cache >
@@ -351,6 +362,50 @@ function cmdChangelogPromote(rest) {
     clcore.releaseChangelogLock();
   }
   console.log(`✓ changelog promote: [Unreleased] folded into ## [${canonicalTag}] - ${clcore.utcToday()} — ${nPromoted} ${nPromoted === 1 ? 'entry' : 'entries'} promoted, date stamps stripped`);
+}
+
+// `notes <tag>` is the read-only release-notes renderer face: argv parsed
+// fail-closed (unknown flag / extra positional / missing flag value die),
+// the render gates live in ops/changelog-notes, and stdout carries ONLY the
+// rendered markdown — no ✓ banner, no diagnostics; every rejection is a
+// named reason on stderr via core.die.
+const NOTES_USAGE = 'gos changelog notes <tag> [--headline "<text>"] [--highlights "tok|tok"] [--keep-refs] [--prev-url-prefix <prefix>]';
+
+function parseNotesArgs(rest) {
+  let tag = null;
+  const opts = { headline: null, highlights: null, keepRefs: false, prevUrlPrefix: null };
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a === '--keep-refs') { opts.keepRefs = true; continue; }
+    if (a === '--headline' || a === '--highlights' || a === '--prev-url-prefix') {
+      const v = rest[++i];
+      if (v == null || v.startsWith('--')) {
+        core.die(`changelog notes: ${a} requires a value — usage: ${NOTES_USAGE}`);
+      }
+      if (a === '--headline') opts.headline = v;
+      else if (a === '--highlights') opts.highlights = v;
+      else opts.prevUrlPrefix = v;
+      continue;
+    }
+    if (String(a).startsWith('--')) {
+      core.die(`changelog notes: unknown argument '${a}' — usage: ${NOTES_USAGE}`);
+    }
+    if (tag !== null) {
+      core.die(`changelog notes: exactly one positional <tag> is allowed (got '${a}' after '${tag}') — usage: ${NOTES_USAGE}`);
+    }
+    tag = a;
+  }
+  if (tag == null) core.die(`Usage: ${NOTES_USAGE}`);
+  return { tag: String(tag), opts };
+}
+
+function cmdChangelogNotes(rest) {
+  const { tag, opts } = parseNotesArgs(rest);
+  const verdict = notes.renderNotesFromDisk(tag, opts);
+  if (!verdict.ok) {
+    core.die(`changelog notes: ${verdict.reason} — ${verdict.message}`);
+  }
+  process.stdout.write(verdict.text);
 }
 
 function parseAddArgs(rest) {

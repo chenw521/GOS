@@ -31,6 +31,7 @@ const LAYER_FILES = {
   node: {
     '.github/workflows/ci.yml': 'node/ci.yml',
     '.github/workflows/release.yml': 'node/release.yml.tpl',
+    '.github/release.yml': 'node/github-release-notes.yml.tpl',
   },
 };
 

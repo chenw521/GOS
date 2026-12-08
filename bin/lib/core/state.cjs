@@ -1550,16 +1550,20 @@ const COMMANDS = {
     contractKeys: [],
   },
   'changelog': {
-    desc: 'single-track CHANGELOG.md: add (instantiated entry; mutates via internal lock) | lint | promote <tag> (fold [Unreleased] into a dated version section; gated, idempotent)', class: 'read', aliases: [], core: false,
-    subs: ['add --summary "<one sentence>" [--type <verb>] [--refs "D-nn,R-nn"]', 'lint', 'promote <tag> [--dry-run]'],
+    desc: 'single-track CHANGELOG.md: add (instantiated entry; mutates via internal lock) | lint | promote <tag> (fold [Unreleased] into a dated version section; gated, idempotent) | notes <tag> (ORCA-style release-notes render of a version section to stdout; read-only)', class: 'read', aliases: [], core: false,
+    subs: ['add --summary "<one sentence>" [--type <verb>] [--refs "D-nn,R-nn"]', 'lint', 'promote <tag> [--dry-run]', 'notes <tag> [--headline "<text>"] [--highlights "tok|tok"] [--keep-refs] [--prev-url-prefix <prefix>]'],
     flags: [
       { name: '--summary', scope: 'add', effect: 'one-sentence user summary (cached task-scoped after first use)', risk: 'safe' },
       { name: '--type', scope: 'add', effect: 'category verb override (default Add; must be a changelog-core CATEGORY_VERBS entry)', risk: 'safe' },
       { name: '--refs', scope: 'add', effect: 'explicit D-nn/R-nn trace refs (default: covered decisions + active requirements of the task)', risk: 'safe' },
       { name: '--dry-run', scope: 'promote', effect: 'run the promote gate ladder read-only — no lock acquired, nothing written', risk: 'safe' },
+      { name: '--headline', scope: 'notes', effect: 'descriptive headline rendered as the body-leading H2 (single line folded, no leading #, ≤120 codepoints)', risk: 'safe' },
+      { name: '--highlights', scope: 'notes', effect: '"|"-separated tokens mapped onto section bullets by unique substring match (zero or 2+ hits die listing candidates)', risk: 'safe' },
+      { name: '--keep-refs', scope: 'notes', effect: 'keep D-nn/R-nn trace groups in rendered bullets (default strips them, (#N) issue refs always stay)', risk: 'safe' },
+      { name: '--prev-url-prefix', scope: 'notes', effect: 'turn the missed-it line into a link (prefix + v<prev-tag>) instead of plain text', risk: 'safe' },
     ],
     usage: 'gos changelog <sub> [args]',
-    next: ['gos changelog add', 'gos changelog lint', 'gos changelog promote <tag>'],
+    next: ['gos changelog add', 'gos changelog lint', 'gos changelog promote <tag>', 'gos changelog notes <tag>'],
     contractKeys: [],
   },
   'feedback': {

@@ -22,8 +22,10 @@ every irreversible action. Three ordered stages:
    validated to equal the tag.
 3. **promote** — only after a successful publish: `gos changelog
    promote <tag>` folds `[Unreleased]` into the version section (see
-   "Changelog promote" below), then the workflow commits `CHANGELOG.md`
-   and creates the GitHub Release from that section.
+   "Changelog promote" below), then the workflow commits `CHANGELOG.md`,
+   renders the manual top region of the release body via
+   `gos changelog notes <tag>` (see "Release notes" below), and creates
+   the GitHub Release with `--generate-notes`.
 
 Irreversible actions always run last, so a failed validation can never
 leave a half-released state behind. Between stages the workflow re-pins
@@ -81,6 +83,33 @@ and the GitHub Release creation belong to the release workflow. There
 are no root overrides: the subcommand resolves the changelog root
 itself.
 
+## Release notes
+
+The release body has two halves. The manual top region is rendered by
+`gos changelog notes <tag>`: an optional descriptive headline, curated
+`⭐ Highlights`, `📝 Other changes` with `🐛 Bug fixes` / `🧰
+Enhancements` sub-groups, and a previous-release line. GitHub auto notes
+(`gh release create --generate-notes`) append the grouped PR listing and
+the Full Changelog link below it.
+
+- **Headline and highlights are drafted by the `release-notes` agent
+  skill before the workflow dispatch** — that pre-dispatch moment is the
+  skill's trigger. The skill works under a hard evidence protocol (every
+  quote is an exact substring of the section's bullet text, every cited
+  PR resolved via `gh` in the drafting session) and presents candidates
+  for human selection; the chosen values ride the workflow's `headline`,
+  `highlights`, and `prev-url-prefix` dispatch inputs (all optional —
+  absent inputs omit their blocks).
+- The PR grouping comes from `.github/release.yml` (categories keyed on
+  the `enhancement` and `bug` labels with a catch-all). The file is a
+  seeded asset, bootstrap-if-missing: a repo that already owns one keeps
+  its own copy.
+- The renderer is read-only and fail-closed: it never edits the
+  changelog, and a section-shape problem (missing section, duplicate
+  tag, malformed headline, unresolvable highlights token) exits non-zero
+  with a named reason instead of feeding a broken body to
+  `gh release create`.
+
 ## Benchmark pinning (dormant)
 
 The external task-suite benchmark is currently retired and being
@@ -103,6 +132,7 @@ is recorded here so the obligation revives with the benchmark.
 - `npm unpublish` is limited (72h window, and only if no dependents);
   treat publish as irreversible in practice. A bad release is fixed by
   a patch release, not by unpublish.
-- The GitHub Release body regenerates from the CHANGELOG section —
-  re-editing the release after the fact is safe; the CHANGELOG commit
-  is the source of truth.
+- The GitHub Release body regenerates from the CHANGELOG section plus the
+  dispatch inputs (headline/highlights/prev-url-prefix) — re-editing the
+  release after the fact is safe; the CHANGELOG commit is the source of
+  truth.

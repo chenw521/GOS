@@ -2,11 +2,12 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "BUILD",
+  "current_stage": "REVIEW",
   "completed_stages": [
     "INTENT",
     "THINK",
-    "PLAN"
+    "PLAN",
+    "BUILD"
   ],
   "intent": {
     "summary": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; render layer only, CHANGELOG single-track contract untouched",
@@ -316,5 +317,14 @@
         "waves": 3
       }
     }
-  }
+  },
+  "checkpoints": [
+    {
+      "stage": "BUILD",
+      "unit": "all-waves (auto at commit)",
+      "done": "T147,T148,T149,T151,T150,T152",
+      "remaining": "",
+      "at": "2026-12-08T09:37:09.993Z"
+    }
+  ]
 }

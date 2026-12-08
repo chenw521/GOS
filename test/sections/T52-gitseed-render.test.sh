@@ -20,7 +20,7 @@ trap 't52_teardown' EXIT
 PASS=0; FAIL=0
 echo "--- T52: git seed masters + render (R-01/R-02/R-04) ---"
 
-# --- A: master inventory (universal 7 + node 2) + zero-CJK invariant ---
+# --- A: master inventory (universal 7 + node 3) + zero-CJK invariant ---
 for f in \
   ISSUE_TEMPLATE/bug_report.yml \
   ISSUE_TEMPLATE/feature_request.yml \
@@ -30,7 +30,8 @@ for f in \
   commitlint.config.yaml \
   CHANGELOG.md.tpl \
   node/ci.yml \
-  node/release.yml.tpl; do
+  node/release.yml.tpl \
+  node/github-release-notes.yml.tpl; do
   if [ -f "$TDIR/$f" ]; then echo "  ✓ A master present: $f"; PASS=$((PASS+1))
   else echo "  ✗ A master missing: $f"; FAIL=$((FAIL+1)); fi
 done
@@ -41,7 +42,7 @@ else echo "  ✗ A CJK found in masters: $CJK"; FAIL=$((FAIL+1)); fi
 # --- B: render() — layer union, byte-exact substitution, variable budget ---
 set +e; BCOUNT=$(GSEED="$GSEED" node -e "const g=require(process.env.GSEED);console.log(Object.keys(g.render({codeowner:'@octocat',repo:'octocat/widget'})).length)" 2>&1); BRC=$?; set -e
 assert_exit "B1 render() succeeds" 0 "$BRC"
-assert_eq "B1 render() emits universal+node layers (9 files)" "9" "$BCOUNT"
+assert_eq "B1 render() emits universal+node layers (10 files)" "10" "$BCOUNT"
 
 EXP_CO="$(sed 's/{{CODEOWNER}}/@octocat/g' "$TDIR/CODEOWNERS.tpl")"
 set +e; OUT_CO=$(GSEED="$GSEED" node -e "const g=require(process.env.GSEED);process.stdout.write(g.render({codeowner:'@octocat',repo:'octocat/widget'})['.github/CODEOWNERS']||'')" 2>&1); set -e
@@ -74,7 +75,7 @@ console.log(ks.length+'|'+ks.some((k)=>k.includes('workflows')))" 2>&1); set -e
 assert_contains "C1 universal layer = 7 files, no node/workflows entries" "7|false" "$CU"
 
 set +e; CN=$(GSEED="$GSEED" node -e "const g=require(process.env.GSEED);console.log(Object.keys(g.renderLayer('node',{codeowner:'@octocat',repo:'octocat/widget'})).sort().join(' '))" 2>&1); set -e
-assert_eq "C2 node layer = ci.yml + release.yml destinations" ".github/workflows/ci.yml .github/workflows/release.yml" "$CN"
+assert_eq "C2 node layer = ci.yml + release.yml + release-notes destinations" ".github/release.yml .github/workflows/ci.yml .github/workflows/release.yml" "$CN"
 
 set +e; CB=$(GSEED="$GSEED" node -e "const g=require(process.env.GSEED);try{g.renderLayer('staging',{codeowner:'@octocat',repo:'octocat/widget'});console.log('BAD:no-throw')}catch(e){console.log('THREW')}" 2>&1); set -e
 assert_contains "C3 unknown layer name throws" "THREW" "$CB"
@@ -106,10 +107,10 @@ assert_contains "D7 render() refuses to run with illegal codeowner" "THREW" "$D7
 # --- E: destination path map + GOS_SELF_ROOT anchoring ( flavor)
 set +e; EK=$(GSEED="$GSEED" node -e "
 const g=require(process.env.GSEED);
-const want=['.github/ISSUE_TEMPLATE/bug_report.yml','.github/ISSUE_TEMPLATE/feature_request.yml','.github/ISSUE_TEMPLATE/config.yml','.github/PULL_REQUEST_TEMPLATE.md','.github/CODEOWNERS','commitlint.config.yaml','CHANGELOG.md','.github/workflows/ci.yml','.github/workflows/release.yml'];
+const want=['.github/ISSUE_TEMPLATE/bug_report.yml','.github/ISSUE_TEMPLATE/feature_request.yml','.github/ISSUE_TEMPLATE/config.yml','.github/PULL_REQUEST_TEMPLATE.md','.github/CODEOWNERS','commitlint.config.yaml','CHANGELOG.md','.github/release.yml','.github/workflows/ci.yml','.github/workflows/release.yml'];
 const got=Object.keys(g.render({codeowner:'@octocat',repo:'octocat/widget'})).sort();
 console.log(JSON.stringify(got)===JSON.stringify(want.slice().sort())?'EXACT':'GOT:'+got.join(' '))" 2>&1); set -e
-assert_contains "E1 destination path map exact (9 landing paths)" "EXACT" "$EK"
+assert_contains "E1 destination path map exact (10 landing paths)" "EXACT" "$EK"
 
 mkdir -p "$T52_DIR/decoy/templates/git"
 printf '* decoy-owner\n' > "$T52_DIR/decoy/templates/git/CODEOWNERS.tpl"
@@ -149,6 +150,13 @@ assert_contains "F6 user ci.yml declares least-privilege permissions" "contents:
 if printf '%s' "$CIY" | grep -q 'pull_request_target:'; then
   echo "  ✗ F6 user ci.yml uses forbidden pull_request_target"; FAIL=$((FAIL+1))
 else echo "  ✓ F6 user ci.yml never uses pull_request_target"; PASS=$((PASS+1)); fi
+
+RNG=$(cat "$TDIR/node/github-release-notes.yml.tpl" 2>/dev/null || true)
+assert_contains "F7 release-notes master declares the changelog grouping key" "changelog:" "$RNG"
+assert_contains "F7 release-notes master groups the enhancement label" "🧰 Enhancements" "$RNG"
+assert_contains "F7 release-notes master keys Enhancements on enhancement" "enhancement" "$RNG"
+assert_contains "F7 release-notes master groups the bug label" "🐛 Bug fixes" "$RNG"
+assert_contains "F7 release-notes master carries the catch-all category" '"\*"' "$RNG"
 
 echo "--- T52 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

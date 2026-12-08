@@ -11,7 +11,7 @@
 #        I=in-flight immunity + state untouched  K=level-path regression
 #        L=--render-self sandbox (node layer exempt, idempotent)
 #        M=symlink refusal  N=--force rejected  O=--overwrite  P=unreadable kept
-#        Q=codeowner fail-closed
+#        Q=codeowner fail-closed  R=.github/release.yml bootstrap-if-missing
 # NOTE: non-interactive cases pin stdin to /dev/null (stdin inheritance would
 #       otherwise make ask() block on the developer's terminal); pty cases use
 # `env -u GOS_HEADLESS script -qec` with piped answers ( pattern).
@@ -72,11 +72,14 @@ t56_mkrepo noderepo
 printf '{ "name": "t56-node", "version": "0.0.1" }\n' > package.json
 out=$(node "$GOS" init git --codeowner '@octocat' --repo octocat/widget </dev/null 2>&1); rc=$?
 assert_exit "B1 clean Node repo exit 0" 0 "$rc"
-for f in .github/workflows/ci.yml .github/workflows/release.yml; do
+for f in .github/workflows/ci.yml .github/workflows/release.yml .github/release.yml; do
   if [ -f "$f" ]; then echo "  ✓ B2 node layer seeded: $f"; PASS=$((PASS+1))
   else echo "  ✗ B2 node layer missing: $f"; FAIL=$((FAIL+1)); fi
 done
 assert_contains "B3 report names node layer detection" "universal + node (package.json detected)" "$out"
+if cmp -s .github/release.yml "$GOS_ROOT/templates/git/node/github-release-notes.yml.tpl"; then
+  echo "  ✓ B4 fresh repo receives the master verbatim (no variables in the grouping config)"; PASS=$((PASS+1))
+else echo "  ✗ B4 seeded release.yml differs from the master"; FAIL=$((FAIL+1)); fi
 
 # --- C: non-git dir refused with git init hint (ceiling stops discovery at the repo containing TESTBASE) ---
 mkdir -p "$T56_DIR/nogit" && cd "$T56_DIR/nogit" || exit 1
@@ -267,6 +270,34 @@ assert_exit "Q1 illegal codeowner refused" 1 "$rc"
 assert_contains "Q1 fail-closed message" "codeowner" "$out"
 if [ -e .github ]; then echo "  ✗ Q2 files written before validation"; FAIL=$((FAIL+1))
 else echo "  ✓ Q2 zero files written"; PASS=$((PASS+1)); fi
+
+# --- R: .github/release.yml is bootstrap-if-missing — a pre-existing copy
+# survives every seeding path (plain non-TTY, --overwrite, interactive y) ---
+t56_mkrepo neversurv
+printf '{ "name": "t56-never", "version": "0.0.1" }\n' > package.json
+mkdir -p .github && printf '# repo-owned grouping\nchangelog:\n  categories: []\n' > .github/release.yml
+jout=$(node "$GOS" init git --codeowner '@octocat' --repo octocat/widget --overwrite --json </dev/null 2>/dev/null); rc=$?
+assert_exit "R1 --overwrite over a pre-existing release.yml exit 0" 0 "$rc"
+assert_contains "R2 json: the never-dest is skipped, nothing overwritten (9 created / 1 skipped / 0 overwritten)" "created=9 skipped=1 overwritten=0" "$(printf '%s' "$jout" | t56_json_counts)"
+assert_eq "R3 repo-owned grouping survives --overwrite byte-identical" "# repo-owned grouping" "$(head -1 .github/release.yml)"
+RBAK=$([ -e .github/release.yml.gos-bak ] && echo yes || echo no)
+assert_eq "R4 no backup written for a never-dest" "no" "$RBAK"
+
+t56_mkrepo nevertty
+printf '{ "name": "t56-never-b", "version": "0.0.1" }\n' > package.json
+mkdir -p .github && printf '# repo-owned grouping\n' > .github/release.yml
+printf 'y\n' | env -u GOS_HEADLESS script -qec "node '$GOS' init git --codeowner '@octocat' --repo octocat/widget" /dev/null >"$T56_DIR/r.out" 2>&1; rrc=$?
+assert_exit "R5 answering-TTY run exit 0" 0 "$rrc"
+assert_eq "R6 interactive y still keeps the never-dest" "# repo-owned grouping" "$(head -1 .github/release.yml)"
+assert_contains "R7 human report lists the kept path" ".github/release.yml" "$(cat "$T56_DIR/r.out")"
+
+t56_mkrepo neverplain
+printf '{ "name": "t56-never-c", "version": "0.0.1" }\n' > package.json
+mkdir -p .github && printf '# repo-owned grouping\n' > .github/release.yml
+out=$(node "$GOS" init git --codeowner '@octocat' --repo octocat/widget </dev/null 2>&1); rc=$?
+assert_exit "R8 plain run exit 0" 0 "$rc"
+assert_eq "R9 plain run keeps the pre-existing file" "# repo-owned grouping" "$(head -1 .github/release.yml)"
+assert_contains "R10 report counts it under kept" "kept (1)" "$out"
 
 echo "--- T56 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

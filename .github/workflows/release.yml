@@ -6,8 +6,11 @@
 #   publish  — npm publish (irreversible) with the version already validated
 #              to equal the tag;
 #   promote  — only after a successful publish: fold [Unreleased] into the
-#              version section, commit CHANGELOG.md, create the GitHub
-#              Release from that section.
+#              version section, render the manual top region of the release
+#              notes with `gos changelog notes`, commit CHANGELOG.md, and
+#              create the GitHub Release (GitHub auto notes append the
+#              grouped PR listing via --generate-notes; grouping lives in
+#              .github/release.yml).
 # Irreversible actions always run last, so a failed validation can never
 # leave a half-released state behind.
 name: Release
@@ -18,6 +21,18 @@ on:
       tag:
         description: 'Tag to release, e.g. v0.19.0 (must equal package.json version)'
         required: true
+        type: string
+      headline:
+        description: 'Release headline (optional; draft with the release-notes agent skill before dispatching)'
+        required: false
+        type: string
+      highlights:
+        description: 'Highlights picks, "|"-separated unique-substring tokens (optional; from the release-notes skill)'
+        required: false
+        type: string
+      prev-url-prefix:
+        description: 'Releases URL prefix for the previous-release link (optional, e.g. https://github.com/chenw521/GOS/releases/tag/)'
+        required: false
         type: string
 
 # Manual releases run serially per ref; a superseded dispatch is cancelled so
@@ -84,6 +99,23 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: bash scripts/release-promote.sh "$RELEASE_TAG"
+      # Headline and highlights are curated by the release-notes agent skill
+      # BEFORE this workflow is dispatched — that pre-dispatch moment is the
+      # skill's trigger. An unfilled optional input omits its whole flag, so
+      # the default release path renders headless (headline/highlights
+      # blocks simply absent from the notes).
+      - name: Render the manual top region of the release notes
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_HEADLINE: ${{ inputs.headline }}
+          RELEASE_HIGHLIGHTS: ${{ inputs.highlights }}
+          RELEASE_PREV_URL_PREFIX: ${{ inputs.prev-url-prefix }}
+        run: |
+          notes_args=()
+          if [ -n "$RELEASE_HEADLINE" ]; then notes_args+=(--headline "$RELEASE_HEADLINE"); fi
+          if [ -n "$RELEASE_HIGHLIGHTS" ]; then notes_args+=(--highlights "$RELEASE_HIGHLIGHTS"); fi
+          if [ -n "$RELEASE_PREV_URL_PREFIX" ]; then notes_args+=(--prev-url-prefix "$RELEASE_PREV_URL_PREFIX"); fi
+          node bin/gos.cjs changelog notes "$RELEASE_TAG" "${notes_args[@]}" > release-notes.md
       - name: Commit changelog and create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,7 +128,9 @@ jobs:
           git add CHANGELOG.md
           git commit -m "chore(release): promote $vtag"
           git push
-          awk -v h="## [$tag]" 'index($0, h) == 1 {sec = 1; next} sec && /^## / {exit} sec {print}' \
-            CHANGELOG.md > release-notes.md
-          gh release create "$vtag" --target "$GITHUB_SHA" --title "$vtag" \
-            --notes-file release-notes.md
+          # The release tag must point at the promote commit (the tree that
+          # carries the promoted CHANGELOG), not the checkout SHA.
+          promoted_sha="$(git rev-parse HEAD)"
+          [ -s release-notes.md ] || { echo "release notes render came up empty"; exit 1; }
+          gh release create "$vtag" --target "$promoted_sha" --title "$vtag" \
+            --notes-file release-notes.md --generate-notes

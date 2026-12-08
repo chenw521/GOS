@@ -355,12 +355,15 @@ async function cmdInitGit(args) {
 
   let res;
   try {
+    // .github/release.yml is bootstrap-if-missing: a repo that already owns
+    // one keeps its own grouping even under --overwrite / an answering TTY.
     res = await gitseed.seed({
       root,
       codeowner,
       repo: repoSlug,
       overwrite: flags.includes('--overwrite'),
       nonInteractive: flags.includes('--non-interactive'),
+      neverOverwrite: ['.github/release.yml'],
     });
   } catch (e) { core.die(e.message); }
   const layers = ['universal'];
