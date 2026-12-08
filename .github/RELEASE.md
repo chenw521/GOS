@@ -1,8 +1,10 @@
 # Release Process
 
 Maintainer-facing operations guide for releasing GOS. This documents what
-IS — the automation lives in `.github/workflows/release.yml` and
-`test/release-validate.sh`; nothing here overrides them. End-user
+IS — the automation lives in `.github/workflows/release.yml`,
+`scripts/release-validate.sh`, and `scripts/release-promote.sh` (a thin
+delegation shell, see "Changelog promote" below); nothing here overrides
+them. End-user
 documentation stays in the top-level `README.md` / `README.zh-CN.md`.
 
 ## Workflow stages (release.yml)
@@ -14,13 +16,14 @@ every irreversible action. Three ordered stages:
 1. **validate** — every precondition must pass before anything runs:
    semver tag shape, `tag == package.json version`, tag above the newest
    CHANGELOG version, non-empty `[Unreleased]`, working npm credentials
-   (`test/release-validate.sh`). The exact rules are enforced by code;
+   (`scripts/release-validate.sh`). The exact rules are enforced by code;
    this table is a map, not the law.
 2. **publish** — `npm publish` (irreversible) with the version already
    validated to equal the tag.
-3. **promote** — only after a successful publish: fold `[Unreleased]`
-   into the version section, commit `CHANGELOG.md`, create the GitHub
-   Release from that section.
+3. **promote** — only after a successful publish: `gos changelog
+   promote <tag>` folds `[Unreleased]` into the version section (see
+   "Changelog promote" below), then the workflow commits `CHANGELOG.md`
+   and creates the GitHub Release from that section.
 
 Irreversible actions always run last, so a failed validation can never
 leave a half-released state behind. Between stages the workflow re-pins
@@ -51,6 +54,33 @@ the commit SHA, so a stage cannot silently run against a moving ref.
   publicize milestone (branch-protection and access rulings parked
   under the publicize trigger, concern 98c5d641).
 
+## Changelog promote
+
+The promote stage delegates to `gos changelog promote <tag>`;
+`scripts/release-promote.sh` is a thin entry point that execs exactly
+that subcommand, so the workflow's `RELEASE_TAG` argument passes through
+unchanged. The subcommand is the gate — promote has no separate
+validation step:
+
+- Preconditions are enforced as named failure reasons (all non-zero
+  exits): `changelog-missing`, `no-header`, `no-unreleased`,
+  `multi-unreleased`, `invalid-tag` (semver rejection),
+  `version-rollback`, `nothing-to-release`, `invalid-entry`,
+  `no-package-json`, `package-version-mismatch`.
+- `--dry-run` runs the same ladder read-only — no lock taken, nothing
+  written — for checking a tag (e.g. in CI) without promoting.
+- A real promote re-reads and re-gates under the dedicated changelog
+  lock, so a file changed while waiting is re-verified before the
+  write.
+- Re-promoting a tag whose section is already the newest, dated today,
+  with `[Unreleased]` empty is an idempotent no-op (`already-promoted`,
+  exit 0).
+
+The subcommand only edits `CHANGELOG.md`; the git commit of the promote
+and the GitHub Release creation belong to the release workflow. There
+are no root overrides: the subcommand resolves the changelog root
+itself.
+
 ## Benchmark pinning (dormant)
 
 The external task-suite benchmark is currently retired and being
@@ -67,9 +97,9 @@ is recorded here so the obligation revives with the benchmark.
   the same ref cancels a running one. A run cancelled **between publish
   and promote** leaves exactly the half-released state the stage
   ordering tries to prevent — npm has the version, `CHANGELOG.md` does
-  not. Recovery: complete the promote steps manually (fold
-  `[Unreleased]`, commit, create the GitHub Release) rather than
-  re-dispatching.
+  not. Recovery: run `gos changelog promote <tag>` manually
+  (the same gate the workflow uses), then commit `CHANGELOG.md` and
+  create the GitHub Release, rather than re-dispatching.
 - `npm unpublish` is limited (72h window, and only if no dependents);
   treat publish as irreversible in practice. A bad release is fixed by
   a patch release, not by unpublish.

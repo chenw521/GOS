@@ -5,7 +5,8 @@ const SUBCLASS_OVERRIDES = {
   'lessons.list': 'read',     // B-19: lessons list = read-class
   'concerns.add': 'write',    // metadata-only (dispatch stays read; internal lock)
   'concerns.prune': 'write',  // metadata-only (dispatch stays read; internal lock)
-  'changelog.add': 'write',   // metadata-only (dispatch stays read; dedicated lock)
+  'changelog.add': 'write',     // metadata-only (dispatch stays read; dedicated lock)
+  'changelog.promote': 'write', // metadata-only (dispatch stays read; dedicated lock)
 };
 
 // read-class dispatch for `changelog`: `add` mutates CHANGELOG.md + state.json

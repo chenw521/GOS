@@ -85,7 +85,7 @@
         "sha256": "30806c4832294a4f3c5bb73dc7f732390a016e33a02f0bcc1e5c6d66041ffaa1"
       },
       {
-        "line": 307,
+        "line": 324,
         "sha256": "6a5b37d241eef87a36f8333e5055be6560e1aa265415f6cc86c832a47ae69ff6"
       }
     ]
@@ -292,7 +292,7 @@
         "sha256": "f844494e3ebcc483d9e03525c5fa7e75397862b27fbed6f89e9a0c93541333ce"
       },
       {
-        "line": 1604,
+        "line": 1605,
         "sha256": "bdc502fca27a64bba42503b69d9518aa43d98cb47c79a1e9d71c515488c395f5"
       }
     ]
@@ -883,7 +883,7 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 89,
+        "line": 107,
         "sha256": "c48475dd626dd15e3b041b50d13844f649e7f926c7a2fee4cf81a054fa0617a4"
       }
     ]
@@ -1781,20 +1781,65 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 25,
-        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
-      },
-      {
-        "line": 37,
-        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
-      },
-      {
         "line": 52,
+        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
+      },
+      {
+        "line": 64,
+        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
+      },
+      {
+        "line": 79,
         "sha256": "ed12ed6c13dd03d0f7252c8f5009e105015fa16609b0f8f6c17413e71fe72700"
       },
       {
-        "line": 117,
+        "line": 89,
+        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
+      },
+      {
+        "line": 159,
         "sha256": "b1301662f66d319b88f8b6aaca585b358d78a20da682d5a7d6993579f70e8a26"
+      },
+      {
+        "line": 254,
+        "sha256": "56c5b716387a832ea459603d18657439f40daecf02cd322fc1a32cc22e1fdfbb"
+      }
+    ]
+  },
+  {
+    "path": "test/sections/T145-release-day-obligation.test.sh",
+    "category": "frozen-string",
+    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
+    "lines": [
+      {
+        "line": 29,
+        "sha256": "e4632f5d006ec14d0305540269f72d865aa220437383667d23e20a60802d45a4"
+      }
+    ]
+  },
+  {
+    "path": "test/sections/T146-semver-cross-exam.test.sh",
+    "category": "frozen-string",
+    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
+    "lines": [
+      {
+        "line": 12,
+        "sha256": "ca00e14dc0c00a013fcd23dd0517b2f4b002f7d8eaee591f7cec71758f846780"
+      },
+      {
+        "line": 16,
+        "sha256": "588b3d3a1e4228d5618a6f19e0416dd2054d564fdc8a6f0e3c7c55cd4b251614"
+      }
+    ]
+  },
+  {
+    "path": "test/sections/T144-changelog-promote.test.sh",
+    "category": "frozen-string",
+    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
+    "lines": [
+      {
+        "line": 18,
+        "sha256": "64c84ca3757ac1eac9604274f02b00f24fe688d2e5f2487d9b8ea9e706cf6ecc"
       }
     ]
   }

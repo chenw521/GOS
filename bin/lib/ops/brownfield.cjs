@@ -1,7 +1,8 @@
 // ops/brownfield — `gos brownfield`: adopt GOS into an existing repo.
 // Lock-free global class (registry-consts GLOBAL_CMDS): mutates repo
 // files like `setup --commitlint`, never takes the .gos/.lock; concurrency
-// safety = every write goes through the gitseed engine's temp+fsync+rename.
+// safety = every write goes through the gitseed engine (exclusive create
+// on the create path; .gos-bak + temp/fsync/rename on overwrite).
 // entry guards (exit 4/4/5/1), preflight, the
 // three-way hooksPath rule with DORMANT seeding, commitlint detection
 // , the empty gates skeleton landed UNTRUSTED , the
@@ -86,6 +87,14 @@ const BF_PF_UNWRITABLE = BF_PF_SET.find((s) => s.includes('unwritable'));
 if (!BF_PF_OCCUPIED || !BF_PF_DANGLING || !BF_PF_UNWRITABLE) {
   throw new Error('brownfield: command_contracts.brownfieldPreflightReasons drifted — expected non-directory/dangling/unwritable tokens');
 }
+
+// Irregular-destination skip reasons the seed engine reports beyond the
+// original five: a non-regular entry (symlink/fifo/socket) sits at the
+// dest, the dest path escapes the repo root (a '..' segment or an ancestor
+// resolving outside), or the exclusive create failed ('unwritable'). None
+// is adoptable in place — every one renders report_only with the raw
+// reason, manual remediation (the same loud contract as unknown reasons).
+const BF_SKIP_IRREGULAR = ['non-regular', 'escape', 'unwritable'];
 
 // ---- asset ids, fixed row order, remediation argv constants ----
 
@@ -383,7 +392,9 @@ async function bfAdopt(top, plan, forced) {
   const skeletonText = m.skeleton;
 
   // One engine call per destination — exact per-asset force control; each
-  // call is temp+fsync+rename atomic and never stages anything. The
+  // call writes through the seed engine (exclusive create when missing,
+  // .gos-bak + temp/fsync/rename replace on overwrite) and never stages
+  // anything. The
   // neverOverwrite hard line is for USER-owned hooks only (review M3):
   // drifted GOS-lineage hooks (gos_marker/gos_grandfather with bytes ≠
   // master) are genuine content conflicts — conflict-kept with an override
@@ -434,6 +445,11 @@ async function bfAdopt(top, plan, forced) {
     } else if (outcome === 'conflict-kept') {
       row(rel, BF_STATUS.keptConflict, { state_flags: [BF_FLAG_INACTIVE], reason: H.whyDriftedHookRow() });
       overrideEntry(rel, H.consReplace(rel));
+    } else if (BF_SKIP_IRREGULAR.includes(outcome)) {
+      // irregular-destination skip (named, expected): same report-only
+      // display as the unknown catch-all, enumerated here so a taxonomy
+      // change in the engine's closed set cannot strand these rows
+      row(rel, BF_STATUS.reportOnly, { state_flags: [BF_FLAG_INACTIVE], reason: H.whyEngineSkip(outcome) });
     } else {
       row(rel, BF_STATUS.reportOnly, { state_flags: [BF_FLAG_INACTIVE], reason: H.whyEngineSkip(outcome) });
     }

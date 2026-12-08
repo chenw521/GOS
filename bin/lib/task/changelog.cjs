@@ -31,6 +31,20 @@
 // .changes.md is sealed read-only history: this module never touches it.
 // `lint` is the post-hoc enforcement sweep — read-only, no lock, exits 1
 // listing every violation individually (English).
+// `promote <tag> [--dry-run]` is the release path: it folds [Unreleased]
+// into a new version section (ops/changelog-core.promoteUnreleased) after a
+// gate ladder (missing file / no header / no [Unreleased] / multi-
+// [Unreleased] / non-semver tag / idempotence short-circuit / ordering /
+// nothing-to-release / per-entry validator / package.json version match).
+// Promote is state-free at dispatch: no active task, no summary resolution —
+// the tag argument and the changelog file carry all context. The idempotence
+// short-circuit (already promoted today, [Unreleased] empty) sits BEFORE the
+// ordering leg: compareTag treats tag equality as a rollback, so an
+// ordering-first layout would make the already-promoted rerun exit 1.
+// --dry-run runs the ladder read-only and never acquires the lock; a real
+// promote re-reads and re-gates under the dedicated changelog lock (same
+// pattern as add) so a file changed while waiting is re-verified before the
+// write.
 'use strict';
 
 const fs = require('node:fs');
@@ -52,7 +66,11 @@ function cmdChangelog(args) {
     cmdChangelogLint();
     return;
   }
-  core.die('Usage: gos changelog add [--summary "<one sentence>"] [--type <verb>] [--refs "D-nn,R-nn"] | gos changelog lint');
+  if (sub === 'promote') {
+    cmdChangelogPromote((args || []).slice(1));
+    return;
+  }
+  core.die('Usage: gos changelog add [--summary "<one sentence>"] [--type <verb>] [--refs "D-nn,R-nn"] | gos changelog lint | gos changelog promote <tag> [--dry-run]');
 }
 
 // Fail-closed order: active-state gate → summary resolution (arg > cache >
@@ -195,6 +213,144 @@ function cmdChangelogLint() {
   const n = parsed.unreleased.length;
   console.log(`✓ changelog lint: CHANGELOG.md clean — structural format checks pass, ${n} [Unreleased] ${n === 1 ? 'entry' : 'entries'} validated, ${parsed.versions.length} version section(s) checked structurally`);
   process.exit(0);
+}
+
+// `promote` gate ladder — the shared gate function behind both the read-only
+// pass and the under-lock re-check. Every rejection dies with a named English
+// reason and leaves the file untouched; the idempotence short-circuit prints
+// and exits 0; success returns the parsed document. Gate order is fixed:
+// file-shape gates first (missing/header/unreleased/multi), then the tag
+// grammar, then idempotence BEFORE ordering (compareTag verdicts equality as
+// a rollback), then content presence, per-entry validation, and the
+// package.json version match resolved off the changelog project root (never
+// process cwd). Success returns the parsed document plus the promoted text
+// computed by the ordering probe — the real promote writes exactly that text
+// under the lock.
+
+const PROMOTE_USAGE = 'gos changelog promote <tag> [--dry-run]';
+
+function parsePromoteArgs(rest) {
+  let tag = null;
+  let dryRun = false;
+  for (const a of rest) {
+    if (a === '--dry-run') { dryRun = true; continue; }
+    if (String(a).startsWith('--')) {
+      core.die(`changelog promote: unknown argument '${a}' — usage: ${PROMOTE_USAGE}`);
+    }
+    if (tag !== null) {
+      core.die(`changelog promote: exactly one positional <tag> is allowed (got '${a}' after '${tag}') — usage: ${PROMOTE_USAGE}`);
+    }
+    tag = a;
+  }
+  if (tag == null) core.die(`Usage: ${PROMOTE_USAGE}`);
+  return { tag: String(tag), dryRun };
+}
+
+function promoteGates(text, tag, canonicalTag) {
+  const parsed = clcore.parseChangelog(text);
+  if (!parsed.hasHeader) {
+    core.die("changelog promote: no-header — CHANGELOG.md lacks a top-level '# ' title — restore the Keep a Changelog header first");
+  }
+  if (!parsed.hasUnreleasedHeading) {
+    core.die("changelog promote: no-unreleased — CHANGELOG.md has no '## [Unreleased]' section — nothing accumulates without it");
+  }
+  const unreleasedHeadings = text.split(/\r?\n/).filter((l) => clcore.UNRELEASED_RE.test(l)).length;
+  if (unreleasedHeadings > 1) {
+    core.die(`changelog promote: multi-unreleased — ${unreleasedHeadings} '## [Unreleased]' headings found (exactly one allowed) — merge them first`);
+  }
+  if (!clcore.isOfficialSemver(tag)) {
+    core.die(`changelog promote: invalid-tag '${tag}' — not an official semver release tag (an uppercase 'V' prefix is rejected, never normalized — pass e.g. 1.2.3 or v1.2.3)`);
+  }
+  const newest = parsed.versions[0];
+  if (newest && newest.tag === canonicalTag && parsed.unreleased.length === 0 && newest.date === clcore.utcToday()) {
+    console.log(`✓ changelog promote: already-promoted — [${canonicalTag}] is the newest section dated ${newest.date} with [Unreleased] empty (nothing to do)`);
+    process.exit(0);
+  }
+  // Ordering + content presence ride the pure promoteUnreleased verdict: it
+  // owns the semver comparator that mirrors scripts/release-validate.sh, so
+  // the gate and the writer share one verdict source (zero drift). At this
+  // point the header gates above already passed, so its verdicts here are
+  // 'version-rollback' (tag not strictly above the newest section — equality
+  // included, which is why this leg sits AFTER the idempotence short-circuit)
+  // or 'nothing-to-release'.
+  const probe = clcore.promoteUnreleased(text, canonicalTag);
+  if (!probe.ok) {
+    if (probe.reason === 'nothing-to-release') {
+      core.die('changelog promote: nothing-to-release — [Unreleased] holds no entries to fold into a version section');
+    }
+    const newestTag = newest ? newest.tag : 'none';
+    core.die(`changelog promote: ${probe.reason} — ${canonicalTag} does not sort strictly above the newest section [${newestTag}] — promote only moves forward`);
+  }
+  const bad = [];
+  for (const entry of parsed.unreleased) {
+    const verdict = clcore.validateEntry(entry);
+    if (!verdict.ok) bad.push({ entry, errors: verdict.errors });
+  }
+  if (bad.length) {
+    console.error(`✗ changelog promote: invalid-entry — ${bad.length} [Unreleased] ${bad.length === 1 ? 'entry' : 'entries'} fail the shared validator — promote never launders invalid entries into the lint-exempt zone:`);
+    for (const b of bad) {
+      for (const e of b.errors) console.error(`  ✗ ${b.entry} — ${e}`);
+    }
+    process.exit(1);
+  }
+  const pkgPath = path.join(clcore.changelogProjectRoot(), 'package.json');
+  let pkgRaw = null;
+  try {
+    pkgRaw = fs.readFileSync(pkgPath, 'utf8');
+  } catch {
+    core.die(`changelog promote: no-package-json — ${pkgPath} not found — the release tag must be checked against the package manifest; add a package.json with a version field first`);
+  }
+  let pkgVersion = null;
+  try {
+    const obj = JSON.parse(pkgRaw);
+    pkgVersion = obj && typeof obj.version === 'string' ? obj.version : null;
+  } catch (e) {
+    core.die(`changelog promote: package-json-unreadable — ${pkgPath} does not parse (${e.message}) — fix the manifest, then re-run`);
+  }
+  if (pkgVersion == null) {
+    core.die(`changelog promote: package-json-unreadable — ${pkgPath} carries no version string — the release tag must equal the manifest version`);
+  }
+  if (canonicalTag !== pkgVersion) {
+    core.die(`changelog promote: package-version-mismatch — tag ${canonicalTag} != package.json version ${pkgVersion} — the release tag must equal the manifest version exactly`);
+  }
+  return { parsed, promotedText: probe.text };
+}
+
+function cmdChangelogPromote(rest) {
+  const opts = parsePromoteArgs(rest);
+  const canonicalTag = opts.tag.replace(/^v/, '');
+
+  const changelogPath = clcore.resolveChangelogMd();
+  let text;
+  try {
+    text = fs.readFileSync(changelogPath, 'utf8');
+  } catch {
+    core.die(`changelog promote: changelog-missing — ${changelogPath} not found — run 'gos changelog add' first to bootstrap it`);
+  }
+  const gates = promoteGates(text, opts.tag, canonicalTag);
+
+  if (opts.dryRun) {
+    const n = gates.parsed.unreleased.length;
+    console.log(`✓ changelog promote (dry-run): gates pass — [Unreleased] holds ${n} promotable ${n === 1 ? 'entry' : 'entries'}; no lock taken, nothing written`);
+    process.exit(0);
+  }
+
+  clcore.acquireChangelogLock();
+  let nPromoted = 0;
+  try {
+    let lockText;
+    try {
+      lockText = fs.readFileSync(changelogPath, 'utf8');
+    } catch {
+      core.die(`changelog promote: changelog-missing — ${changelogPath} vanished while waiting on the changelog lock`);
+    }
+    const lockGates = promoteGates(lockText, opts.tag, canonicalTag);
+    core.writeAtomicText(changelogPath, lockGates.promotedText);
+    nPromoted = lockGates.parsed.unreleased.length;
+  } finally {
+    clcore.releaseChangelogLock();
+  }
+  console.log(`✓ changelog promote: [Unreleased] folded into ## [${canonicalTag}] - ${clcore.utcToday()} — ${nPromoted} ${nPromoted === 1 ? 'entry' : 'entries'} promoted, date stamps stripped`);
 }
 
 function parseAddArgs(rest) {

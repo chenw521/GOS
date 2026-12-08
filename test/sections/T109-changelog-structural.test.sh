@@ -89,8 +89,34 @@ const HEAD_REWRITTEN = [
 ].join('\n');
 
 // promote shape: [Unreleased] emptied into a brand-new version section and
-// entry stamps stripped (the unstamped bullets remain substrings of base)
+// entry stamps stripped. The section mixes a base-recycled bullet with one
+// genuinely-new bullet — bullet novelty: the new heading alone never counts,
+// so at least one bullet must exist outside base for the leg to hold
 const HEAD_PROMOTED = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '## [1.3.0] - 2026-11-10',
+  '',
+  '- Fix archive sweep orphan edge (R-44)',
+  '- Add release-day changelog gate (D-155)',
+  '',
+  '## [1.2.0] - 2026-10-20',
+  '',
+  '- Add lint command shell (R-06) [2026-10-01]',
+  '',
+  '## [1.1.0] - 2026-08-15',
+  '',
+  '- Add initial template set (R-02) [2026-08-15]',
+  '',
+].join('\n');
+
+// same promote shape, but every bullet is recycled from base (de-stamped):
+// the new heading contributes nothing under bullet novelty
+const HEAD_RECYCLED = [
   '# Changelog',
   '',
   'All notable changes to this project are documented in this file.',
@@ -135,6 +161,13 @@ check('B3', () => {
 check('B4', () => {
   const r = run(HEAD_PROMOTED, BASE);
   return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// recycled-only promote: every bullet exists in base, so the new heading
+// counts for nothing and the verdict fails
+check('B8', () => {
+  const r = run(HEAD_RECYCLED, BASE);
+  return isFailWithReason(r) ? true : JSON.stringify(r);
 });
 
 // --- T: taskRefs filter ------------------------------------------------------
@@ -204,7 +237,7 @@ EOF
 
 set +e; HOUT="$(node harness.cjs 2>&1)"; HRC=$?; set -e
 
-ALL_CASES="B1 B2 B3 B4 B5 B6 B7 F1 F2 F3 R1 M1 M2 Z1"
+ALL_CASES="B1 B2 B3 B4 B8 B5 B6 B7 F1 F2 F3 R1 M1 M2 Z1"
 for c in $ALL_CASES; do
   assert_contains "case $c" "CASE $c: OK" "$HOUT"
 done

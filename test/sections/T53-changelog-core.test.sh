@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gos-map:fn bin/lib/ops/changelog-core.cjs#fn:parseChangelog bin/lib/ops/changelog-core.cjs#fn:validateEntry bin/lib/ops/changelog-core.cjs#fn:validateStructure bin/lib/ops/changelog-core.cjs#fn:promoteUnreleased
+# gos-map:fn bin/lib/ops/changelog-core.cjs#fn:parseChangelog bin/lib/ops/changelog-core.cjs#fn:validateEntry bin/lib/ops/changelog-core.cjs#fn:validateStructure bin/lib/ops/changelog-core.cjs#fn:promoteUnreleased bin/lib/ops/changelog-core.cjs#fn:isOfficialSemver
 # changelog single-source validator core.
 # Pure-module section: drives bin/lib/ops/changelog-core.cjs directly, no CLI and
 # no task state. The add-generator and lint shell assert same-source
@@ -275,6 +275,167 @@ check('M1', () => {
 
 check('M2', () => /^\d{4}-\d{2}-\d{2}$/.test(core.utcToday()) ? true : `bad utcToday: ${core.utcToday()}`);
 
+// --- S: isOfficialSemver (official semver grammar verdict) -------------------
+
+check('S0', () => {
+  const accept = ['1.2.3', 'v1.2.3', '0.0.0', '10.20.30'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `valid tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S1', () => {
+  const accept = ['1.0.0-alpha', '1.2.3-alpha.1', '1.2.3-0.3.7', '1.2.3-x.7.z.92'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `prerelease tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S2', () => {
+  const accept = ['1.2.3+build.5', '1.2.3+20130313144700', '1.2.3-rc.1+build.5'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `build-metadata tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S3', () => {
+  const reject = ['v1.02.3', '1.2.03', '01.2.3', '1.02.3-alpha', '1.2.3-01'];
+  const bad = reject.filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `leading-zero tags accepted: ${JSON.stringify(bad)}`;
+});
+
+check('S4', () => {
+  if (core.isOfficialSemver('V1.2.3')) return 'uppercase V accepted';
+  if (core.isOfficialSemver('V1.2.3-alpha.1')) return 'uppercase V with prerelease accepted';
+  return core.isOfficialSemver('v1.2.3') ? true : 'lowercase v rejected';
+});
+
+check('S5', () => {
+  const reject = ['1.2', '1.2.3-', '1.2.3-alpha..1', '1.2.3.4', '1.2.3+build+meta', '1.2.3-alpha.01.x'];
+  const bad = reject.filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `malformed tags accepted: ${JSON.stringify(bad)}`;
+});
+
+check('S6', () => {
+  const bad = ['', null, undefined, 42, ['1.2.3'], {}].filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `non-string inputs accepted: ${JSON.stringify(bad)}`;
+});
+
+// --- D: batchAddsChangelogRecord today leg + bullet novelty ------------------
+// Fixed dates throughout: the predicate receives `today` as an argument, so
+// no assertion depends on the wall clock.
+
+const D0_DOC = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '## [1.3.0] - 2026-12-08',
+  '',
+  '- Add release-day changelog gate (D-155) [2026-12-08]',
+  '',
+].join('\n');
+
+const DELTA_BASE = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '- Fix archive sweep orphan edge (R-44) [2026-11-09]',
+  '',
+  '## [1.2.0] - 2026-10-20',
+  '',
+  '- Add lint command shell (R-06) [2026-10-01]',
+  '',
+].join('\n');
+
+// promote shape over DELTA_BASE: [Unreleased] emptied into a brand-new
+// version section, stamps stripped — every bullet still exists in base
+const DELTA_RECYCLED = [
+  '# Changelog',
+  '',
+  'All notable changes to this project are documented in this file.',
+  '',
+  '## [Unreleased]',
+  '',
+  '## [1.3.0] - 2026-11-10',
+  '',
+  '- Fix archive sweep orphan edge (R-44)',
+  '',
+  '## [1.2.0] - 2026-10-20',
+  '',
+  '- Add lint command shell (R-06) [2026-10-01]',
+  '',
+].join('\n');
+
+// DELTA_RECYCLED plus one bullet that exists nowhere in base
+const DELTA_HONEST = DELTA_RECYCLED.replace(
+  '- Fix archive sweep orphan edge (R-44)',
+  '- Fix archive sweep orphan edge (R-44)\n- Add release-day changelog gate (D-155)'
+);
+
+// same-day dated section satisfies the file-shape fallback
+check('D0', () => {
+  const r = core.batchAddsChangelogRecord(D0_DOC, null, { today: '2026-12-08' });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// today absent or empty: behavior identical to the pre-today-leg code, and
+// the fail return carries no sectionDate field
+check('D1', () => {
+  const absent = core.batchAddsChangelogRecord(D0_DOC, null);
+  if (absent.ok || absent.reason !== 'unreleased-nonempty') return `absent today: ${JSON.stringify(absent)}`;
+  if ('sectionDate' in absent) return `absent today leaked sectionDate: ${JSON.stringify(absent)}`;
+  const empty = core.batchAddsChangelogRecord(D0_DOC, null, { today: '' });
+  if (empty.ok || empty.reason !== 'unreleased-nonempty') return `empty today: ${JSON.stringify(empty)}`;
+  if ('sectionDate' in empty) return `empty today leaked sectionDate: ${JSON.stringify(empty)}`;
+  return true;
+});
+
+// empty hand-dated section: the heading alone never satisfies the day leg
+check('D2', () => {
+  const empty = D0_DOC.replace('- Add release-day changelog gate (D-155) [2026-12-08]', '');
+  const r = core.batchAddsChangelogRecord(empty, null, { today: '2026-12-08' });
+  if (r.ok || r.reason !== 'unreleased-nonempty') return `verdict: ${JSON.stringify(r)}`;
+  return r.sectionDate === '2026-12-08' ? true : `sectionDate: ${JSON.stringify(r)}`;
+});
+
+// section dated another day: the failing verdict quotes the date it saw
+check('D3', () => {
+  const stale = D0_DOC.replace('## [1.3.0] - 2026-12-08', '## [1.3.0] - 2026-12-07');
+  const r = core.batchAddsChangelogRecord(stale, null, { today: '2026-12-08' });
+  if (r.ok || r.reason !== 'unreleased-nonempty') return `verdict: ${JSON.stringify(r)}`;
+  return r.sectionDate === '2026-12-07' ? true : `sectionDate: ${JSON.stringify(r)}`;
+});
+
+// the day leg is taskRefs-insensitive
+check('D4', () => {
+  const r = core.batchAddsChangelogRecord(D0_DOC, null, { today: '2026-12-08', taskRefs: ['R-99'] });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// with today set, a nonempty [Unreleased] still satisfies through the old leg
+check('D5', () => {
+  const doc = D0_DOC
+    .replace('## [1.3.0] - 2026-12-08', '## [1.3.0] - 2026-12-07')
+    .replace('## [Unreleased]', '## [Unreleased]\n\n- Add pending note (D-155) [2026-12-08]');
+  const r = core.batchAddsChangelogRecord(doc, null, { today: '2026-12-08' });
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
+// recycled bullets under a brand-new heading count for nothing
+check('D6', () => {
+  const r = core.batchAddsChangelogRecord(DELTA_RECYCLED, DELTA_BASE);
+  return (!r.ok && r.reason === 'no-new-bullet') ? true : JSON.stringify(r);
+});
+
+// one genuinely-new bullet under the same heading satisfies the leg
+check('D7', () => {
+  const r = core.batchAddsChangelogRecord(DELTA_HONEST, DELTA_BASE);
+  return (r.ok === true && r.reason === null) ? true : JSON.stringify(r);
+});
+
 // --- Z1: every rejection message is English (zero CJK) ----------------------
 
 check('Z1', () => {
@@ -282,11 +443,40 @@ check('Z1', () => {
   const bad = collectedErrors.filter((m) => /[\u4e00-\u9fff]/.test(m));
   return bad.length === 0 ? true : `CJK in error messages: ${JSON.stringify(bad.slice(0, 3))}`;
 });
+
+// --- O: ordering golden cases — build metadata never affects precedence ----
+// Official semver precedence ignores +build; the promote gate ranks strictly
+// above the newest section, so an older tag must stay rejected even when the
+// newest heading carries build metadata.
+
+const orderDoc = (newest) => `# Changelog
+
+## [Unreleased]
+
+- Add x (D-1) [2026-12-08]
+
+## [${newest}] - 2026-12-01
+
+- Add y (D-1)
+`;
+const orderVerdict = (tag, newest) => {
+  const r = core.promoteUnreleased(orderDoc(newest), tag);
+  return r.ok ? 'ACCEPT' : `REJECT ${r.reason}`;
+};
+
+check('O0', () => orderVerdict('1.0.1', '1.2.3+build.5') === 'REJECT version-rollback' ? true : orderVerdict('1.0.1', '1.2.3+build.5'));
+check('O1', () => orderVerdict('1.2.4', '1.2.3+build.5') === 'ACCEPT' ? true : orderVerdict('1.2.4', '1.2.3+build.5'));
+check('O2', () => orderVerdict('1.2.3', '1.2.3+build.5') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3', '1.2.3+build.5'));
+check('O3', () => orderVerdict('1.3.0', '1.2.3+build.5') === 'ACCEPT' ? true : orderVerdict('1.3.0', '1.2.3+build.5'));
+check('O4', () => orderVerdict('1.2.3-alpha', '1.2.3') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3-alpha', '1.2.3'));
+check('O5', () => orderVerdict('1.2.3-beta.2', '1.2.3-beta.11') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3-beta.2', '1.2.3-beta.11'));
+check('O6', () => orderVerdict('2.0.0', '1.9.9') === 'ACCEPT' ? true : orderVerdict('2.0.0', '1.9.9'));
+check('O7', () => orderVerdict('1.2.3', '1.2.3') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3', '1.2.3'));
 EOF
 
 set +e; HOUT="$(node harness.cjs 2>&1)"; HRC=$?; set -e
 
-ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 Z1"
+ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 D0 D1 D2 D3 D4 D5 D6 D7 O0 O1 O2 O3 O4 O5 O6 O7 Z1"
 for c in $ALL_CASES; do
   assert_contains "case $c" "CASE $c: OK" "$HOUT"
 done

@@ -320,7 +320,7 @@ function cmdArchive(opts = {}) {
     }
     const shipVerdict = (() => {
       if (!core.gitInWorkTree()) {
-        return clcore.batchAddsChangelogRecord(changelogText, null, { taskRefs: shipTaskRefs });
+        return clcore.batchAddsChangelogRecord(changelogText, null, { taskRefs: shipTaskRefs, today: clcore.utcToday() });
       }
       const th = typeof state.task_head === 'string' && /^[0-9a-f]{8,40}$/i.test(state.task_head) ? state.task_head : null;
       if (!th) {
@@ -341,7 +341,7 @@ function cmdArchive(opts = {}) {
         // in a work tree yet the toplevel will not resolve — no baseline
         // snapshot can be read; degrade loudly to the file-shape fallback
         console.log('⚠ ship changelog check: repo toplevel unresolvable — falling back to the file-shape check ([Unreleased] non-empty)');
-        return clcore.batchAddsChangelogRecord(changelogText, null, { taskRefs: shipTaskRefs });
+        return clcore.batchAddsChangelogRecord(changelogText, null, { taskRefs: shipTaskRefs, today: clcore.utcToday() });
       }
       // base snapshot: the file as it stood at task_head; absent there means
       // every current bullet is new (the whole changelog is this batch's record).
@@ -354,11 +354,11 @@ function cmdArchive(opts = {}) {
       }
       // absent-from-base means the whole changelog is this batch's record
       // (empty base text), never the file-shape fallback trigger (null)
-      return clcore.batchAddsChangelogRecord(changelogText, snap.text == null ? '' : snap.text, { taskRefs: shipTaskRefs });
+      return clcore.batchAddsChangelogRecord(changelogText, snap.text == null ? '' : snap.text, { taskRefs: shipTaskRefs, today: clcore.utcToday() });
     })();
     if (!shipVerdict.ok) {
       console.error(`${core.CONTRACTS.state_semantics.archiveBlocked} (SHIP ritual):`);
-      console.error(`  ✗ SHIP BLOCKED: this batch adds no changelog record (${shipVerdict.reason}) — nothing new in CHANGELOG.md against the task_head baseline`);
+      console.error(`  ✗ SHIP BLOCKED: this batch adds no changelog record (${shipVerdict.reason}) — nothing new in CHANGELOG.md against the task_head baseline${shipVerdict.sectionDate ? ` (section date seen: ${shipVerdict.sectionDate})` : ''}`);
       console.error('    Run `gos changelog add` to write this batch\'s entry, then re-run `gos archive`.');
       process.exit(1);
     }

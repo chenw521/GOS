@@ -263,6 +263,23 @@ function writeAtomicText(file, text) {
   fs.renameSync(tmp, file);
 }
 
+// exclusive-create text write: opens the dest directly with 'wx' (no temp
+// file, no rename) so creation is the atomic step; EEXIST and any other
+// open error propagate to the caller. If write or fsync fails after a
+// successful open, the fd is closed and the partial file removed.
+function writeExclusiveText(file, text) {
+  const fd = fs.openSync(file, 'wx');
+  try {
+    fs.writeFileSync(fd, text, 'utf8');
+    fs.fsyncSync(fd);
+  } catch (e) {
+    try { fs.closeSync(fd); } catch { /* fd already unusable */ }
+    try { fs.unlinkSync(file); } catch { /* nothing to clean */ }
+    throw e;
+  }
+  fs.closeSync(fd);
+}
+
 function pidAlive(pid) {
   if (!pid || typeof pid !== 'number') return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } // EPERM = exists but not ours
@@ -537,6 +554,7 @@ module.exports = {
   die,
   writeAtomicJson,
   writeAtomicText,
+  writeExclusiveText,
   sha256FileSync,
   sha16,
   hasCJK,
