@@ -114,7 +114,7 @@ shell.
 
 #### T5: seed() hardening — isFile gate, containment, exclusive create
 - **Covers**: D-156, R-43
-- **Files**: bin/lib/ops/gitseed.cjs, bin/lib/ops/brownfield.cjs, test/sections/T77-gitseed-neveroverwrite.test.sh
+- **Files**: bin/lib/ops/gitseed.cjs, bin/lib/ops/brownfield.cjs, test/sections/T77-gitseed-neveroverwrite.test.sh, test/sections/T56-init-git.test.sh
 - **Read first**: bin/lib/ops/gitseed.cjs (seed, askConflict, skip reason set), bin/lib/core/fsio.cjs (writeExclusiveText from T1), bin/lib/ops/brownfield.cjs (skippedDetail consumer, line ~402), test/sections/T77-gitseed-neveroverwrite.test.sh (reason closed set)
 - **Approach**: non-regular dest (lstat isFile) fails closed with a named
   reason; every dest (incl. caller-supplied files maps) passes containment
@@ -130,8 +130,13 @@ shell.
 
 #### T6: `gos changelog promote` subcommand
 - **Covers**: D-154, R-40
-- **Files**: bin/lib/task/changelog.cjs, bin/lib/nav/registry-consts.cjs, bin/lib/core/state.cjs, test/sections/T144-changelog-promote.test.sh
+- **Files**: bin/lib/task/changelog.cjs, bin/lib/nav/registry-consts.cjs, bin/lib/core/state.cjs, test/sections/T144-changelog-promote.test.sh, test/sections/T46-module-structure.test.sh, .gos/ai-trace-whitelist.json, .gos/codebase/edge-baseline.json, .gos/codebase/network.md
 - **Read first**: bin/lib/task/changelog.cjs (cmdChangelog dispatch, add lock pattern), bin/lib/ops/changelog-core.cjs (promoteUnreleased, isOfficialSemver from T2, lock helpers), bin/lib/nav/registry-consts.cjs (SUBCLASS_OVERRIDES), bin/lib/core/state.cjs (changelog entry, ~1552), test/sections/T63-cli-wiring.test.sh (registry pin)
+- **Cross-cutting riders on this task**: the module-structure fn baseline
+  (T46) moves with the batch's new functions; the ai-trace whitelist
+  re-pins frozen-string lines shifted by the wave insertions; the
+  codebase edge baseline and network views refresh through `gos map
+  scan` as the functions land.
 - **Approach**: state-free dispatch (no active-task gate, no summary
   resolution). Gate order with the idempotence short-circuit placed
   explicitly: changelog missing / no-header / no-unreleased (distinct
@@ -230,7 +235,9 @@ shell.
 
 #### T12: concerns closeouts by hash anchor
 - **Covers**: R-01, R-42, R-43, R-44, R-46
-- **Files**: .gos/concerns.md
+- The closeout lands in .gos/concerns.md, a machine-local untracked
+  ledger outside `git diff`'s reach; no tracked artifact exists, so this
+  task declares no Files and the diff-hit leg correctly skips it.
 - **Read first**: .gos/concerns.md (rows [0c347a67], [cc928b96], [e1224c44], [4b55189d])
 - **Approach**: close the four rows citing hash anchors, never row
   positions; each closeout names the cure (seed hardening, release-day

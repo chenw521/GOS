@@ -162,7 +162,14 @@
     }
   ],
   "observable_truths": [],
-  "gaps": [],
+  "gaps": [
+    {
+      "id": "G-1796707417083",
+      "type": "major",
+      "description": "Fluid back to PLAN: discovered during PLAN",
+      "status": "open"
+    }
+  ],
   "phase_name": "P23: release toolchain",
   "task_head": "dc85cea4d1e76aa8507e098560d2fb508f353443",
   "task_head_history": [
@@ -236,7 +243,8 @@
         "files": [
           "bin/lib/ops/gitseed.cjs",
           "bin/lib/ops/brownfield.cjs",
-          "test/sections/T77-gitseed-neveroverwrite.test.sh"
+          "test/sections/T77-gitseed-neveroverwrite.test.sh",
+          "test/sections/T56-init-git.test.sh"
         ],
         "wave": 2
       },
@@ -250,7 +258,11 @@
           "bin/lib/task/changelog.cjs",
           "bin/lib/nav/registry-consts.cjs",
           "bin/lib/core/state.cjs",
-          "test/sections/T144-changelog-promote.test.sh"
+          "test/sections/T144-changelog-promote.test.sh",
+          "test/sections/T46-module-structure.test.sh",
+          ".gos/ai-trace-whitelist.json",
+          ".gos/codebase/edge-baseline.json",
+          ".gos/codebase/network.md"
         ],
         "wave": 2
       },
@@ -323,18 +335,22 @@
           "R-44",
           "R-46"
         ],
-        "files": [
-          ".gos/concerns.md"
-        ],
+        "files": [],
         "wave": 4
       }
     ],
-    "audit": [],
+    "audit": [
+      {
+        "at": "2026-12-08T05:24:07.208Z",
+        "what": "snapshot-force"
+      }
+    ],
     "meta": {
       "waveValidation": {
         "ok": true,
         "waves": 4
       }
     }
-  }
+  },
+  "changelog_user_summary": "Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload"
 }
