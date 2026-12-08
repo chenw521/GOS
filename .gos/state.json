@@ -2,856 +2,133 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "DONE",
+  "current_stage": "PLAN",
   "completed_stages": [
     "INTENT",
-    "THINK",
-    "PLAN",
-    "BUILD",
-    "REVIEW",
-    "VERIFY"
+    "THINK"
   ],
   "intent": {
-    "summary": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class before structural work). Gate/commit class: #86 dig-closure-forged-anchor has no CLI exit, #84 plan Files brace groups are not expanded, #83 requirement claim does not mirror project requirements into task state, #77 truth verify --replay artifact gate mismatch, #74 gates forbid layer self-reference plus PCRE under POSIX ERE, #73 gos push deadlocks with its own commitlint pre-push guard, #72 stage auto-commit captures machine-local state. Routing class: #85 heterogeneous model routing unreachable for in-session subagent dispatch, #82 router complexity matrix routes the Lv3 profile into the Lv4 band. UX/workflow class: #76 headless init auto-confirms INTENT, #75 phase claim has no per-phase level entry, #97 no verb defers a decision in the task state (gos decision defer), #89 gos init coding form missing from the help registry.",
+    "summary": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus changelog-lock participation (4b55189d), explicit release-day lint rule so promoteUnreleased does not structurally fail same-day obligations (cc928b96), verify-and-prune the npm files concern (0c347a67).",
     "confirmed": true
   },
   "approvals": {
-    "THINK": "2026-12-02T08:42:28.941Z",
-    "PLAN": "2026-12-04T03:46:03.829Z",
-    "ARCHIVE": "2026-12-08T01:20:11.357Z"
+    "THINK": "2026-12-08T03:12:59.585Z"
   },
-  "spec_path": null,
-  "plan_path": null,
+  "spec_path": ".gos/task/p23/spec.md",
+  "plan_path": ".gos/task/p23/plan.md",
   "project": true,
   "requirements": [
     {
       "id": "R-01",
-      "text": "Thirteen daily-friction papercuts ahead of the structural phases (same rationale as P25: clear the friction class bef...",
+      "text": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus ...",
       "phase": null,
       "level": 3
-    },
-    {
-      "id": "R-36",
-      "text": "Gate/commit class: the seven gate-and-commit papercuts (#86 #84 #83 #77 #74 #73 #72) are fixed with observable truths T1-T8",
-      "phase": "P28: quick-fix batch 2",
-      "status": "dropped"
-    },
-    {
-      "id": "R-37",
-      "text": "Routing class: heterogeneous model routing honesty with platform-decoupled projection (#85) and the router matrix recalibration (#82) land with truths T9-T10",
-      "phase": "P28: quick-fix batch 2",
-      "status": "active"
-    },
-    {
-      "id": "R-38",
-      "text": "UX/workflow class: headless intent gate (#76), per-phase claim level (#75), decision defer (#97) and the init coding help entry (#89) land with truths T11-T13 plus T2",
-      "phase": "P28: quick-fix batch 2",
-      "status": "active"
-    },
-    {
-      "id": "R-39",
-      "text": "Gate/commit class: the seven gate-and-commit papercuts (#86 #84 #83 #77 #74 #73 #72) are fixed with observable truths T1, T3-T8",
-      "phase": "P28: quick-fix batch 2",
-      "status": "active"
     }
   ],
   "decisions": [
     {
-      "id": "D-141",
-      "title": "Post-freeze decisions are legitimate: the forged-anchor check exempts decisions born after the freeze",
-      "rationale": "A1: forged leg exempts decisions born after the freeze (born_at > frozen_at, dug_sha hash pass); matches the stamp-missing leg's era test; pre-freeze tamper detection unchanged",
-      "birth_phase": "P28: quick-fix batch 2",
+      "id": "D-154",
+      "title": "Release promote lands as a gos changelog promote subcommand on one node source",
+      "rationale": "Reuses changelog lock, resolver, promoteUnreleased; semver validation converges to one source, killing the comparator drift at changelog-core.cjs:289; wrapper deferred until proven needed",
+      "birth_phase": "P23: release toolchain",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-02T02:33:57.121Z",
+      "born_at": "2026-12-08T02:45:09.569Z",
       "dig": {
-        "command": "sed -n '2078,2135p' bin/lib/ops/gate.cjs && sed -n '315,325p' bin/lib/knowledge/decisions.cjs",
-        "output_excerpt": "if (frozenAt && d.dug_at > frozenAt) { failures.push(core.gateFail('dig-closure-forged-anchor'...)); } — decisions.cjs: d.dug_at = bornAt when dig evidence supplied",
-        "anchor": "bin/lib/ops/gate.cjs:2107"
+        "command": "grep -n \"Mirrors the comparator\" bin/lib/ops/changelog-core.cjs; grep -n acquireChangelogLock bin/lib/task/changelog.cjs | head -2",
+        "output_excerpt": "changelog-core.cjs:289: Mirrors the comparator in scripts/release-validate.sh - keep the two verdicts identical; changelog.cjs:99: clcore.acquireChangelogLock();",
+        "anchor": "bin/lib/ops/changelog-core.cjs:289"
       },
-      "dug_at": "2026-12-02T02:33:57.121Z",
-      "dug_sha": "b4fa589ae735deb1f4c4e1262cc37774e6759af95ede26c3f11b9c23dd1d3891",
-      "deepen": "closed - verified era semantics precedent (stamp-missing leg gate.cjs:2100), the only freeze-stamp writer is a passing freeze check (gate.cjs:2028), and no decision rm verb exists so re-record is not an exit"
+      "dug_at": "2026-12-08T02:45:09.569Z",
+      "dug_sha": "88512f70fc33ae3c631f7293c083a6eb191ca027fa0b2029a610fdb0b83cbe46"
     },
     {
-      "id": "D-142",
-      "title": "Decision defer verb: a dedicated status moves decisions out of coverage scope",
-      "rationale": "B1: gos decision defer D-NN --to writes status=deferred plus defer_to/deferred_at; both coverage consumers skip deferred rows; defer refuses superseded rows and mirrors dual-store via decisionFind",
-      "birth_phase": "P28: quick-fix batch 2",
+      "id": "D-155",
+      "title": "Release-day obligation lives in the shared predicate via an opts today leg",
+      "rationale": "Sandbox run proves git-shape is cured by the b3421e2 version leg; noBaseText after promote is the only gap. Today arrives as an opts arg, keeping the no-clock contract; lint stays format-only",
+      "birth_phase": "P23: release toolchain",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-02T02:35:55.391Z",
+      "born_at": "2026-12-08T02:46:43.171Z",
       "dig": {
-        "command": "sed -n '60,75p' bin/lib/ops/gate.cjs; sed -n '985,996p' bin/lib/ops/gate.cjs; sed -n '330,340p' bin/lib/knowledge/decisions.cjs",
-        "output_excerpt": "uncovered = state.decisions.filter((d) => !covered.has(d.id)) — no status filter; uncoveredState = state.decisions.filter(d => !d.covered) — no status filter; tS.status = 'superseded' via decisionFind dual-store pattern",
-        "anchor": "bin/lib/ops/gate.cjs:66"
+        "command": "node -e batchAddsChangelogRecord over promoted text (3 shapes)",
+        "output_excerpt": "file-shape(noBaseText): {ok:false,reason:unreleased-nonempty}; git-shape base=pre-promote: {ok:true}; git-shape base=post-promote: {ok:false,reason:no-new-bullet}",
+        "anchor": "bin/lib/ops/changelog-core.cjs:413"
       },
-      "dug_at": "2026-12-02T02:35:55.391Z",
-      "dug_sha": "decf11c386ae622b63f36e22bb75098d4bc33ec0e9be4c495249481eba02dee7",
-      "deepen": "closed - verified both coverage consumers lack status filtering and the supersede dual-store mirror precedent exists at decisions.cjs:334"
+      "dug_at": "2026-12-08T02:46:43.171Z",
+      "dug_sha": "6a909a03f377ecda5b5c8730d9929d67b40168938b4945d570bdc5cd7b4930d5"
     },
     {
-      "id": "D-143",
-      "title": "Glob matcher gains brace expansion and directory prefix matching",
-      "rationale": "C1: globToRegex expands single-level brace groups and treats trailing-slash entries as descendant prefix matches; one dialect across plan Files, protect rules and allowlist; expansion count capped",
-      "birth_phase": "P28: quick-fix batch 2",
+      "id": "D-156",
+      "title": "seed() TOCTOU hardening: isFile gate plus exclusive-write create path",
+      "rationale": "Sandbox runs prove the create window silently overwrites third-party content and symlinks are silently followed. New fsio primitive writeExclusiveText (wx, fsync; EEXIST falls to the conflict ladder)",
+      "birth_phase": "P23: release toolchain",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-02T05:57:46.709Z",
+      "born_at": "2026-12-08T02:50:15.492Z",
       "dig": {
-        "command": "sed -n '319,323p' bin/lib/core/fsio.cjs; sed -n '123,130p' bin/lib/ops/gate.cjs",
-        "output_excerpt": "esc escapes braces/commas as literals; fileMatches = decl === f || core.globToRegex(decl).test(f) — no expansion, no prefix semantics",
-        "anchor": "bin/lib/core/fsio.cjs:319"
+        "command": "monkey-patched writeAtomicText creating dest inside the seed window; symlink dest seed",
+        "output_excerpt": "verdict reported created while dest carried THIRD-PARTY-LIVE-CONTENT; symlink dest skipped conflict-kept only because contents differed",
+        "anchor": "bin/lib/ops/gitseed.cjs:276"
       },
-      "dug_at": "2026-12-02T05:57:46.709Z",
-      "dug_sha": "aae9cfa9d6aa5a5b856790cf87940356854378a3a34476758e30d16bca97c6e8",
-      "deepen": "closed - counted the issue corpus (57 declared files misreported across 5 brace/directory shapes) and confirmed the matcher is shared by three consumers, making dialect forking the costlier path"
+      "dug_at": "2026-12-08T02:50:15.492Z",
+      "dug_sha": "0e2d1d66e3049e84676f4917e206d98ca8c11f146c7cbd5021b343903ef53597"
     },
     {
-      "id": "D-144",
-      "title": "Requirement claim mirrors project-only rows into task state",
-      "rationale": "D1: claim writes the row into state.requirements when it lives only in project.json, completing the mirror design documented in the add branch; rows already in state keep set-phase-only behavior",
-      "birth_phase": "P28: quick-fix batch 2",
+      "id": "D-157",
+      "title": "npm files prunes .opencode/plugins and explicit README.md; main moves to bin/gos.cjs",
+      "rationale": "plugins has no npm consumption path (host cannot discover node_modules paths; clones load it from the tree); npm includes README automatically. files, census and main migrate in one batch",
+      "birth_phase": "P23: release toolchain",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-02T06:03:49.720Z",
+      "born_at": "2026-12-08T02:52:53.353Z",
       "dig": {
-        "command": "sed -n '65,75p' bin/lib/knowledge/requirements.cjs; sed -n '120,135p' bin/lib/knowledge/requirements.cjs",
-        "output_excerpt": "claim prints success but writes nothing to state for a project-only row — sr undefined, only pr.phase set and saveProject; the add-branch comment declares the mirror design",
-        "anchor": "bin/lib/knowledge/requirements.cjs:70"
+        "command": "grep -n \"opencode/plugins\\|README.md\" package.json; grep -rn .opencode/plugins bin/ --include=*.cjs",
+        "output_excerpt": "package.json:11 main points at .opencode/plugins/gos.js; zero code references outside setup.cjs; host-discovery path absent for node_modules installs",
+        "anchor": "package.json:11"
       },
-      "dug_at": "2026-12-02T06:03:49.720Z",
-      "dug_sha": "75d3be3836b7382f54be42ce50ca3064a8256d6a474d3eb68160267d593d8d4d",
-      "deepen": "closed - verified claim performs dual-store lookup (state union project, same as drop) but one-sided writes, and add auto-assigns ids so it cannot backfill an existing R-NN"
+      "dug_at": "2026-12-08T02:52:53.353Z",
+      "dug_sha": "8b28d68eb48787580fb74ee08881105fae2faae40689e37639758c27e8c1dd6c"
     },
     {
-      "id": "D-145",
-      "title": "Replay materializes the cited artifact from captured stdout",
-      "rationale": "E1: with --artifact given and the file still absent after replay plus path validation, verify writes captured stdout there atomically; manual verify refuses when a cited artifact is missing",
-      "birth_phase": "P28: quick-fix batch 2",
+      "id": "D-158",
+      "title": "The release template fills validate and promote via the promote subcommand; publish stays a stub",
+      "rationale": "scripts/ never ships to user repos so CI gates can only arrive through npx gos; promote carries its own precondition gate reusable as --dry-run. Publish build chains and tokens are user-repo facts",
+      "birth_phase": "P23: release toolchain",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-02T06:21:57.174Z",
+      "born_at": "2026-12-08T02:55:30.407Z",
       "dig": {
-        "command": "sed -n '60,95p' bin/lib/knowledge/truth.cjs",
-        "output_excerpt": "artifact only stored as evidence.artifact_path — nothing writes the file; pre-check vets existing paths, comment says artifacts the command itself generates are vetted",
-        "anchor": "bin/lib/knowledge/truth.cjs:66"
+        "command": "cat templates/git/node/release.yml.tpl; grep -n scripts package.json",
+        "output_excerpt": "all three jobs are TODO echo placeholders; scripts/ absent from npm files so release-validate.sh is unreachable in user-repo CI",
+        "anchor": "templates/git/node/release.yml.tpl:28"
       },
-      "dug_at": "2026-12-02T06:21:57.174Z",
-      "dug_sha": "2c649f61a9af7c80ad69fa26a957f34057b27b253413cd02aafc815583f6a537",
-      "deepen": "closed - verified the receipt excerpt and the disk artifact are separate artifacts today (receipt written from stdout, file expected from the command), so stdout-sourced materialization keeps one evidence source"
-    },
-    {
-      "id": "D-146",
-      "title": "Forbid layer excludes its rule store and hard-fails PCRE atoms",
-      "rationale": "F1: forbid scans gain a pathspec exclude for .gos/gates.json; PCRE-only atoms (\\d \\w \\s \\b lookaheads) die at gate time with POSIX ERE translations listed — fail closed",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T06:31:27.782Z",
-      "dig": {
-        "command": "sed -n '1286,1297p' bin/lib/ops/gate.cjs",
-        "output_excerpt": "git grep -l -E pat -- dir with no exclusion; \\d is not a digit class under POSIX ERE so a security rule can silently never fire",
-        "anchor": "bin/lib/ops/gate.cjs:1293"
-      },
-      "dug_at": "2026-12-02T06:31:27.782Z",
-      "dug_sha": "b888877fcf91a1d1e456d9d8ae8949eab495d4c63e98841698dfaf51424ff65b",
-      "deepen": "closed - verified the rule store is a tracked file grep reaches and that translation (F3) cannot handle lookaheads, making loud refusal the only honest dialect boundary"
-    },
-    {
-      "id": "D-147",
-      "title": "gos push composes with the pre-push guard via scoped exemption env",
-      "rationale": "G1: the aggregate push call sets GOS_ALLOW_MAIN_PUSH=1 in its child env only; the hook's push-range checks keep running on the release path; hook copy that overstates CI enforcement is corrected",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T06:46:13.158Z",
-      "dig": {
-        "command": "sed -n '67,82p' hooks/pre-push; sed -n '218,226p' bin/lib/ops/push.cjs",
-        "output_excerpt": "hook rejects unless GOS_ALLOW_MAIN_PUSH=1 and its own failure text recommends gos push — circular; push.cjs issues a bare git push with no env",
-        "anchor": "bin/lib/ops/push.cjs:221"
-      },
-      "dug_at": "2026-12-02T06:46:13.158Z",
-      "dug_sha": "bbd9bbb8925f4a5f7161d137b44a22b85316433033dba29f840739a1999f49ad",
-      "deepen": "closed - verified the range checks execute on the allowed path (post-gate lines) so the exemption does not bypass subject lint, and hook-based shape detection (G2) has no reliable discriminator"
-    },
-    {
-      "id": "D-148",
-      "title": "Machine-local cache zone gains seeded ignore plus tracked-ness-respecting add guard",
-      "rationale": "H1: seed cache/ into .gos/.gitignore and guard the add sweep with pathspec exclude plus update-tracked re-add; state/task stay per-project via gos track; brownfield warns on a missing cache line",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T07:02:44.669Z",
-      "dig": {
-        "command": "cat .gos/.gitignore 2>/dev/null; sed -n '105p' bin/lib/ops/brownfield.cjs; git ls-files .gos/cache",
-        "output_excerpt": "BF_GITIGNORE_TEXT = .lock only; edges.lock lives under cache/ and freeze runs at commit time — a blanket exclude would strand tracked files under the zone",
-        "anchor": "bin/lib/ops/brownfield.cjs:105"
-      },
-      "dug_at": "2026-12-02T07:02:44.669Z",
-      "dug_sha": "f89b11bb1ec2ab9a6cf5ec3f8d37ca017ba1f6bcded0e337983125f69e3c5af6",
-      "deepen": "closed - verified the seed is the observed burn site (fresh repos missing cache exclude) and that the ruling behind tracked state/task makes full-machine-local seeding (H2) a per-project policy question the product must not pre-answer"
-    },
-    {
-      "id": "D-149",
-      "title": "Model routing projection via platform-decoupled adapter family",
-      "rationale": "I4-prime: config.json models map stays the single platform-neutral source; a projection adapter family renders managed agent definitions per host at setup; no-adapter hosts degrade to stderr announce",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T07:28:51.773Z",
-      "dig": {
-        "command": "ls bin/lib/ops/auto/adapters/; grep -n model: ~/.config/opencode/agents/code-reviewer.md",
-        "output_excerpt": "adapter family precedent (codex.cjs opencode.cjs registry.json); detectPlatforms covers opencode/codex/claude; installed code-reviewer.md carries model: inherit, drifting from profile changes",
-        "anchor": "bin/lib/ops/setup.cjs:14"
-      },
-      "dug_at": "2026-12-02T07:28:51.773Z",
-      "dug_sha": "6050279f3631884ee01339468252335b682609bfac46f23a44b6b27742c1c083",
-      "deepen": "closed - verified session dedup is dead code (session null hardcoded), the resolve-side fix joins this decision, and the installed agent-definition channel works today"
-    },
-    {
-      "id": "D-150",
-      "title": "Router matrix: structural Lv4 gate plus risk-primacy banding",
-      "rationale": "J1-plus: score route caps at Lv3, brownfield bonus dropped, gray-area wording aligned; risk floor and size ceiling separate risk signals from size signals",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T07:44:51.727Z",
-      "dig": {
-        "command": "sed -n '9,31p' skills/gos-router/reference/complexity-matrix.md; git log --follow --oneline skills/gos-router/reference/complexity-matrix.md",
-        "output_excerpt": "bands 15-22 Lv3 / 23+ Lv4 unchanged since genesis; documented Lv3 profile scores 23 (overflow); pure-size profile reaches 20 with zero High decisions while a small risky gate change scores 16",
-        "anchor": "skills/gos-router/reference/complexity-matrix.md:24"
-      },
-      "dug_at": "2026-12-02T07:44:51.727Z",
-      "dug_sha": "c931f3244e15ad9dfdc145f4a9f3f8fd6b6a979a5e2bbdeb376793e4a5f2d7c8",
-      "deepen": "closed - verified the matrix was never recalibrated since genesis, the wording conflict was born in one PR (3c463cd), zero level-4 task states exist in 71 archives and 34 phases, and mis-escalation cost is token-dimension per owner rulings"
-    },
-    {
-      "id": "D-151",
-      "title": "Headless intent gate: default unconfirmed, advance-verb enforcement",
-      "rationale": "K1: headless init leaves intent unconfirmed; commit intent refuses unconfirmed states; opt-in env serves runners with audited modes; phase claim keeps auto-confirm",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T07:49:19.577Z",
-      "dig": {
-        "command": "sed -n '32,60p' bin/lib/task/init.cjs; sed -n '139,142p' bin/lib/task/init.cjs; sed -n '183,190p' bin/lib/task/init.cjs",
-        "output_excerpt": "confirm-only two-step exists (D-34); one-shot with --confirm dies in both envs; headless auto-confirms at init and refuses the explicit flag; no gate reads intent.confirmed on advance",
-        "anchor": "bin/lib/task/init.cjs:187"
-      },
-      "dug_at": "2026-12-02T07:49:19.577Z",
-      "dug_sha": "ea9b6b37573c3848e79fb0f54d389cbc4be0dbcf38aa2611e8b7717a7fe47e65",
-      "deepen": "closed - verified the two-step machinery predates this fix and only the auto-confirm default plus the missing advance-time gate are defective; credential enforcement stays in P24 consent-gate lane"
-    },
-    {
-      "id": "D-152",
-      "title": "Phase claim gains per-phase level storage and advisory",
-      "rationale": "L1: phase add and claim accept --level stored per-phase defaulting to 3; claim builds the task at the phase level and prints a non-blocking advisory when no explicit level exists",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T07:50:11.440Z",
-      "dig": {
-        "command": "sed -n '251,253p' bin/lib/knowledge/phase.cjs",
-        "output_excerpt": "const fresh = core.defaultState(3, goal) — level 3 hard-coded at claim; fresh.intent.confirmed = true rides the same block",
-        "anchor": "bin/lib/knowledge/phase.cjs:252"
-      },
-      "dug_at": "2026-12-02T07:50:11.440Z",
-      "dug_sha": "1ea2fb06bee7658678113be32e10b6b554821c56d8788b512b727c5dcf9330c9",
-      "deepen": "closed - verified claim is on the auto-loop path (feral-spawn lesson family) making any interactive level confirmation a headless trap, and post-hoc init --force remains as the recovery lane"
-    },
-    {
-      "id": "D-153",
-      "title": "The init coding form is registered in the help registry",
-      "rationale": "The onboarding hint names the working gos init coding form while the help registry omits it; registering the form makes help and the registry agree",
-      "birth_phase": "P28: quick-fix batch 2",
-      "status": "open",
-      "anchor": null,
-      "covered": false,
-      "covered_by": null,
-      "born_at": "2026-12-02T08:10:22.080Z",
-      "dig": {
-        "command": "grep -n coding bin/lib/task/init.cjs | head -3; grep -n headless bin/lib/nav/help.cjs | head -2",
-        "output_excerpt": "init.cjs dispatches the coding subform in its dispatcher; the help registry init section does not list the coding form",
-        "anchor": "bin/lib/task/init.cjs:40"
-      },
-      "dug_at": "2026-12-02T08:10:22.080Z",
-      "dug_sha": "c4e89ef93269bbf8a2933b673928eda0e25ccdadb0fadb7bb74c51c30b5ef4fa",
-      "deepen": "closed - verified the form is dispatched in code but absent from help and the registry constants"
+      "dug_at": "2026-12-08T02:55:30.407Z",
+      "dug_sha": "e970112da09c53a0d56b2a008e9ecbf8dbd8ce78b0ffb08938d1b2f554e3fd29"
     }
   ],
-  "observable_truths": [
-    {
-      "id": "T1",
-      "description": "A decision recorded after the THINK freeze no longer blocks commit build: the forged-anchor check exempts decisions born after the freeze while pre-freeze tampered anchors still fail",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T122\"]",
-        "output_excerpt": "✓ open deepen line refused at add (exit 1)",
-        "artifact_path": ".gos/cache/truth-t01.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T2",
-      "description": "gos decision defer moves a decision row out of coverage scope: commit build passes without the deferred row covered, decision list shows the deferred status",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T142\"]",
-        "output_excerpt": "✓ defer accepts an open row (exit 0)",
-        "artifact_path": ".gos/cache/truth-t2.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T3",
-      "description": "Plan Files brace groups and trailing-slash directory entries match their descendant paths at commit build; the undeclared-diff-file false-positive class is gone",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T140\"]",
-        "output_excerpt": "✓ nested brace group dies (exit 1)",
-        "artifact_path": ".gos/cache/truth-t3.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T4",
-      "description": "gos requirement claim on a project-only requirement mirrors the row into task state; plan Covers referencing it passes commit build",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"-c\",\"bash test/run-sections.sh T4 >/dev/null && bash test/run-sections.sh T61 | tail -1\"]",
-        "output_excerpt": "full log: /work/run/projects/bio-06/GOS/.gos/cache/section-runs/20261208T010812Z-full13841.log",
-        "artifact_path": ".gos/cache/truth-t4.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T5",
-      "description": "Replay verification materializes the cited artifact from captured stdout when absent, and manual verify refuses a cited-but-missing artifact up front",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T86\"]",
-        "output_excerpt": "✓ A1 KV line 'push URL=DISABLE' accepted as replay hit (exit 0)",
-        "artifact_path": ".gos/cache/truth-t5.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T6",
-      "description": "Forbid rules no longer self-match the rule store and PCRE-only atoms die at gate time with POSIX ERE translations listed",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T67\"]",
-        "output_excerpt": "✓ A1 gates.json template carries real values (protect/lint/forbid)",
-        "artifact_path": ".gos/cache/truth-t6.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T7",
-      "description": "gos push composes with the commitlint pre-push hook: the aggregate lands while push-range checks still run; hook copy no longer overstates CI enforcement",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T76\"]",
-        "output_excerpt": "✓ aggregate push exits 0 (exit 0)",
-        "artifact_path": ".gos/cache/truth-t7.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T8",
-      "description": "Fresh init seeds cache/ into .gos/.gitignore and the stage add sweep never stages untracked cache files even with the ignore line missing, while tracked cache files keep flowing",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T143\"]",
-        "output_excerpt": "✓ S2a fresh init exits 0 (exit 0)",
-        "artifact_path": ".gos/cache/truth-t8.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T9",
-      "description": "Model routing is honest: resolve-model keeps the auto-loop JSON contract, detects the session model for the different-tier dedup, warns on stderr when a non-inherit tier cannot apply in-session, and setup projects managed agent definitions per detected platform from the config models map",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T141\"]",
-        "output_excerpt": "✓ setup exits 0 on the opencode host (exit 0)",
-        "artifact_path": ".gos/cache/truth-t9.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T10",
-      "description": "The router matrix routes the documented Lv3 profile into Lv3 with and without brownfield adjustment; Lv4 requires structural criteria; risk-floor and size-ceiling rules present; gray-area wording agrees across SKILL.md",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\".gos/cache/verify-t10.sh\"]",
-        "output_excerpt": "Lv4-band rows count 0",
-        "artifact_path": ".gos/cache/truth-t10.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T11",
-      "description": "Headless init leaves intent unconfirmed and commit intent refuses to advance until confirmed, with an explicit opt-in env restoring scripted flows under audited modes",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T35\"]",
-        "output_excerpt": "✓ T35.3 missing baseline → advisory, gate exit 0",
-        "artifact_path": ".gos/cache/truth-t11.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T12",
-      "description": "Phase add and claim accept --level stored per-phase; a claimed task runs at its phase level; the advisory hint prints without blocking headless flows",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T37\"]",
-        "output_excerpt": "✓ T37.1b list row 0 carries index",
-        "artifact_path": ".gos/cache/truth-t12.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T13",
-      "description": "gos help init lists the coding form, help and registry agree",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\".gos/cache/verify-t13.sh\"]",
-        "output_excerpt": "help-init coding-lines count 4",
-        "artifact_path": ".gos/cache/truth-t13.log",
-        "replay": true
-      }
-    }
-  ],
-  "gaps": [
-    {
-      "id": "G-1796204347259",
-      "type": "major",
-      "description": "Fluid back to PLAN: declare the section-runner export under T18 and move the hook-master copy fix to a post-SHIP commit (hooks/** is never a task file)",
-      "status": "open"
-    },
-    {
-      "id": "G-1796204580608",
-      "type": "major",
-      "description": "Fluid back to PLAN: auto wave driver cannot resolve phase-claimed spec paths (workers.cjs specPathIn) — blocks the first auto BUILD on a phase-claimed task; add T19",
-      "status": "open"
-    },
-    {
-      "id": "G-1796355777480",
-      "type": "major",
-      "description": "Fluid back to PLAN: fold three plan-time papercuts into T20 (model-id heuristics, paused-run detail line, claimed-state path pinning) — found during the first auto run; #99 #100 #101 track the design-bearing remainder",
-      "status": "open"
-    }
-  ],
-  "phase_name": "P28: quick-fix batch 2",
-  "task_head": "691fa6558b9963435bdc4a9af513b349b076682f",
+  "observable_truths": [],
+  "gaps": [],
+  "phase_name": "P23: release toolchain",
+  "task_head": "dc85cea4d1e76aa8507e098560d2fb508f353443",
   "task_head_history": [
     {
-      "sha": "691fa6558b9963435bdc4a9af513b349b076682f",
-      "at": "2026-12-02T01:59:32.524Z",
+      "sha": "dc85cea4d1e76aa8507e098560d2fb508f353443",
+      "at": "2026-12-08T02:39:16.937Z",
       "what": "claim"
     }
   ],
   "spec_gate_version": 3,
-  "spec_sha256": "8133e82921ee2b5d928c756e92675f008caebf20aa75052eeffe172931de858c",
-  "dig_closure_frozen_at": "2026-12-02T08:43:35.284Z",
-  "plan_snapshot": {
-    "tasks": [
-      {
-        "id": "T1",
-        "covers": [
-          "D-141",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/ops/gate.cjs",
-          "test/sections/T122-dig-closure-floor.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T2",
-        "covers": [
-          "D-143",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/core/fsio.cjs",
-          "test/sections/T140-glob-matcher.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T3",
-        "covers": [
-          "D-150",
-          "R-37"
-        ],
-        "files": [
-          "skills/gos-router/reference/complexity-matrix.md",
-          "skills/gos-router/SKILL.md"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T4",
-        "covers": [
-          "D-142",
-          "R-38"
-        ],
-        "files": [
-          "bin/lib/knowledge/decisions.cjs",
-          "bin/lib/core/state.cjs",
-          "bin/lib/core/locales/en.cjs",
-          "bin/lib/core/locales/zh.cjs",
-          "test/sections/T142-decision-defer.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T5",
-        "covers": [
-          "D-147",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/ops/push.cjs",
-          "test/sections/T76-aggregate-push.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T6",
-        "covers": [
-          "D-145",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/knowledge/truth.cjs",
-          "test/sections/T86-truth-replay-surface.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T7",
-        "covers": [
-          "D-149",
-          "R-37"
-        ],
-        "files": [
-          "bin/lib/ops/model-projection.cjs",
-          "bin/lib/ops/setup.cjs",
-          "test/sections/T141-model-projection.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T19",
-        "covers": [
-          "R-01"
-        ],
-        "files": [
-          "bin/lib/ops/auto/workers.cjs",
-          "test/sections/T108-auto-wave-contracts.test.sh",
-          "test/sections/T46-module-structure.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T8",
-        "covers": [
-          "D-143",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/ops/gate.cjs",
-          "bin/lib/task/plansnap.cjs",
-          "test/sections/T140-glob-matcher.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T9",
-        "covers": [
-          "D-148",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/ops/gitseed.cjs",
-          "bin/lib/ops/brownfield.cjs",
-          "bin/lib/task/init.cjs",
-          "test/sections/T143-cache-zone-guard.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T10",
-        "covers": [
-          "D-149",
-          "R-37"
-        ],
-        "files": [
-          "bin/lib/ops/config.cjs",
-          "skills/gos-router/reference/tool-mapping.md",
-          "skills/gos-build/prompts/implementer.md",
-          "skills/gos-think/prompts/red-team-attacker.md",
-          "skills/gos-review/prompts/code-quality-reviewer.md",
-          "skills/gos-review/prompts/spec-reviewer.md",
-          "skills/gos-review/agents/code-reviewer.md",
-          "test/sections/T141-model-projection.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T11",
-        "covers": [
-          "D-152",
-          "R-38"
-        ],
-        "files": [
-          "bin/lib/knowledge/phase.cjs",
-          "bin/lib/core/state.cjs",
-          "bin/lib/core/locales/en.cjs",
-          "bin/lib/core/locales/zh.cjs",
-          "skills/gos-project/SKILL.md",
-          "test/sections/T37-phase-ux.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T12",
-        "covers": [
-          "D-142",
-          "R-38"
-        ],
-        "files": [
-          "bin/lib/ops/gate.cjs",
-          "bin/lib/nav/status.cjs",
-          "bin/lib/task/context.cjs",
-          "bin/lib/nav/cmds.cjs",
-          "test/sections/T142-decision-defer.test.sh"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T13",
-        "covers": [
-          "D-148",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/task/commit.cjs",
-          "test/sections/T143-cache-zone-guard.test.sh"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T14",
-        "covers": [
-          "D-153",
-          "R-38"
-        ],
-        "files": [
-          "bin/lib/core/state.cjs",
-          "bin/lib/nav/help.cjs",
-          "test/sections/T100-navigator.test.sh"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T20",
-        "covers": [
-          "R-01"
-        ],
-        "files": [
-          "bin/lib/ops/config.cjs",
-          "bin/lib/ops/auto/cli.cjs",
-          "bin/lib/knowledge/phase.cjs",
-          "test/sections/T141-model-projection.test.sh",
-          "test/sections/T123-auto-detach.test.sh",
-          "test/sections/T37-phase-ux.test.sh"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T15",
-        "covers": [
-          "D-146",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/ops/gate.cjs",
-          "templates/gates/gates.json",
-          "test/sections/T67-gates-trust.test.sh"
-        ],
-        "wave": 4
-      },
-      {
-        "id": "T16",
-        "covers": [
-          "D-151",
-          "R-38"
-        ],
-        "files": [
-          "bin/lib/task/init.cjs",
-          "bin/lib/task/commit.cjs",
-          "bin/lib/nav/help.cjs",
-          "bin/lib/nav/status.cjs",
-          "bin/lib/ops/section.cjs",
-          "bin/lib/core/locales/en.cjs",
-          "bin/lib/core/locales/zh.cjs",
-          "skills/gos-project/reference/new-project.md",
-          "test/sections/T35-u-init.test.sh",
-          "test/sections/T35-u-status.test.sh"
-        ],
-        "wave": 4
-      },
-      {
-        "id": "T17",
-        "covers": [
-          "D-144",
-          "R-39",
-          "R-36"
-        ],
-        "files": [
-          "bin/lib/knowledge/requirements.cjs",
-          "bin/lib/ops/gate.cjs",
-          "bin/lib/task/commit.cjs",
-          "test/sections/T4-requirement.test.sh",
-          "test/sections/T61-gate-wiring.test.sh"
-        ],
-        "wave": 5
-      },
-      {
-        "id": "T18",
-        "covers": [
-          "D-151",
-          "R-38"
-        ],
-        "files": [
-          "test/run-sections.sh",
-          "test/sections/T63-cli-wiring.test.sh",
-          "test/sections/T36-callgraph.test.sh",
-          "test/sections/fixtures/dogfood/build.sh"
-        ],
-        "wave": 5
-      }
-    ],
-    "audit": [],
-    "meta": {
-      "waveValidation": {
-        "ok": true,
-        "waves": 5
-      }
-    }
-  },
-  "changelog_user_summary": "the semantic allowlist veto rejects directory-prefix catch-alls like a lone double-star slash that match every nested repo path",
-  "semantic": {
-    "allowlist": [
-      "test/sections/T25-map-selfcheck.test.sh",
-      "test/sections/T31-map-gate.test.sh",
-      "test/sections/T80-brownfield-adopt.test.sh",
-      "test/sections/T98a-track-core.test.sh",
-      "test/sections/T98b-track-txn.test.sh",
-      "test/sections/T17-semantic-engine.test.sh"
-    ]
-  },
-  "checkpoints": [],
-  "review_findings": [
-    {
-      "severity": "minor",
-      "issue": "specPathIn task_id branch omits the .gos prefix, hashing a nonexistent path (near-dead lane; T108 C17 pins it)",
-      "status": "deferred",
-      "file": "bin/lib/ops/auto/workers.cjs:971"
-    },
-    {
-      "severity": "minor",
-      "issue": "checkPlanCoversRequirements returns packed strings re-unpacked via indexOf separators — fragile round-trip",
-      "status": "deferred",
-      "file": "bin/lib/ops/gate.cjs:64-77"
-    },
-    {
-      "severity": "minor",
-      "issue": "model resolution logic in three places (setup.cjs inline resolveModel vs config.cjs cmdResolveModel; unreachable warning duplicated)",
-      "status": "deferred",
-      "file": "bin/lib/ops/setup.cjs:106"
-    },
-    {
-      "severity": "minor",
-      "issue": "forbid grep fail-closed branch does not surface res.error (ENOENT vs ENOBUFS indistinguishable in verdict)",
-      "status": "deferred",
-      "file": "bin/lib/ops/gate.cjs:1375"
-    },
-    {
-      "severity": "minor",
-      "issue": "T46 fnTotal ledger received new task-narrative drift entries — legacy-debt style, do not imitate",
-      "status": "deferred",
-      "file": "test/sections/T46-module-structure.test.sh:50"
-    },
-    {
-      "severity": "minor",
-      "issue": "defer verb rough edges: --to silently dropped with --undo, defer_to uncapped, deferred-without-defer_to renders (no target)",
-      "status": "deferred",
-      "file": "bin/lib/knowledge/decisions.cjs:374"
-    },
-    {
-      "severity": "minor",
-      "issue": "gitignoreZoneLines regex misses cache* and !**/.lock negation shapes; empty zoneLines skips the brownfield advisory",
-      "status": "deferred",
-      "file": "bin/lib/ops/gitseed.cjs:356"
-    },
-    {
-      "severity": "minor",
-      "issue": "advance-commit ZONE_PATHS omits .gos/.lock and the Lv4 lane (init --project / phase claim) seeds no gitignore lines",
-      "status": "deferred",
-      "file": "bin/lib/task/commit.cjs:786"
-    },
-    {
-      "severity": "info",
-      "issue": "push aggregate channel unconditionally overrides caller-set GOS_ALLOW_MAIN_PUSH=0 in the child env; audit line prints on failure too (by design, on record)",
-      "status": "logged",
-      "file": "bin/lib/ops/push.cjs:87"
-    },
-    {
-      "severity": "info",
-      "issue": "the 5-line model-dispatch paragraph is duplicated verbatim across five skill files",
-      "status": "logged",
-      "file": "skills/gos-build/prompts/implementer.md"
-    }
-  ],
-  "completed_at": "2026-12-08T01:20:21.014Z"
+  "spec_sha256": "76ade7e154dd388a26694d9c74be50f2b7c602d8a69827fc5f64dc974bcd23a8",
+  "dig_closure_frozen_at": "2026-12-08T03:13:25.302Z"
 }
