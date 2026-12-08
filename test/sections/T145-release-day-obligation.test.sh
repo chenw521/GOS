@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # gos-map:fn bin/lib/task/changelog.cjs#fn:cmdChangelogPromote bin/lib/ops/gate.cjs#fn:changelogObligationLeg bin/lib/task/archive.cjs#fn:cmdArchive bin/lib/ops/changelog-core.cjs#fn:batchAddsChangelogRecord
 # gos-map:cmd changelog,gate,archive
-# Same-day release-day obligation (P23 — the verification home for observable
-# truth T3): after `gos changelog promote` folds [Unreleased] into a version
+# Same-day release-day obligation (the verification home for the release-day
+# observable truth): after `gos changelog promote` folds [Unreleased] into a version
 # section dated today, the changelog obligation leg must stay green — the
 # non-git file-shape fallback accepts "newest section dated today holding at
 # least one entry", and the archive SHIP ritual (same shared predicate) must

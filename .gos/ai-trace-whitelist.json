@@ -1809,5 +1809,16 @@
     "category": "in-flight-sweep",
     "maxHits": 2,
     "reason": "Legacy AI-process anchor comments pending the domain sweep; the count tracks unswept hits and must shrink to removal."
+  },
+  {
+    "path": "test/sections/T145-release-day-obligation.test.sh",
+    "category": "frozen-string",
+    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
+    "lines": [
+      {
+        "line": 29,
+        "sha256": "e4632f5d006ec14d0305540269f72d865aa220437383667d23e20a60802d45a4"
+      }
+    ]
   }
 ]
