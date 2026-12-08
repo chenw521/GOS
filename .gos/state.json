@@ -2,7 +2,7 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "SHIP",
+  "current_stage": "DONE",
   "completed_stages": [
     "INTENT",
     "THINK",
@@ -17,10 +17,11 @@
   },
   "approvals": {
     "THINK": "2026-12-08T03:12:59.585Z",
-    "PLAN": "2026-12-08T03:55:39.334Z"
+    "PLAN": "2026-12-08T03:55:39.334Z",
+    "ARCHIVE": "2026-12-08T06:33:57.475Z"
   },
-  "spec_path": ".gos/task/p23/spec.md",
-  "plan_path": ".gos/task/p23/plan.md",
+  "spec_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/spec.md",
+  "plan_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/plan.md",
   "project": true,
   "requirements": [
     {
@@ -172,7 +173,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
         "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
-        "artifact_path": ".gos/task/p23/evidence/t1-t144.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t1-t144.log",
         "replay": true
       }
     },
@@ -183,7 +184,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
         "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
-        "artifact_path": ".gos/task/p23/evidence/t2-t144.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t2-t144.log",
         "replay": true
       }
     },
@@ -194,7 +195,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/run-sections.sh\",\"T145\"]",
         "output_excerpt": "✓ W1 promote rc (exit 0)",
-        "artifact_path": ".gos/task/p23/evidence/t3-t145.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t3-t145.log",
         "replay": true
       }
     },
@@ -205,7 +206,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/run-sections.sh\",\"T77\"]",
         "output_excerpt": "✓ A1 seed with overwrite:true + neverOverwrite exits 0 (exit 0)",
-        "artifact_path": ".gos/task/p23/evidence/t4-t77.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t4-t77.log",
         "replay": true
       }
     },
@@ -216,7 +217,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/pack-check.sh\"]",
         "output_excerpt": "ok: require('./bin/gos.cjs') exits 0 with empty stdout (side-effect free)",
-        "artifact_path": ".gos/task/p23/evidence/t5-pack-check.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t5-pack-check.log",
         "replay": true
       }
     },
@@ -227,7 +228,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/workflow-lint.sh\"]",
         "output_excerpt": "workflow-lint: all checks passed",
-        "artifact_path": ".gos/task/p23/evidence/t6-workflow-lint.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t6-workflow-lint.log",
         "replay": true
       }
     },
@@ -238,7 +239,7 @@
       "evidence": {
         "command": "[\"bash\",\"test/run-sections.sh\",\"T146\"]",
         "output_excerpt": "--- T146 summary: 0 passed, 0 failed ---",
-        "artifact_path": ".gos/task/p23/evidence/t7-t146.log",
+        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t7-t146.log",
         "replay": true
       }
     }
@@ -434,15 +435,7 @@
     }
   },
   "changelog_user_summary": "Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload",
-  "checkpoints": [
-    {
-      "stage": "BUILD",
-      "unit": "all-waves (auto at commit)",
-      "done": "T1,T2,T4,T3,T5,T6,T8,T7,T9,T10,T11,T12",
-      "remaining": "",
-      "at": "2026-12-08T05:41:12.258Z"
-    }
-  ],
+  "checkpoints": [],
   "review_findings": [
     {
       "severity": "minor",
@@ -474,5 +467,6 @@
       "issue": "no concurrency test for the under-lock re-gate path (file changed while waiting for the changelog lock); the ladder reruns promoteGates on the re-read, covered only by serial tests",
       "status": "deferred"
     }
-  ]
+  ],
+  "completed_at": "2026-12-08T06:34:02.286Z"
 }
