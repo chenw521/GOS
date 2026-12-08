@@ -2,471 +2,161 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "DONE",
+  "current_stage": "PLAN",
   "completed_stages": [
     "INTENT",
-    "THINK",
-    "PLAN",
-    "BUILD",
-    "REVIEW",
-    "VERIFY"
+    "THINK"
   ],
   "intent": {
-    "summary": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus changelog-lock participation (4b55189d), explicit release-day lint rule so promoteUnreleased does not structurally fail same-day obligations (cc928b96), verify-and-prune the npm files concern (0c347a67).",
-    "confirmed": true
+    "summary": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; render layer only, CHANGELOG single-track contract untouched",
+    "confirmed": true,
+    "confirmation": {
+      "mode": "interactive",
+      "channel": "headless",
+      "ts": "2026-12-08T07:11:01.588Z"
+    }
   },
   "approvals": {
-    "THINK": "2026-12-08T03:12:59.585Z",
-    "PLAN": "2026-12-08T03:55:39.334Z",
-    "ARCHIVE": "2026-12-08T06:33:57.475Z"
+    "THINK": "2026-12-08T08:21:55.689Z"
   },
-  "spec_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/spec.md",
-  "plan_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/plan.md",
-  "project": true,
+  "spec_path": ".gos/task/57786cbb/spec.md",
+  "plan_path": ".gos/task/57786cbb/plan.md",
+  "project": false,
   "requirements": [
     {
       "id": "R-01",
-      "text": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus ...",
+      "text": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; re...",
       "phase": null,
       "level": 3
-    },
-    {
-      "id": "R-40",
-      "text": "gos changelog promote <tag>: state-free subcommand, full gate (semver, tag==pkg version, ordering, non-empty Unreleased, per-bullet validate, multi-section reject), --dry-run, locked write, idempotent",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-41",
-      "text": "Semver verdict lives once in changelog-core (anchored official grammar); promote command and release-validate.sh both consume it; golden tag cases pin accept/reject on both consumers",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-42",
-      "text": "Obligation predicate: noBaseText branch accepts a release-day record (newest section dated opts.today, >=1 entry, verdict quotes the date); git-shape newest-section leg demands bullet novelty vs base",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-43",
-      "text": "seed(): isFile gate, containment on every dest, exclusive-write create path (wx, EEXIST re-enters ladder, debris cleaned); reason set grows; brownfield five-state consumer migrates same batch",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-44",
-      "text": "files drops .opencode/plugins and explicit README.md; census flips plugins npm:false, README stays npm:true; main moves to bin/gos.cjs with require.main guard; concerns closeouts cite hash anchors",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-45",
-      "text": "Release template fills validate (pinned scoped npx --dry-run, env-indirected tag) and promote (contents:write, commit+push CHANGELOG.md, then GitHub Release); publish stays a stub",
-      "phase": "P23: release toolchain",
-      "status": "active"
-    },
-    {
-      "id": "R-46",
-      "text": "scripts/release-promote.sh becomes a pure delegation shell (exec node bin/gos.cjs changelog promote); .github/RELEASE.md corrects its script path and rewrites the promote section onto the subcommand",
-      "phase": "P23: release toolchain",
-      "status": "active"
     }
   ],
   "decisions": [
     {
-      "id": "D-154",
-      "title": "Release promote lands as a gos changelog promote subcommand on one node source",
-      "rationale": "Reuses changelog lock, resolver, promoteUnreleased; semver validation converges to one source, killing the comparator drift at changelog-core.cjs:289; wrapper deferred until proven needed",
-      "birth_phase": "P23: release toolchain",
+      "id": "D-159",
+      "title": "Notes render the manual top region; What's Changed comes from GitHub auto notes plus .github/release.yml grouping",
+      "rationale": "Renderer stays a network-free pure function over CHANGELOG; GitHub owns PR listing; layout mirrors ORCA (manual top, auto appended). User restructured the skeleton on 2026-12-08.",
+      "birth_phase": "init",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-08T02:45:09.569Z",
+      "born_at": "2026-12-08T07:31:44.679Z",
       "dig": {
-        "command": "grep -n \"Mirrors the comparator\" bin/lib/ops/changelog-core.cjs; grep -n acquireChangelogLock bin/lib/task/changelog.cjs | head -2",
-        "output_excerpt": "changelog-core.cjs:289: Mirrors the comparator in scripts/release-validate.sh - keep the two verdicts identical; changelog.cjs:99: clcore.acquireChangelogLock();",
-        "anchor": "bin/lib/ops/changelog-core.cjs:289"
+        "command": "webfetch docs.github.com rest/releases/releases + automatically-generated-release-notes (excerpts saved to task dig file)",
+        "output_excerpt": "If body is specified, the body will be pre-pended to the automatically generated notes. changelog.categories[*].title/labels with * catch-all.",
+        "anchor": ".gos/task/57786cbb/dig/d159-github-notes-api.md:15"
       },
-      "dug_at": "2026-12-08T02:45:09.569Z",
-      "dug_sha": "88512f70fc33ae3c631f7293c083a6eb191ca027fa0b2029a610fdb0b83cbe46"
+      "dug_at": "2026-12-08T07:31:44.679Z",
+      "dug_sha": "7b048c404509a2f8af3f775d70ed6f6badeb25749e6f8bb7e9602fe76c695ba2"
     },
     {
-      "id": "D-155",
-      "title": "Release-day obligation lives in the shared predicate via an opts today leg",
-      "rationale": "Sandbox run proves git-shape is cured by the b3421e2 version leg; noBaseText after promote is the only gap. Today arrives as an opts arg, keeping the no-clock contract; lint stays format-only",
-      "birth_phase": "P23: release toolchain",
+      "id": "D-160",
+      "title": "Headline drafting is an agent skill; --headline consumes the human pick; mechanical count draft is the fallback",
+      "rationale": "",
+      "birth_phase": "init",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-08T02:46:43.171Z",
+      "born_at": "2026-12-08T07:37:41.409Z",
       "dig": {
-        "command": "node -e batchAddsChangelogRecord over promoted text (3 shapes)",
-        "output_excerpt": "file-shape(noBaseText): {ok:false,reason:unreleased-nonempty}; git-shape base=pre-promote: {ok:true}; git-shape base=post-promote: {ok:false,reason:no-new-bullet}",
-        "anchor": "bin/lib/ops/changelog-core.cjs:413"
+        "ruling": "2026-12-08 user ruling in session: agent abstracts headline candidates from repo content and PR summaries with objective evidence, human selects; placement in the skills/ layer verified against the existing gos-* skill family (ls skills/) and gos's no-model-dependency CLI philosophy"
       },
-      "dug_at": "2026-12-08T02:46:43.171Z",
-      "dug_sha": "6a909a03f377ecda5b5c8730d9929d67b40168938b4945d570bdc5cd7b4930d5"
+      "dug_at": "2026-12-08T07:37:41.409Z",
+      "dug_sha": "e283e2b48ac86e886637a161258276fc1dce2bcfb12743881ab34a1f399e25d9"
     },
     {
-      "id": "D-156",
-      "title": "seed() TOCTOU hardening: isFile gate plus exclusive-write create path",
-      "rationale": "Sandbox runs prove the create window silently overwrites third-party content and symlinks are silently followed. New fsio primitive writeExclusiveText (wx, fsync; EEXIST falls to the conflict ladder)",
-      "birth_phase": "P23: release toolchain",
+      "id": "D-161",
+      "title": "Layout: star Highlights curated; banknote Other changes with caterpillar Bug fixes and toolbox Enhancements sub-groups",
+      "rationale": "Post-red-team: picks repeat in full lists; empty sub-group omits; non-verb bullets fall verbatim under Enhancements; prev-link optional --prev-url-prefix",
+      "birth_phase": "init",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-08T02:50:15.492Z",
+      "born_at": "2026-12-08T07:54:27.258Z",
       "dig": {
-        "command": "monkey-patched writeAtomicText creating dest inside the seed window; symlink dest seed",
-        "output_excerpt": "verdict reported created while dest carried THIRD-PARTY-LIVE-CONTENT; symlink dest skipped conflict-kept only because contents differed",
-        "anchor": "bin/lib/ops/gitseed.cjs:276"
+        "ruling": "2026-12-08 user ruling in session after reviewing the option-A sample render of the 62 real [Unreleased] entries (evidence copy at .gos/task/57786cbb/dig/ga2a-sample-render.md): verb heads kept in bullets, emoji live on headings only, curated Highlights plus full inventories; Fix verbs land under Bug fixes, every other verb under Enhancements; D/R trace refs stripped by default, (#N) issue refs kept"
       },
-      "dug_at": "2026-12-08T02:50:15.492Z",
-      "dug_sha": "0e2d1d66e3049e84676f4917e206d98ca8c11f146c7cbd5021b343903ef53597"
+      "dug_at": "2026-12-08T07:54:27.258Z",
+      "dug_sha": "0512f9f03200a32ccf8d8d2d694e57e1911653ed9aff4351bda55ce29038923a"
     },
     {
-      "id": "D-157",
-      "title": "npm files prunes .opencode/plugins and explicit README.md; main moves to bin/gos.cjs",
-      "rationale": "plugins has no npm consumption path (host cannot discover node_modules paths; clones load it from the tree); npm includes README automatically. files, census and main migrate in one batch",
-      "birth_phase": "P23: release toolchain",
+      "id": "D-162",
+      "title": "Highlights picks come from the skill flow via --highlights unique-substring matching; the section is omitted when empty",
+      "rationale": "Same human-review channel as the headline skill pass; substring match runs on ref-stripped bullet text, ambiguity or zero hits fail closed naming the candidates. User ruling 2026-12-08.",
+      "birth_phase": "init",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-08T02:52:53.353Z",
+      "born_at": "2026-12-08T07:56:52.460Z",
       "dig": {
-        "command": "grep -n \"opencode/plugins\\|README.md\" package.json; grep -rn .opencode/plugins bin/ --include=*.cjs",
-        "output_excerpt": "package.json:11 main points at .opencode/plugins/gos.js; zero code references outside setup.cjs; host-discovery path absent for node_modules installs",
-        "anchor": "package.json:11"
+        "command": "sample render over 62 real [Unreleased] entries in session",
+        "output_excerpt": "58 Add bullets form a wall; curated highlights need a strict matching contract to stay deterministic",
+        "anchor": ".gos/task/57786cbb/dig/ga2a-sample-render.md:4"
       },
-      "dug_at": "2026-12-08T02:52:53.353Z",
-      "dug_sha": "8b28d68eb48787580fb74ee08881105fae2faae40689e37639758c27e8c1dd6c"
+      "dug_at": "2026-12-08T07:56:52.460Z",
+      "dug_sha": "65a17e8e6d7a6105b60b4e0bd374098419575ab64a7da292b8832d2f9612306f"
     },
     {
-      "id": "D-158",
-      "title": "The release template fills validate and promote via the promote subcommand; publish stays a stub",
-      "rationale": "scripts/ never ships to user repos so CI gates can only arrive through npx gos; promote carries its own precondition gate reusable as --dry-run. Publish build chains and tokens are user-repo facts",
-      "birth_phase": "P23: release toolchain",
+      "id": "D-163",
+      "title": "Headline is a skill-drafted descriptive summary of the version; count drafts retire; absent flag omits the block",
+      "rationale": "Counts stop being a headline once the skill flow exists; no mechanical fake prose either, so with no picked headline the body starts at Highlights. User ruling 2026-12-08.",
+      "birth_phase": "init",
       "status": "open",
       "anchor": null,
       "covered": false,
       "covered_by": null,
-      "born_at": "2026-12-08T02:55:30.407Z",
+      "born_at": "2026-12-08T07:57:02.088Z",
       "dig": {
-        "command": "cat templates/git/node/release.yml.tpl; grep -n scripts package.json",
-        "output_excerpt": "all three jobs are TODO echo placeholders; scripts/ absent from npm files so release-validate.sh is unreachable in user-repo CI",
-        "anchor": "templates/git/node/release.yml.tpl:28"
+        "ruling": "2026-12-08 user ruling in session: no count title, headline must describe what kind of new version this is based on the full three-group content"
       },
-      "dug_at": "2026-12-08T02:55:30.407Z",
-      "dug_sha": "e970112da09c53a0d56b2a008e9ecbf8dbd8ce78b0ffb08938d1b2f554e3fd29"
+      "dug_at": "2026-12-08T07:57:02.088Z",
+      "dug_sha": "a7978e44e25c5e4096b227ab11ab9c3882139f98439400c51443b0e0fd790aa8"
+    },
+    {
+      "id": "D-164",
+      "title": "Notes gates fail closed with named reasons over section shape only, never entry or package checks",
+      "rationale": "A render in the release chain must never feed gh an empty or partial body; promote-style named deaths keep failures uniform; entry validation is lint's job, version matching is promote's.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-08T07:58:27.710Z",
+      "dig": {
+        "command": "grep promote ladder reasons in bin/lib/task/changelog.cjs",
+        "output_excerpt": "changelog-missing / no-header / no-unreleased / multi-unreleased / invalid-tag / nothing-to-release / invalid-entry / package-version-mismatch / version-rollback / already-promoted",
+        "anchor": "bin/lib/task/changelog.cjs:34"
+      },
+      "dug_at": "2026-12-08T07:58:27.710Z",
+      "dug_sha": "c6056e3eaaf08c93026ff8fae84a524d542e7e46fd170417efd92b5b2d9fe01a"
+    },
+    {
+      "id": "D-165",
+      "title": "Notes go to stdout; workflows add --generate-notes; the pin rides the release carrying notes; .github/release.yml seeds",
+      "rationale": "Every consumer lives in a shell that redirects; pin discipline demands the pinned version already exist, so the bump lands with the release commit; the notes config seeds bootstrap-if-missing.",
+      "birth_phase": "init",
+      "status": "open",
+      "anchor": null,
+      "covered": false,
+      "covered_by": null,
+      "born_at": "2026-12-08T08:00:43.945Z",
+      "dig": {
+        "command": "grep seed manifest + pin comment",
+        "output_excerpt": ".github/workflows/release.yml: node/release.yml.tpl (target-to-master seed map); Pin the gos version so CI runs the same CLI as local development; bump this pin whenever you upgrade gos.",
+        "anchor": "bin/lib/ops/gitseed.cjs:32"
+      },
+      "dug_at": "2026-12-08T08:00:43.945Z",
+      "dug_sha": "2a46c645793758ac4ebc3727c120d3afbbb6799644f12844da8c0d68c10b3dae"
     }
   ],
-  "observable_truths": [
-    {
-      "id": "T1",
-      "description": "gos changelog promote --dry-run verifies the full gate read-only; every failure exits non-zero with its named English reason and CHANGELOG.md is untouched",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
-        "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t1-t144.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T2",
-      "description": "a real promote writes the canonical section (v stripped, stamps stripped) under the changelog lock; re-running reads already-promoted and exits 0",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T144\"]",
-        "output_excerpt": "✓ G1 changelog-missing rc (exit 1)",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t2-t144.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T3",
-      "description": "after a promote, the same-day non-git obligation run of gos gate all and the archive ship ritual passes — unreleased-nonempty no longer fires while the newest section is dated today",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T145\"]",
-        "output_excerpt": "✓ W1 promote rc (exit 0)",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t3-t145.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T4",
-      "description": "a third-party file appearing inside the seed create window goes down the EEXIST conflict ladder and a symlink dest is skipped with a named reason, never followed or escaping root",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T77\"]",
-        "output_excerpt": "✓ A1 seed with overwrite:true + neverOverwrite exits 0 (exit 0)",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t4-t77.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T5",
-      "description": "npm pack manifest carries no .opencode/plugins and require('@chenw521/gos') resolves bin/gos.cjs with zero side effects; pack-check is green",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/pack-check.sh\"]",
-        "output_excerpt": "ok: require('./bin/gos.cjs') exits 0 with empty stdout (side-effect free)",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t5-pack-check.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T6",
-      "description": "the rendered release template lints with the pinned scoped dry-run validate job, the contents:write commit-back promote job, and the stubbed publish job",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/workflow-lint.sh\"]",
-        "output_excerpt": "workflow-lint: all checks passed",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t6-workflow-lint.log",
-        "replay": true
-      }
-    },
-    {
-      "id": "T7",
-      "description": "release-validate.sh and the changelog-core grammar return identical verdicts on the golden tag cases",
-      "verified": true,
-      "evidence": {
-        "command": "[\"bash\",\"test/run-sections.sh\",\"T146\"]",
-        "output_excerpt": "--- T146 summary: 0 passed, 0 failed ---",
-        "artifact_path": ".gos/archive/2026-12-08-publicize-phase-p23-gate-the-release-path-before-p/task/p23/evidence/t7-t146.log",
-        "replay": true
-      }
-    }
-  ],
-  "gaps": [
-    {
-      "id": "G-1796707417083",
-      "type": "major",
-      "description": "Fluid back to PLAN: discovered during PLAN",
-      "status": "open"
-    }
-  ],
-  "phase_name": "P23: release toolchain",
-  "task_head": "dc85cea4d1e76aa8507e098560d2fb508f353443",
-  "task_head_history": [
-    {
-      "sha": "dc85cea4d1e76aa8507e098560d2fb508f353443",
-      "at": "2026-12-08T02:39:16.937Z",
-      "what": "claim"
-    }
-  ],
-  "spec_gate_version": 3,
-  "spec_sha256": "76ade7e154dd388a26694d9c74be50f2b7c602d8a69827fc5f64dc974bcd23a8",
-  "dig_closure_frozen_at": "2026-12-08T03:13:25.302Z",
-  "plan_snapshot": {
-    "tasks": [
-      {
-        "id": "T1",
-        "covers": [
-          "D-156",
-          "R-43"
-        ],
-        "files": [
-          "bin/lib/core/fsio.cjs"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T2",
-        "covers": [
-          "D-154",
-          "R-41"
-        ],
-        "files": [
-          "bin/lib/ops/changelog-core.cjs",
-          "test/sections/T53-changelog-core.test.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T4",
-        "covers": [
-          "D-157",
-          "R-44"
-        ],
-        "files": [
-          "package.json",
-          "census.json",
-          "bin/gos.cjs",
-          "test/pack-check.sh"
-        ],
-        "wave": 1
-      },
-      {
-        "id": "T3",
-        "covers": [
-          "D-155",
-          "R-42"
-        ],
-        "files": [
-          "bin/lib/ops/changelog-core.cjs",
-          "test/sections/T53-changelog-core.test.sh",
-          "test/sections/T109-changelog-structural.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T5",
-        "covers": [
-          "D-156",
-          "R-43"
-        ],
-        "files": [
-          "bin/lib/ops/gitseed.cjs",
-          "bin/lib/ops/brownfield.cjs",
-          "test/sections/T77-gitseed-neveroverwrite.test.sh",
-          "test/sections/T56-init-git.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T6",
-        "covers": [
-          "D-154",
-          "R-40"
-        ],
-        "files": [
-          "bin/lib/task/changelog.cjs",
-          "bin/lib/nav/registry-consts.cjs",
-          "bin/lib/core/state.cjs",
-          "test/sections/T144-changelog-promote.test.sh",
-          "test/sections/T46-module-structure.test.sh",
-          ".gos/ai-trace-whitelist.json",
-          ".gos/codebase/edge-baseline.json",
-          ".gos/codebase/network.md"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T8",
-        "covers": [
-          "D-154",
-          "R-41"
-        ],
-        "files": [
-          "scripts/release-validate.sh",
-          "test/sections/T146-semver-cross-exam.test.sh"
-        ],
-        "wave": 2
-      },
-      {
-        "id": "T7",
-        "covers": [
-          "D-155",
-          "R-42"
-        ],
-        "files": [
-          "bin/lib/ops/gate.cjs",
-          "bin/lib/task/archive.cjs"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T9",
-        "covers": [
-          "D-158",
-          "R-45"
-        ],
-        "files": [
-          "templates/git/node/release.yml.tpl",
-          "test/workflow-lint.sh"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T10",
-        "covers": [
-          "D-154",
-          "R-46"
-        ],
-        "files": [
-          "scripts/release-promote.sh",
-          ".github/RELEASE.md"
-        ],
-        "wave": 3
-      },
-      {
-        "id": "T11",
-        "covers": [
-          "D-155",
-          "R-40",
-          "R-01"
-        ],
-        "files": [
-          "test/sections/T145-release-day-obligation.test.sh"
-        ],
-        "wave": 4
-      },
-      {
-        "id": "T12",
-        "covers": [
-          "R-01",
-          "R-42",
-          "R-43",
-          "R-44",
-          "R-46"
-        ],
-        "files": [],
-        "wave": 4
-      }
-    ],
-    "audit": [
-      {
-        "at": "2026-12-08T05:24:07.208Z",
-        "what": "snapshot-force"
-      }
-    ],
-    "meta": {
-      "waveValidation": {
-        "ok": true,
-        "waves": 4
-      }
-    }
-  },
-  "changelog_user_summary": "Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload",
-  "checkpoints": [],
-  "review_findings": [
-    {
-      "severity": "minor",
-      "issue": "promote ordering compares only versions[0]; a hand-shuffled CHANGELOG (newest section not first) can re-promote a duplicate tag — validateStructure/lint catch it after the fact",
-      "status": "deferred"
-    },
-    {
-      "severity": "minor",
-      "issue": "seed containment walk and the exclusive write are separate moments; a parent dir swapped to an outward symlink in between still escapes (named residual window per the D-156 contract text)",
-      "status": "deferred"
-    },
-    {
-      "severity": "minor",
-      "issue": "today leg is reachable only on the file-shape fallback; the git-tree ship ritual rides the base-snapshot path where recycled bullets are already rejected by bullet novelty — same-day semantics intentionally not widened there",
-      "status": "deferred"
-    },
-    {
-      "severity": "minor",
-      "issue": "promoteUnreleased rewrites the file with LF joins; a CRLF CHANGELOG.md is silently normalized on first promote (pre-existing behavior, not introduced by this batch)",
-      "status": "deferred"
-    },
-    {
-      "severity": "minor",
-      "issue": "brownfield BF_SKIP_IRREGULAR branch renders identically to the catch-all; the enumeration is a zero-behavior documentation piece",
-      "status": "deferred"
-    },
-    {
-      "severity": "minor",
-      "issue": "no concurrency test for the under-lock re-gate path (file changed while waiting for the changelog lock); the ladder reruns promoteGates on the re-read, covered only by serial tests",
-      "status": "deferred"
-    }
-  ],
-  "completed_at": "2026-12-08T06:34:02.286Z"
+  "observable_truths": [],
+  "gaps": [],
+  "activation_source": "headless",
+  "task_head": "57786cbb5506f089040e57853637b83322a0771f",
+  "spec_gate_version": 2,
+  "spec_sha256": "c3f4398a1ce108ad0112e67327049861f61b97d6d7f1091a1011bc14f04a55c2",
+  "dig_closure_frozen_at": "2026-12-08T08:22:47.183Z"
 }
