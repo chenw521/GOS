@@ -443,11 +443,40 @@ check('Z1', () => {
   const bad = collectedErrors.filter((m) => /[\u4e00-\u9fff]/.test(m));
   return bad.length === 0 ? true : `CJK in error messages: ${JSON.stringify(bad.slice(0, 3))}`;
 });
+
+// --- O: ordering golden cases — build metadata never affects precedence ----
+// Official semver precedence ignores +build; the promote gate ranks strictly
+// above the newest section, so an older tag must stay rejected even when the
+// newest heading carries build metadata.
+
+const orderDoc = (newest) => `# Changelog
+
+## [Unreleased]
+
+- Add x (D-1) [2026-12-08]
+
+## [${newest}] - 2026-12-01
+
+- Add y (D-1)
+`;
+const orderVerdict = (tag, newest) => {
+  const r = core.promoteUnreleased(orderDoc(newest), tag);
+  return r.ok ? 'ACCEPT' : `REJECT ${r.reason}`;
+};
+
+check('O0', () => orderVerdict('1.0.1', '1.2.3+build.5') === 'REJECT version-rollback' ? true : orderVerdict('1.0.1', '1.2.3+build.5'));
+check('O1', () => orderVerdict('1.2.4', '1.2.3+build.5') === 'ACCEPT' ? true : orderVerdict('1.2.4', '1.2.3+build.5'));
+check('O2', () => orderVerdict('1.2.3', '1.2.3+build.5') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3', '1.2.3+build.5'));
+check('O3', () => orderVerdict('1.3.0', '1.2.3+build.5') === 'ACCEPT' ? true : orderVerdict('1.3.0', '1.2.3+build.5'));
+check('O4', () => orderVerdict('1.2.3-alpha', '1.2.3') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3-alpha', '1.2.3'));
+check('O5', () => orderVerdict('1.2.3-beta.2', '1.2.3-beta.11') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3-beta.2', '1.2.3-beta.11'));
+check('O6', () => orderVerdict('2.0.0', '1.9.9') === 'ACCEPT' ? true : orderVerdict('2.0.0', '1.9.9'));
+check('O7', () => orderVerdict('1.2.3', '1.2.3') === 'REJECT version-rollback' ? true : orderVerdict('1.2.3', '1.2.3'));
 EOF
 
 set +e; HOUT="$(node harness.cjs 2>&1)"; HRC=$?; set -e
 
-ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 D0 D1 D2 D3 D4 D5 D6 D7 Z1"
+ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 D0 D1 D2 D3 D4 D5 D6 D7 O0 O1 O2 O3 O4 O5 O6 O7 Z1"
 for c in $ALL_CASES; do
   assert_contains "case $c" "CASE $c: OK" "$HOUT"
 done

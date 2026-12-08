@@ -13,6 +13,27 @@
 # asserting script verdict == grammar verdict and printing a verdict table.
 T146_DIR=""
 
+# --- self-bootstrap: allow direct `bash test/sections/T146-*.test.sh` runs ---
+T146_SELF=0
+if [ -z "${GOS_ROOT:-}" ]; then
+  T146_SELF=1
+  GOS_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+  TESTBASE="$(mktemp -d "$GOS_ROOT/test-sections-base-XXXXXX")"
+  export GOS_ROOT TESTBASE
+  PASS=0; FAIL=0
+  assert_exit() {
+    local label="$1" expected="$2" actual="$3"
+    if [ -n "${actual:-}" ] && [ "$actual" = "$expected" ]; then echo "  ✓ $label (exit $actual)"; PASS=$((PASS+1))
+    else echo "  ✗ $label (expected exit $expected, got '${actual:-<none>}')"; FAIL=$((FAIL+1)); fi
+  }
+  assert_contains() {
+    local label="$1" expected="$2" actual="$3"
+    if [ -z "$expected" ]; then echo "  ✗ $label (empty pattern always matches)"; FAIL=$((FAIL+1))
+    elif echo "$actual" | grep -q "$expected"; then echo "  ✓ $label"; PASS=$((PASS+1))
+    else echo "  ✗ $label (expected: '$expected')"; echo "    actual: ${actual:0:160}"; FAIL=$((FAIL+1)); fi
+  }
+fi
+
 t146_setup() {
   T146_DIR="$TESTBASE/test-$(date +%s)-$RANDOM-t146"
   mkdir -p "$T146_DIR/release-root" && cd "$T146_DIR" || exit 1
@@ -22,7 +43,7 @@ t146_teardown() { cd "$TESTBASE" >/dev/null 2>&1; rm -rf "$T146_DIR"; }
 t146_setup
 trap 't146_teardown' EXIT
 PASS=0; FAIL=0
-echo "--- T146: semver cross-exam, release script vs grammar function (D-154/R-41) ---"
+echo "--- T146: semver cross-exam, release script vs grammar function ---"
 export T146_RELEASE_ROOT="$T146_DIR/release-root"
 
 cat > harness.cjs <<'EOF'
@@ -99,4 +120,7 @@ done
 
 HFAILS="$(printf '%s\n' "$HOUT" | grep -c ': FAIL' || true)"
 echo "--- T146 summary: $PASS passed, $FAIL failed ---"
+if [ "$T146_SELF" = "1" ]; then
+  rm -rf "$TESTBASE"
+fi
 [ "$FAIL" -eq 0 ] && [ "$HFAILS" -eq 0 ] && [ "$HRC" -eq 0 ] && [ -n "$HOUT" ]

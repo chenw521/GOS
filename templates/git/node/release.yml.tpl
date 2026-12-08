@@ -43,6 +43,11 @@ jobs:
       contents: write
     env:
       GOS_RELEASE_TAG: ${{ inputs.tag }}
+    # Cancellation after the promote commit but before publish leaves the
+    # CHANGELOG promoted and the tarball unpublished: re-dispatching the same
+    # tag then fails version-rollback (the section already exists). Finish
+    # that release by hand — publish, and create the GitHub Release from the
+    # committed section — or revert the promote commit first.
     steps:
       - uses: actions/checkout@v5
       - name: Promote [Unreleased] into the version section
@@ -51,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${GOS_RELEASE_TAG#v}"; tag="${tag#V}"
+          tag="${GOS_RELEASE_TAG#v}"
           vtag="v$tag"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -60,7 +65,11 @@ jobs:
           git push
           awk -v h="## [$tag]" 'index($0, h) == 1 {sec = 1; next} sec && /^## / {exit} sec {print}' \
             CHANGELOG.md > release-notes.md
-          gh release create "$vtag" --target "$GITHUB_SHA" --title "$vtag" \
+          # The release tag must point at the promote commit (the tree that
+          # carries the promoted CHANGELOG), not the checkout SHA.
+          promoted_sha="$(git rev-parse HEAD)"
+          [ -s release-notes.md ] || { echo "release notes extraction came up empty — no '## [$tag]' section in CHANGELOG.md"; exit 1; }
+          gh release create "$vtag" --target "$promoted_sha" --title "$vtag" \
             --notes-file release-notes.md
 
   publish:

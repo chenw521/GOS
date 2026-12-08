@@ -226,7 +226,7 @@ function cmdChangelogLint() {
 // process cwd). Success returns the parsed document plus the promoted text
 // computed by the ordering probe — the real promote writes exactly that text
 // under the lock.
-const UNRELEASED_HEADING_RE = /^##\s*\[\s*Unreleased\s*\]/i;
+
 const PROMOTE_USAGE = 'gos changelog promote <tag> [--dry-run]';
 
 function parsePromoteArgs(rest) {
@@ -254,7 +254,7 @@ function promoteGates(text, tag, canonicalTag) {
   if (!parsed.hasUnreleasedHeading) {
     core.die("changelog promote: no-unreleased — CHANGELOG.md has no '## [Unreleased]' section — nothing accumulates without it");
   }
-  const unreleasedHeadings = text.split(/\r?\n/).filter((l) => UNRELEASED_HEADING_RE.test(l)).length;
+  const unreleasedHeadings = text.split(/\r?\n/).filter((l) => clcore.UNRELEASED_RE.test(l)).length;
   if (unreleasedHeadings > 1) {
     core.die(`changelog promote: multi-unreleased — ${unreleasedHeadings} '## [Unreleased]' headings found (exactly one allowed) — merge them first`);
   }

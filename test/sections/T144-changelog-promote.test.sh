@@ -15,6 +15,36 @@
 # case doubles as the state-free-dispatch proof.
 T144_DIR=""
 
+# --- self-bootstrap: allow direct `bash test/sections/T144-*.test.sh` runs ---
+T144_SELF=0
+if [ -z "${GOS:-}" ]; then
+  T144_SELF=1
+  GOS_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+  GOS="$GOS_ROOT/bin/gos.cjs"
+  TESTBASE="$(mktemp -d "$GOS_ROOT/test-sections-base-XXXXXX")"
+  export GOS GOS_ROOT TESTBASE
+  export HOME="$TESTBASE/home"; mkdir -p "$HOME"
+  export GIT_AUTHOR_NAME="gos-test" GIT_AUTHOR_EMAIL="gos-test@test.invalid"
+  export GIT_COMMITTER_NAME="gos-test" GIT_COMMITTER_EMAIL="gos-test@test.invalid"
+  export GOS_HEADLESS=1 GOS_LANG=en
+  assert_exit() {
+    local label="$1" expected="$2" actual="$3"
+    if [ -n "${actual:-}" ] && [ "$actual" = "$expected" ]; then echo "  ✓ $label (exit $actual)"; PASS=$((PASS+1))
+    else echo "  ✗ $label (expected exit $expected, got '${actual:-<none>}')"; FAIL=$((FAIL+1)); fi
+  }
+  assert_contains() {
+    local label="$1" expected="$2" actual="$3"
+    if [ -z "$expected" ]; then echo "  ✗ $label (empty pattern always matches)"; FAIL=$((FAIL+1))
+    elif echo "$actual" | grep -q "$expected"; then echo "  ✓ $label"; PASS=$((PASS+1))
+    else echo "  ✗ $label (expected: '$expected')"; echo "    actual: ${actual:0:160}"; FAIL=$((FAIL+1)); fi
+  }
+  assert_eq() {
+    local label="$1" expected="$2" actual="$3"
+    if [ "$expected" = "$actual" ]; then echo "  ✓ $label"; PASS=$((PASS+1))
+    else echo "  ✗ $label (expected: '$expected', got: '$actual')"; FAIL=$((FAIL+1)); fi
+  }
+fi
+
 t144_new() {
   T144_DIR="$TESTBASE/test-$(date +%s)-$RANDOM-t144"
   mkdir -p "$T144_DIR" && cd "$T144_DIR" || exit 1
@@ -209,4 +239,7 @@ assert_contains "A4 dispatch usage mentions promote" "gos changelog promote <tag
 t144_teardown
 
 echo "--- T144 summary: $PASS passed, $FAIL failed ---"
+if [ "$T144_SELF" = "1" ]; then
+  rm -rf "$TESTBASE"
+fi
 [ "$FAIL" -eq 0 ]

@@ -50,7 +50,7 @@ if [ -z "$tag" ] || [ "$tag" = "--dry-run" ]; then usage; exit 2; fi
 if ! node -e 'process.exit(require(process.argv[1]).isOfficialSemver(process.argv[2]) ? 0 : 1)' "$CORE" "$tag"; then
   fail "semver: '$tag' is not a valid semver tag (expected vX.Y.Z with optional prerelease/build)"
 fi
-stripped="${tag#v}"; stripped="${stripped#V}"
+stripped="${tag#v}"
 echo "ok semver: '$tag' -> '$stripped'"
 
 # --- 2. tag must equal package.json version ---

@@ -362,5 +362,37 @@
       "remaining": "",
       "at": "2026-12-08T05:41:12.258Z"
     }
+  ],
+  "review_findings": [
+    {
+      "severity": "minor",
+      "issue": "promote ordering compares only versions[0]; a hand-shuffled CHANGELOG (newest section not first) can re-promote a duplicate tag — validateStructure/lint catch it after the fact",
+      "status": "deferred"
+    },
+    {
+      "severity": "minor",
+      "issue": "seed containment walk and the exclusive write are separate moments; a parent dir swapped to an outward symlink in between still escapes (named residual window per the D-156 contract text)",
+      "status": "deferred"
+    },
+    {
+      "severity": "minor",
+      "issue": "today leg is reachable only on the file-shape fallback; the git-tree ship ritual rides the base-snapshot path where recycled bullets are already rejected by bullet novelty — same-day semantics intentionally not widened there",
+      "status": "deferred"
+    },
+    {
+      "severity": "minor",
+      "issue": "promoteUnreleased rewrites the file with LF joins; a CRLF CHANGELOG.md is silently normalized on first promote (pre-existing behavior, not introduced by this batch)",
+      "status": "deferred"
+    },
+    {
+      "severity": "minor",
+      "issue": "brownfield BF_SKIP_IRREGULAR branch renders identically to the catch-all; the enumeration is a zero-behavior documentation piece",
+      "status": "deferred"
+    },
+    {
+      "severity": "minor",
+      "issue": "no concurrency test for the under-lock re-gate path (file changed while waiting for the changelog lock); the ladder reruns promoteGates on the re-read, covered only by serial tests",
+      "status": "deferred"
+    }
   ]
 }

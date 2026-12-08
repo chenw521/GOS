@@ -284,11 +284,14 @@ function validateStructure(text) {
 // Returns <0 when a sorts before (older than) b.
 function compareTag(a, b) {
   // Semver-aware: numeric triple first, then prerelease precedence (absence
-  // ranks higher; numeric identifiers rank below alphanumeric). Non-semver
-  // strings fall back to per-segment comparison. Mirrors the comparator in
-  // scripts/release-validate.sh — keep the two verdicts identical.
+  // ranks higher; numeric identifiers rank below alphanumeric). Build
+  // metadata is stripped before parsing — official precedence ignores it, so
+  // `1.0.1` ranks below `1.2.3+build.5` instead of leaking into the
+  // per-segment raw fallback through the `+`. Non-semver strings fall back
+  // to per-segment comparison. The promote gate is this function's sole
+  // consumer; release-validate.sh carries its own independent ordering cmp.
   const parse = (t) => {
-    const s = String(t).replace(/^v/i, '').trim();
+    const s = String(t).replace(/^v/i, '').trim().split('+')[0];
     const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(s);
     return m ? { core: [+m[1], +m[2], +m[3]], pre: m[4] ? m[4].split('.') : [], semver: true }
              : { raw: s.split('.'), semver: false };
@@ -688,6 +691,7 @@ function releaseChangelogLock() {
 
 module.exports = {
   CATEGORY_VERBS,
+  UNRELEASED_RE,
   parseChangelog,
   validateEntry,
   validateStructure,
