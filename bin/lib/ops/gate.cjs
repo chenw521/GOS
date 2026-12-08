@@ -799,13 +799,13 @@ function changelogObligationLeg(ctx = {}) {
       return { failures, lines };
     }
     if (refsDegraded) say('⚠ changelog obligation: refs filter degraded (no task ids)');
-    const v = clcore.batchAddsChangelogRecord(headText, null, refsOpts);
+    const v = clcore.batchAddsChangelogRecord(headText, null, { ...refsOpts, today: clcore.utcToday() });
     if (v.ok) {
       say('✓ changelog obligation: [Unreleased] holds a bullet (file-shape fallback, non-git tree)');
       return { failures, lines };
     }
     failures.push(core.gateFail('changelog-obligation', {
-      verdict: `no changelog record (${v.reason}) — non-git tree, CHANGELOG.md [Unreleased] must hold a bullet`,
+      verdict: `no changelog record (${v.reason}) — non-git tree, CHANGELOG.md [Unreleased] must hold a bullet or the newest section must be dated today${v.sectionDate ? ` (section date seen: ${v.sectionDate})` : ''}`,
       evidence: [v.reason],
       fix: core.gateCmd('node bin/gos.cjs changelog add') + ' — write the batch record into CHANGELOG.md [Unreleased]',
     }));
