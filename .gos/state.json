@@ -2,7 +2,7 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "SHIP",
+  "current_stage": "DONE",
   "completed_stages": [
     "INTENT",
     "THINK",
@@ -17,7 +17,8 @@
   },
   "approvals": {
     "THINK": "2026-12-02T08:42:28.941Z",
-    "PLAN": "2026-12-04T03:46:03.829Z"
+    "PLAN": "2026-12-04T03:46:03.829Z",
+    "ARCHIVE": "2026-12-08T01:20:11.357Z"
   },
   "spec_path": null,
   "plan_path": null,
@@ -789,36 +790,7 @@
       "test/sections/T17-semantic-engine.test.sh"
     ]
   },
-  "checkpoints": [
-    {
-      "stage": "BUILD",
-      "unit": "wave",
-      "done": "3",
-      "remaining": "2",
-      "at": "2026-12-07T07:28:30.474Z"
-    },
-    {
-      "stage": "BUILD",
-      "unit": "wave",
-      "done": "4",
-      "remaining": "1",
-      "at": "2026-12-07T09:28:29.293Z"
-    },
-    {
-      "stage": "BUILD",
-      "unit": "wave",
-      "done": "5",
-      "remaining": "0",
-      "at": "2026-12-07T10:05:38.335Z"
-    },
-    {
-      "stage": "BUILD",
-      "unit": "all-waves (auto at commit)",
-      "done": "T1,T2,T3,T4,T5,T6,T7,T19,T8,T9,T10,T11,T12,T13,T14,T20,T15,T16,T17,T18",
-      "remaining": "",
-      "at": "2026-12-07T10:05:44.197Z"
-    }
-  ],
+  "checkpoints": [],
   "review_findings": [
     {
       "severity": "minor",
@@ -880,5 +852,6 @@
       "status": "logged",
       "file": "skills/gos-build/prompts/implementer.md"
     }
-  ]
+  ],
+  "completed_at": "2026-12-08T01:20:21.014Z"
 }
