@@ -39,8 +39,8 @@
     },
     ".opencode/plugins": {
       "git": true,
-      "npm": true,
-      "note": "plugin entry point is shipped (files array)"
+      "npm": false,
+      "note": "host plugin entry, loaded by the opencode host from a repo clone; not in the npm tarball (npm consumers get main -> bin/gos.cjs)"
     },
     ".opencode": {
       "git": true,
@@ -50,7 +50,7 @@
     "README.md": {
       "git": true,
       "npm": true,
-      "note": "npm README auto-include"
+      "note": "auto-included by the npm README* rule (explicit files entry removed as redundant; verified in pack)"
     },
     "README.zh-CN.md": {
       "git": true,

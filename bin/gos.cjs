@@ -296,4 +296,8 @@ function main() {
 
 // D-01b: exit guard — every Fix line must match this whitelist or be suppressed (fail-closed, exit 2).
 
-main();
+// CLI dispatch runs only on direct execution; require() resolves the module
+// with zero side effects (no stdout, no locks, no state access).
+if (require.main === module) {
+  main();
+}

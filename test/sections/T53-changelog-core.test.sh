@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gos-map:fn bin/lib/ops/changelog-core.cjs#fn:parseChangelog bin/lib/ops/changelog-core.cjs#fn:validateEntry bin/lib/ops/changelog-core.cjs#fn:validateStructure bin/lib/ops/changelog-core.cjs#fn:promoteUnreleased
+# gos-map:fn bin/lib/ops/changelog-core.cjs#fn:parseChangelog bin/lib/ops/changelog-core.cjs#fn:validateEntry bin/lib/ops/changelog-core.cjs#fn:validateStructure bin/lib/ops/changelog-core.cjs#fn:promoteUnreleased bin/lib/ops/changelog-core.cjs#fn:isOfficialSemver
 # changelog single-source validator core.
 # Pure-module section: drives bin/lib/ops/changelog-core.cjs directly, no CLI and
 # no task state. The add-generator and lint shell assert same-source
@@ -275,6 +275,49 @@ check('M1', () => {
 
 check('M2', () => /^\d{4}-\d{2}-\d{2}$/.test(core.utcToday()) ? true : `bad utcToday: ${core.utcToday()}`);
 
+// --- S: isOfficialSemver (official semver grammar verdict) -------------------
+
+check('S0', () => {
+  const accept = ['1.2.3', 'v1.2.3', '0.0.0', '10.20.30'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `valid tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S1', () => {
+  const accept = ['1.0.0-alpha', '1.2.3-alpha.1', '1.2.3-0.3.7', '1.2.3-x.7.z.92'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `prerelease tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S2', () => {
+  const accept = ['1.2.3+build.5', '1.2.3+20130313144700', '1.2.3-rc.1+build.5'];
+  const bad = accept.filter((t) => !core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `build-metadata tags rejected: ${JSON.stringify(bad)}`;
+});
+
+check('S3', () => {
+  const reject = ['v1.02.3', '1.2.03', '01.2.3', '1.02.3-alpha', '1.2.3-01'];
+  const bad = reject.filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `leading-zero tags accepted: ${JSON.stringify(bad)}`;
+});
+
+check('S4', () => {
+  if (core.isOfficialSemver('V1.2.3')) return 'uppercase V accepted';
+  if (core.isOfficialSemver('V1.2.3-alpha.1')) return 'uppercase V with prerelease accepted';
+  return core.isOfficialSemver('v1.2.3') ? true : 'lowercase v rejected';
+});
+
+check('S5', () => {
+  const reject = ['1.2', '1.2.3-', '1.2.3-alpha..1', '1.2.3.4', '1.2.3+build+meta', '1.2.3-alpha.01.x'];
+  const bad = reject.filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `malformed tags accepted: ${JSON.stringify(bad)}`;
+});
+
+check('S6', () => {
+  const bad = ['', null, undefined, 42, ['1.2.3'], {}].filter((t) => core.isOfficialSemver(t));
+  return bad.length === 0 ? true : `non-string inputs accepted: ${JSON.stringify(bad)}`;
+});
+
 // --- Z1: every rejection message is English (zero CJK) ----------------------
 
 check('Z1', () => {
@@ -286,7 +329,7 @@ EOF
 
 set +e; HOUT="$(node harness.cjs 2>&1)"; HRC=$?; set -e
 
-ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 Z1"
+ALL_CASES="A0 A1 A2 A3 A4 A5 A6a A6b A6c A6d A7 SA SB SC SD SE SF V0 V1 V2 V3 V4 V4b V5 V6 P1 P2 P3a P3b P4a P4b P4c P4d P4e Q1 Q2 M1 M2 S0 S1 S2 S3 S4 S5 S6 Z1"
 for c in $ALL_CASES; do
   assert_contains "case $c" "CASE $c: OK" "$HOUT"
 done

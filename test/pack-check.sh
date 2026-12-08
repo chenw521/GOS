@@ -54,6 +54,19 @@ else
   echo "ok: AGENTS.md absent from npm pack manifest"
 fi
 
+# Zero-side-effect require: the package entry must be library-loadable.
+# require('@chenw521/gos') resolves bin/gos.cjs; running the CLI dispatch on
+# require would print usage/status and touch runtime state, so require()
+# must exit 0 with empty stdout.
+require_out="$(node -e "require('./bin/gos.cjs')" 2>/dev/null)"
+require_rc=$?
+if [ "$require_rc" -ne 0 ] || [ -n "$require_out" ]; then
+  echo "FAIL: require('./bin/gos.cjs') is not side-effect free (exit $require_rc, non-empty stdout) — run main() only under require.main === module"
+  fail=1
+else
+  echo "ok: require('./bin/gos.cjs') exits 0 with empty stdout (side-effect free)"
+fi
+
 # ---- census four-way reconciliation ----
 if [ ! -f census.json ]; then
   echo "FAIL: census.json missing at repo root (R-09 file census)"

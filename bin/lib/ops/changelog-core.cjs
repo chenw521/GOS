@@ -325,6 +325,20 @@ function compareTag(a, b) {
   return 0;
 }
 
+// Official semver grammar verdict for a release tag — one grammar source for
+// the release path, converged with the POSIX ERE in scripts/release-validate.sh
+// (SEMVER_RE): no leading zeros in major/minor/patch or in numeric prerelease
+// identifiers, optional -prerelease and +build identifiers, build metadata
+// accepted. One leading lowercase `v` is tolerated (mirrors the `^v?` in the
+// bash ERE); an uppercase `V` prefix is rejected. Fail-closed: anything that
+// is not a string is not a valid tag.
+const OFFICIAL_SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+
+function isOfficialSemver(tag) {
+  if (typeof tag !== 'string') return false;
+  return OFFICIAL_SEMVER_RE.test(tag.replace(/^v/, ''));
+}
+
 // Fold [Unreleased] entries into a new version section (no backfill;
 // accumulate then promote). Boundary order: skeleton integrity first
 // ('no-header'), then tag sanity ('version-rollback'), then content presence
@@ -647,6 +661,7 @@ module.exports = {
   validateEntry,
   validateStructure,
   promoteUnreleased,
+  isOfficialSemver,
   utcToday,
   showPathSnapshot,
   batchAddsChangelogRecord,
