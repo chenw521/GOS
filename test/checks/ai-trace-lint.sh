@@ -24,7 +24,9 @@
 # lines inside *.md never count as hits (the product's own plan grammar).
 # Path carve-outs: CHANGELOG.md, .changes.md, test/sections/fixtures/** and
 # test/evidence/** are never violations (fixture worlds and evidence logs are
-# machine-consumed content, anchor-shaped by design); the .gos/** anchor hit
+# machine-consumed content, anchor-shaped by design); shell heredoc bodies in
+# tracked scripts are the same fixture world inline — the opener line is
+# scanned, body lines are data; the .gos/** anchor hit
 # count is printed as a sidecar metric
 # so exempt-layer debt stays visible.
 #
@@ -205,6 +207,32 @@ function isCommentLine(ext, text) {
 const PLAN_WAVE_HEADING = /^\s*#{1,6}\s+Wave\s+\d+\b/;
 const PLAN_META_LINE = /^\s*(?:[-*+]\s*)?(?:\*\*)?\s*(?:[Cc]overs|[Dd]epends on)\s*(?:\*\*)?\s*:/;
 
+// Inline fixture world: shell heredoc bodies in test scripts carry the same
+// machine-consumed grammar as test/sections/fixtures/** (plan templates,
+// case labels) — data, not trace. The opener line is code and stays
+// scanned; body lines are exempt. Unterminated heredocs exempt nothing.
+const SHELL_FAMILY = new Set(['sh', 'bash']);
+const HEREDOC_OPENER = /(?<!<)<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
+
+function heredocBodyLines(ext, lines) {
+  if (!SHELL_FAMILY.has(ext)) return null;
+  const skip = new Set();
+  const open = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (open.length > 0) {
+      const top = open[open.length - 1];
+      const t = top.dash ? lines[i].replace(/^\t+/, '') : lines[i];
+      if (t === top.tag) open.pop();
+      else skip.add(i);
+      continue;
+    }
+    const m = HEREDOC_OPENER.exec(lines[i]);
+    if (m) open.push({ tag: m[2], dash: m[0].includes('<<-') });
+  }
+  if (open.length > 0) return null;
+  return skip;
+}
+
 let listBuf;
 try { listBuf = fs.readFileSync(listFile); }
 catch (e) { die('tracked file list unreadable: ' + e.message); }
@@ -244,8 +272,10 @@ for (const p of files) {
   const ext = extOf(p);
   const isMd = MD_FAMILY.has(ext);
   const lines = buf.toString('utf8').split('\n');
+  const heredocSkip = heredocBodyLines(ext, lines);
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
+    if (heredocSkip && heredocSkip.has(i)) continue;
     if (isMd && (PLAN_WAVE_HEADING.test(text) || PLAN_META_LINE.test(text))) continue;
     for (const pat of TIER_A) {
       const m = pat.re.exec(text);

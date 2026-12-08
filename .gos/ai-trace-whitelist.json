@@ -1284,40 +1284,12 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 29,
-        "sha256": "afbccda2005c7a6c297e7bd36565f14fcda065ba56d21f4361952b36021c776a"
-      },
-      {
-        "line": 42,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 44,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
         "line": 57,
         "sha256": "1ff9a18610a4701e813ee2068d5b82a6b00e5ca05d4785788e364e7037764ff8"
       },
       {
         "line": 114,
         "sha256": "d61bb81cdf0d4b5198987fd719e58ec3c419fbe4be1ca61a678bed85673edf82"
-      },
-      {
-        "line": 151,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 153,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 180,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 182,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
       },
       {
         "line": 191,
@@ -1584,14 +1556,6 @@
     ]
   },
   {
-    "path": "test/sections/T46-module-structure.test.sh",
-    "category": "drift-ledger",
-    "reason": "Module-structure drift ledger: the expected-count line quotes process ids by design; listed lines are the sanctioned ledger.",
-    "lines": [
-      50
-    ]
-  },
-  {
     "path": "test/sections/T5-guard.test.sh",
     "category": "frozen-string",
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
@@ -1831,45 +1795,6 @@
       {
         "line": 117,
         "sha256": "b1301662f66d319b88f8b6aaca585b358d78a20da682d5a7d6993579f70e8a26"
-      }
-    ]
-  },
-  {
-    "path": "test/sections/T61-gate-wiring.test.sh",
-    "category": "frozen-string",
-    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
-    "lines": [
-      {
-        "line": 148,
-        "sha256": "afbccda2005c7a6c297e7bd36565f14fcda065ba56d21f4361952b36021c776a"
-      },
-      {
-        "line": 161,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 163,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 190,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 192,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 209,
-        "sha256": "afbccda2005c7a6c297e7bd36565f14fcda065ba56d21f4361952b36021c776a"
-      },
-      {
-        "line": 223,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 225,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
       }
     ]
   }
