@@ -188,6 +188,83 @@ assert_contains "I1 en hint names the seeding command" "gos init coding" "$HINT_
 HINT_ZH="$(GOS_LANG=zh-CN node -e 'const s = require(process.argv[1] + "/bin/lib/ops/setup.cjs"); process.stdout.write(s.renderCodingHint());' "$GOS_ROOT")"
 assert_contains "I2 zh hint names the seeding command" "gos init coding" "$HINT_ZH"
 
+# ===== J: heredoc body exemption — inline fixture data is not trace =====
+HD="$(t102_scratch heredoc)"
+cat > "$HD/probe.sh" <<'PROBEEOF'
+#!/usr/bin/env bash
+# opener line carries a marker and IS scanned [REVIEW M 5001]
+cat <<PLANEOF
+### Wave 1
+#### T1: impl core [REVIEW M 5002]
+- **Covers**: D-99
+PLANEOF
+echo after [REVIEW M 5003]
+PROBEEOF
+cat > "$HD/open.sh" <<'PROBEEOF'
+#!/usr/bin/env bash
+cat <<EOF
+unclosed body [REVIEW M 5004]
+PROBEEOF
+git -C "$HD" add -A
+set +e; (cd "$HD" && bash "$LINT" --json) > "$T102_DIR/hd.json" 2>/dev/null; RCJ=$?; set -e
+assert_exit "J1 heredoc probe exit" 1 "$RCJ"
+node -e '
+const v = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+const probe = v.filter((x) => x.path === "probe.sh");
+const j2 = probe.length === 2 && probe.every((x) => x.type === "ai-trace-unregistered") &&
+  [2, 8].every((n) => probe.some((x) => x.line === n)) &&
+  ![4, 5, 6, 7].some((n) => probe.some((x) => x.line === n));
+const open = v.filter((x) => x.path === "open.sh");
+const j3 = open.length === 1 && open[0].line === 3;
+console.log(j2 ? "J2-OK" : "J2-FAIL probe " + JSON.stringify(probe.map((x) => [x.line, x.tier])));
+console.log(j3 ? "J3-OK" : "J3-FAIL unterminated-heredoc body scanned: " + JSON.stringify(open.map((x) => x.line)));
+' "$T102_DIR/hd.json" > "$T102_DIR/j.out" 2>&1 || true
+t102_verdict "$T102_DIR/j.out" J2 J3
+
+# ===== K: shrink guard — frozen-string growth is not debt, debt growth is =====
+SHRINK="$GOS_ROOT/test/checks/ai-trace-shrink.sh"
+SK="$(t102_scratch shrink-base)"
+mkdir -p "$SK/.gos"
+node -e '
+const fs = require("fs");
+const debt = { path: "planted.cjs", category: "lint-fixture", maxHits: 2, reason: "synthetic scratch debt entry for the shrink probe" };
+fs.writeFileSync(process.argv[1], JSON.stringify([debt], null, 2) + "\n");
+' "$SK/.gos/ai-trace-whitelist.json"
+t102_seed "$SK/planted.cjs" 2
+git -C "$SK" add -A
+git -C "$SK" -c user.email=probe@local -c user.name=probe commit -qm "base"
+git -C "$SK" update-ref refs/remotes/origin/main HEAD
+node -e '
+const fs = require("fs");
+const crypto = require("crypto");
+const p = process.argv[1];
+const wl = JSON.parse(fs.readFileSync(p, "utf8"));
+const sha = (t) => crypto.createHash("sha256").update(t, "utf8").digest("hex");
+wl.push({ path: "new.cjs", category: "frozen-string", reason: "synthetic frozen surface pin", lines: [{ line: 1, sha256: sha("x") }] });
+fs.writeFileSync(p, JSON.stringify(wl, null, 2) + "\n");
+' "$SK/.gos/ai-trace-whitelist.json"
+echo x > "$SK/new.cjs"
+git -C "$SK" add -A
+git -C "$SK" -c user.email=probe@local -c user.name=probe commit -qm "head: frozen-string growth"
+set +e; (cd "$SK" && bash "$SHRINK") > "$T102_DIR/sk-frozen.out" 2>&1; RCF=$?; set -e
+SK_FROZEN_OUT="$(cat "$T102_DIR/sk-frozen.out")"
+assert_exit "K1 frozen-string growth passes" 0 "$RCF"
+assert_contains "K2 verdict names the frozen surface as non-debt" "not debt" "$SK_FROZEN_OUT"
+node -e '
+const fs = require("fs");
+const p = process.argv[1];
+const wl = JSON.parse(fs.readFileSync(p, "utf8"));
+wl.push({ path: "more.cjs", category: "lint-fixture", maxHits: 1, reason: "synthetic extra debt entry for the shrink probe" });
+fs.writeFileSync(p, JSON.stringify(wl, null, 2) + "\n");
+' "$SK/.gos/ai-trace-whitelist.json"
+echo y > "$SK/more.cjs"
+git -C "$SK" add -A
+git -C "$SK" -c user.email=probe@local -c user.name=probe commit -qm "head: debt growth"
+set +e; (cd "$SK" && bash "$SHRINK") > "$T102_DIR/sk-debt.out" 2>&1; RCD=$?; set -e
+SK_DEBT_OUT="$(cat "$T102_DIR/sk-debt.out")"
+assert_exit "K3 debt growth fails" 1 "$RCD"
+assert_contains "K4 verdict names the debt tracker" "debt tracker grew" "$SK_DEBT_OUT"
+
 t102_teardown
 echo "--- T102 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

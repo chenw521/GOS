@@ -56,3 +56,8 @@ Task tool:
 
 Run `gos resolve-model implementer` first. If result is `inherit`,
 OMIT the model parameter (session model applies automatically).
+
+The `model:` line reaches dispatch only through the setup-rendered agent
+file (`gos setup`); on a host without a projection adapter, in-session
+dispatch runs the session model — `gos resolve-model` prints that on
+stderr while stdout stays JSON.

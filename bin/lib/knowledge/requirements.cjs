@@ -125,10 +125,21 @@ function cmdRequirement(args) {
     const sr = (state.requirements || []).find((r) => r.id === id);
     const pr = proj ? (proj.requirements || []).find((r) => r.id === id) : undefined;
     if (!sr && !pr) core.die(`Requirement ${id} not found (state ∪ project)`);
-    if (sr) sr.phase = phaseL;
-    if (pr) pr.phase = phaseL;
+    if (sr) {
+      // row already in state: phase-only update — the project row's status is
+      // never copied over an existing state row
+      sr.phase = phaseL;
+      if (pr) pr.phase = phaseL;
+    } else {
+      // project-only row: mirror the FULL project row (status included) into
+      // the claimed task's state so its phase-local view resolves Covers
+      // references to it
+      pr.phase = phaseL;
+      state.requirements = state.requirements || [];
+      state.requirements.push({ ...pr, phase: phaseL });
+    }
     if (pr) core.saveProject(proj);
-    if (sr) core.writeState(state);
+    core.writeState(state);
     console.log(`✓ Requirement ${id} claimed by ${phaseL}`);
     if (pr) decisions.autoRenderViews(proj); // D-03: views stay fresh after the mutation
     return;

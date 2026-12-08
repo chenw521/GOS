@@ -55,6 +55,8 @@ function cmdInit(args) {
     if (cur.current_stage !== 'INTENT') core.die(`nothing to confirm at stage ${cur.current_stage} — intent confirmation happens at INTENT only`);
     if (cur.intent.confirmed) { console.log('✓ intent already confirmed'); return; }
     cur.intent.confirmed = true;
+    // audit shows the transport (channel) without claiming who spoke
+    cur.intent.confirmation = { mode: 'interactive', channel: core.detectActivationSource(), ts: new Date().toISOString() };
     core.writeState(cur);
     console.log('✓ intent confirmed (D-34 confirm-only: no semantic field touched; legacy-state migration may normalize schema fields)');
     console.log('Next: intent confirmed → proceed to THINK');
@@ -139,17 +141,19 @@ function cmdInit(args) {
   // bit as a parameter side-effect; `--confirmed` alias was equally live at :1389).
   if (wantsConfirm) {
     core.die(core.isHeadlessEnv()
-      ? 'headless mode: init confirms automatically (audited) — do not pass --confirm/--confirmed'
+      ? 'headless mode: init lands the task UNCONFIRMED — get the user\'s yes, then bare `gos init --confirm` (or set GOS_HEADLESS_CONFIRM∈{1,true,yes,on} to opt into auto-confirm); do not pass --confirm/--confirmed on a new task'
       : 'two-step protocol: run `gos init <level> "<intent>"` first, get the user\'s verbal yes, then bare `gos init --confirm` (--confirmed alias is retired)');
   }
 
   const headless = core.isHeadlessEnv();
   const state = core.defaultState(level, intentText);
- // intent confirmation is a USER act (interactive two-step) or an audited env
-  // fact (headless one-shot). Audit lands in state — bypass visible, never silent.
+  // intent confirmation is a USER act (interactive two-step) or an explicit
+  // opt-in env fact; headless landing defaults to UNCONFIRMED. The audit
+  // lands in state — bypass visible, never silent.
   if (headless) {
-    state.intent.confirmed = true;
-    state.intent.confirmation = { mode: 'headless-auto', ts: new Date().toISOString() };
+    const optin = ['1', 'true', 'yes', 'on'].includes(String(process.env.GOS_HEADLESS_CONFIRM || '').trim().toLowerCase());
+    state.intent.confirmed = optin;
+    state.intent.confirmation = { mode: optin ? 'headless-auto-optin' : 'headless-unconfirmed', ts: new Date().toISOString() };
   }
   state.activation_source = core.detectActivationSource();
   state.requirements = core.extractRequirement(intentText, level);
@@ -170,6 +174,14 @@ function cmdInit(args) {
   core.carryWorkBranchRecord(existing, state);
   core.writeState(state);
 
+  // seed the ignore file from birth — the machine lock and the cache/logs
+  // zones stay out of the index from the first status onward
+  try {
+    const ignoreSeed = seedGosIgnore(root);
+    if (ignoreSeed === 'created') console.log('✓ seeded .gos/.gitignore (machine lock + cache/logs zones)');
+    else if (ignoreSeed === 'appended') console.log('✓ appended missing ignore lines to .gos/.gitignore (machine lock + cache/logs zones)');
+  } catch { /* non-fatal — init must not die on an unwritable .gos/.gitignore */ }
+
  // [Phase D ] seed the anchor-network sidecar from birth ( rollout: missing == anomaly)
   if (seedEdgesIfAbsent(root)) {
     console.log('✓ seeded .gos/edges.json (map 2.0 anchor network — first gos commit freezes its lock)');
@@ -184,7 +196,7 @@ function cmdInit(args) {
   if (hadHeadHistory) console.log(`⚠ ${core.CONTRACTS.state_semantics.taskHeadReset}`);
   console.log(`${core.CONTRACTS.state_semantics.initDone} task${level !== null ? ` (Lv${level})` : ''}`);
   console.log(`  R-01 recorded: "${core.sanitizeEcho(state.requirements[0].text)}"`);
-  if (headless) console.log(core.t('status.headlessAutoConfirm'));
+  if (headless && state.intent.confirmed) console.log(core.t('status.headlessAutoConfirm'));
   console.log(state.intent.confirmed
     ? 'Next: intent confirmed → proceed to THINK'
     : 'Next: confirm intent WITH THE USER (restate, wait for yes), then bare `gos init --confirm`');
@@ -471,6 +483,21 @@ function reportGitSeed(res, o) {
     for (const f of res.overwritten) console.log(`    ${f}`);
   }
   console.log('  note: nothing is auto-staged — review, then git add what you need');
+}
+
+// Write .gos/.gitignore under `root`: the full seed text when the file is
+// absent, otherwise only the seed lines the file lacks (user lines stay
+// first). A complete file is left byte-identical. The write is
+// temp+fsync+rename and nothing is staged. Returns 'created', 'appended'
+// or null when there was nothing to write.
+function seedGosIgnore(root) {
+  const abs = path.join(root, '.gos', core.GOS_PATHS.gitignore.rel);
+  let cur = null;
+  try { cur = fs.readFileSync(abs, 'utf8'); } catch { cur = null; }
+  const next = cur === null ? gitseed.GOSIGNORE_SEED_TEXT : gitseed.seedGitignoreLines(cur);
+  if (next === cur) return null;
+  core.writeAtomicText(abs, next);
+  return cur === null ? 'created' : 'appended';
 }
 
 function seedEdgesIfAbsent(root) {   // gos init wiring: new repos hold the seed from birth

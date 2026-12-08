@@ -330,6 +330,17 @@ function cmdCommit(argv, deps = {}) {
   if (!stage || nav.stageIndex(stage) === -1) core.die('Usage: gos commit <stage> [--force] [--refreeze] [--keep-branch]  (e.g. gos commit think --refreeze)');
   if (refreezeFlag && stage !== 'THINK') core.die('gos commit --refreeze is only legal with the think stage — it re-freezes the spec without advancing the stage');
 
+  // ---- intent-confirmation advance gate: while current_stage is INTENT and
+  // the intent is unconfirmed (headless default landing and interactive
+  // two-step alike) every commit verb refuses before any state mutation.
+  // --force is not consulted — confirmation is a user act, not an operator
+  // override. ----
+  if (String(state.current_stage || '').toUpperCase() === 'INTENT' && !(state.intent && state.intent.confirmed === true)) {
+    console.error(`${core.CONTRACTS.state_semantics.commitBlocked} (intent gate):`);
+    console.error(`✗ ${core.t('commit.intent-unconfirmed')}`);
+    process.exit(1);
+  }
+
   if (refreezeFlag) {
     // Pure state operation: recompute the sha, keep the stamp (absent stamp
     // probes like a first freeze), no stage advance, no git commit.
@@ -570,6 +581,14 @@ function cmdCommit(argv, deps = {}) {
     const pp = core.planPathOf(state);
     if (!fs.existsSync(pp)) failures.push(`plan file not found: ${pp} (PLAN produces plan.md)`);
     if (!(state.approvals || {}).PLAN) failures.push('user approval missing for PLAN (core.ask the user, then `gos approve plan`)');
+    // Covers↔requirements leg at commit-plan time: validate the CURRENT plan
+    // file, never the possibly stale snapshot — a re-plan after `stage back`
+    // must meet the leg on its new Covers. An empty parse skips the leg: the
+    // freeze below already refuses malformed plans.
+    const parsed = sibPlansnap.parsePlanMd();
+    if (parsed && parsed.length) {
+      failures.push(...ops.checkPlanCoversRequirements(state, sibPlansnap.buildPlanSnapshotTasks(parsed)));
+    }
   }
   if (stage === 'VERIFY') {
     // T2 [R4-F13]: object-form evidence validation — the old `evidence.length < 5`
@@ -762,6 +781,9 @@ function cmdCommit(argv, deps = {}) {
         'README.md', 'README.zh-CN.md', 'CONTRIBUTING.md', 'LICENSE', '.gitattributes', '.gitignore',
         '.github/', 'CHANGELOG.md', '.changes.md', 'hooks/', 'scripts/', 'commitlint.config.yaml',
         'census.json'];
+      // Machine-local zones the advance commit never adds through `.gos/`:
+      // untracked files stay out, tracked ones are restaged below.
+      const ZONE_PATHS = ['.gos/cache', '.gos/logs'];
       // Spawned-session hygiene: files already uncommitted when this spawn
       // started belong to someone outside the loop; the advance commit must
       // not sweep them in. The exclusion rides the git pathspec so foreign
@@ -784,13 +806,25 @@ function cmdCommit(argv, deps = {}) {
       // would fail the whole command and drop the exclusions), with the
       // spawn baseline carried as negative pathspecs: foreign dirty files
       // never enter the index, so a group-kill cannot strand them there.
+      // The machine-local cache/logs zones ride as negative pathspecs too:
+      // an untracked zone file never enters the index through `.gos/`
+      // (a repo without the ignore seed, or a negated zone line).
       const existingPaths = ADD_PATHS.filter((p) => fs.existsSync(p));
-      const addArgs = ['add', '--', ...existingPaths, ...baselineExcludes];
+      const zoneExcludes = ZONE_PATHS.map((z) => `:(exclude)${z}/**`);
+      const addArgs = ['add', '--', ...existingPaths, ...zoneExcludes, ...baselineExcludes];
       try { gitRun(addArgs, { stdio: 'pipe' }); } catch {
         // Exclusion pathspecs failing wholesale on very old gits — retry as
-        // the plain tolerant sweep, keeping the old behavior as the floor.
+        // the plain tolerant sweep, keeping the old behavior as the floor
+        // (untracked zone files are swept there too).
         for (const p of ADD_PATHS) { try { gitRun(['add', p], { stdio: 'pipe' }); } catch { /* tolerant */ } }
       }
+      // Tracked files under the machine-local zones keep flowing past the
+      // zone exclusion above: `--update` restages their modifications and
+      // removals and never adds an untracked file. One call per zone,
+      // tolerant: a zone directory absent from the worktree fails its whole
+      // pathspec, so it must not take the other zone down. The spawn
+      // baseline rides along on the same terms as the primary sweep.
+      for (const zone of ZONE_PATHS) { try { gitRun(['add', '--update', '--', zone, ...baselineExcludes], { stdio: 'pipe' }); } catch { /* tolerant */ } }
       gitRun(['commit', ...(allowEmptyAdvance ? ['--allow-empty'] : []), '-m', msg], { stdio: 'pipe' });
       const sha = gitRun(['rev-parse', '--short', 'HEAD'], { stdio: 'pipe' }).toString().trim();
       console.log(`${core.CONTRACTS.state_semantics.committed} ${stage}: ${sha}`);

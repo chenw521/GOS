@@ -14,7 +14,7 @@ const render = require('../render/views.cjs');
 const fs = require('fs');
 const path = require('path');
 const util = require('util');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const EXEMPT_LOG_REL = core.GOS_PATHS.exemptions.rel; // T16: logs/ via registry (relative read/write path join)
 
@@ -41,50 +41,98 @@ function getSemanticPlanTasks(state) {
   return { tasks: task.buildPlanSnapshotTasks(parsed), source: 'plan.md' };
 }
 
-function checkBidirectional(state, tasks) {
-  const failures = [];
-  const decIds = new Set(state.decisions.map((d) => d.id));
-  const reqIds = new Set(state.requirements.map((r) => r.id));
-  const covered = new Set();
-  const ghostD = [];
+// Splits the decision rows by coverage scope: rows with status 'deferred' are
+// out of scope for every coverage consumer, every other row is eligible.
+// `note` is the accounting line printed whenever deferred rows are present
+// (empty when there are none).
+function decisionScopeRows(state) {
+  const rows = (state && Array.isArray(state.decisions)) ? state.decisions : [];
+  const deferred = rows.filter((d) => d.status === 'deferred');
+  const eligible = rows.filter((d) => d.status !== 'deferred');
+  const note = deferred.length
+    ? `⚠ decisions: ${deferred.length} deferred (out of scope) — ${deferred.slice(0, 8).map((d) => `${d.id} → ${d.defer_to || '(no target)'}`).join('; ')}${deferred.length > 8 ? ', …' : ''}`
+    : '';
+  return { eligible, deferred, note };
+}
+
+// Plan-time Covers↔requirements leg shared by checkBidirectional and the
+// commit-side PLAN validation: every Covers id shaped R-NN must resolve to a
+// requirement row in state. Returns `code: verdict` strings (the commit side
+// prints them verbatim in its pre-mutation failures list); checkBidirectional
+// unpacks them into its object-shaped failure so the gate renderer keeps its
+// 3-part block.
+function checkPlanCoversRequirements(state, tasks) {
+  const reqIds = new Set(((state && state.requirements) || []).map((r) => r.id));
   const ghostR = [];
   for (const t of tasks) {
     for (const c of (t.covers || [])) {
-      if (/^R-\d+$/i.test(c)) {
-        if (!reqIds.has(c)) ghostR.push(`${c} (task ${t.id})`);
-      } else {
+      if (/^R-\d+$/i.test(c) && !reqIds.has(c)) ghostR.push(`${c} (task ${t.id})`);
+    }
+  }
+  if (!ghostR.length) return [];
+  const evidence = [...new Set(ghostR)];
+  const fix = core.gateCmd('node bin/gos.cjs requirement list')
+    + ' — align Covers ids with the real requirement set, or claim it into this task (gos requirement claim <R-NN> --phase "<phase>")';
+  return [`plan-covers-ghost-requirement: plan Covers reference requirements that do not exist in state.requirements (${evidence.join('; ')}) — fix: ${fix}`];
+}
+
+// Bidirectional Covers check over the eligible decisions: every plan Covers
+// id must resolve to an eligible decision or a known requirement, and every
+// eligible decision must be named by some task. Deferred rows are skipped.
+function checkBidirectional(state, tasks) {
+  const failures = [];
+  const scope = decisionScopeRows(state);
+  const decIds = new Set(scope.eligible.map((d) => d.id));
+  const deferredById = new Map(scope.deferred.map((d) => [d.id, d]));
+  const covered = new Set();
+  const ghostD = [];
+  for (const t of tasks) {
+    for (const c of (t.covers || [])) {
+      if (!/^R-\d+$/i.test(c)) {
         covered.add(c);
-        if (!decIds.has(c)) ghostD.push(`${c} (task ${t.id})`);
+        if (!decIds.has(c)) {
+          const deferredRow = deferredById.get(c);
+          ghostD.push(deferredRow ? `${c} (task ${t.id}; deferred to ${deferredRow.defer_to || '(no target)'})` : `${c} (task ${t.id})`);
+        }
       }
     }
   }
   if (ghostD.length) failures.push(core.gateFail('plan-covers-ghost-decision', {
-    verdict: 'plan Covers reference decisions that do not exist in state.decisions',
+    verdict: 'plan Covers reference decisions that do not exist in state.decisions, or that are deferred out of this plan\'s scope',
     evidence: [...new Set(ghostD)],
-    fix: core.gateCmd('node bin/gos.cjs decision list') + ' — align Covers ids with the real decision set (cross-phase needs --all / project DECISIONS.md)',
+    fix: core.gateCmd('node bin/gos.cjs decision list') + ' — align Covers ids with the real decision set (cross-phase needs --all / project DECISIONS.md); a deferred row returns to scope with ' + core.gateCmd('node bin/gos.cjs decision defer --undo', '<id>'),
   }));
-  const uncovered = state.decisions.filter((d) => !covered.has(d.id));
+  const uncovered = scope.eligible.filter((d) => !covered.has(d.id));
   if (uncovered.length) failures.push(core.gateFail('decision-uncovered', {
     verdict: 'decisions recorded in state but not covered by any plan task',
     evidence: uncovered.map((d) => `${d.id} (${d.title})`),
-    fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a task covering them, or drop the decision',
+    fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a task covering them, drop the decision, or move it out of scope: ' + core.gateCmd('node bin/gos.cjs decision defer', '<id>') + ' --to "<target>"',
   }));
-  if (ghostR.length) failures.push(core.gateFail('plan-covers-ghost-requirement', {
-    verdict: 'plan Covers reference requirements that do not exist in state.requirements',
-    evidence: [...new Set(ghostR)],
-    fix: core.gateCmd('node bin/gos.cjs requirement list') + ' — align Covers ids with the real requirement set',
-  }));
+  // Covers↔requirements leg (shared with commit-side PLAN validation): the
+  // shared leg returns `code: verdict` strings — unpack each into the
+  // object-shaped failure this renderer prints.
+  const ghostLeg = checkPlanCoversRequirements(state, tasks);
+  for (const s of ghostLeg) {
+    const cut = s.indexOf(': ');
+    const fixMark = ' — fix: ';
+    const fixCut = s.lastIndexOf(fixMark);
+    failures.push(core.gateFail(s.slice(0, cut), {
+      verdict: s.slice(cut + 2, fixCut),
+      evidence: [],
+      fix: s.slice(fixCut + fixMark.length),
+    }));
+  }
   // [D-07] teaching line on every ghost-family failure — the graceland exits were never
   // spoken before U2 (commit plan --force only overrides snapshot monotonicity, NOT this
   // check; the real exits are Covers↔state alignment or a stage-back re-plan).
-  if (ghostD.length || ghostR.length || uncovered.length) {
+  if (ghostD.length || ghostLeg.length || uncovered.length) {
     failures.push(core.gateFail('covers-teaching', {
       verdict: core.CONTRACTS.command_contracts.ghostFixTeaching,
       evidence: [],
       fix: core.gateCmd('node bin/gos.cjs status'),
     }));
   }
-  return { failures, coveredCount: covered.size };
+  return { failures, coveredCount: scope.eligible.filter((d) => covered.has(d.id)).length, scope };
 }
 
 function loadSemanticAllowlist(state) {
@@ -94,8 +142,9 @@ function loadSemanticAllowlist(state) {
   for (const raw of cfg) {
     const p = String(raw == null ? '' : raw).trim();
     if (!p) continue;
-    if (p === '**' || p === '*' || p === '/*') {
-      core.die(`semantic allowlist: '${p}' ${sibConfig.SEMANTIC_RUNTIME.tooBroad} — bare ** / * / /* rejected (fail-closed)`);
+    const broad = broadAllowlistPattern(p);
+    if (broad != null) {
+      core.die(`semantic allowlist: '${p}' ${sibConfig.SEMANTIC_RUNTIME.tooBroad} — expanded pattern '${broad}' rejected (fail-closed)`);
     }
     patterns.push(p);
   }
@@ -106,6 +155,28 @@ function loadSemanticAllowlist(state) {
     }
   }
   return { patterns, hardExcl, exemptExact };
+}
+
+// Catch-all veto over one allowlist entry, evaluated on every brace-expanded
+// pattern: a depth probe set (a, a/b, a/b/c) that the matcher must not fully
+// accept, a nested probe set (a/b, a/b/c, p/q/r) that catches the
+// directory-prefix forms (`**/`, `*/`) which match every nested repo path
+// while missing the bare `a` probe, and the bare ** / * / /* literals.
+// Returns the offending expanded pattern, or null when every expansion is
+// narrow. An expansion the matcher refuses (nested group, overflow) dies here
+// with the matcher's own wording.
+function broadAllowlistPattern(entry) {
+  let expanded = null;
+  try { expanded = core.expandGlobBraces(entry); }
+  catch (e) { core.die(`semantic allowlist: '${entry}' — ${e.message} (fail-closed)`); }
+  const probes = ['a', 'a/b', 'a/b/c'];
+  const nested = ['a/b', 'a/b/c', 'p/q/r'];
+  const catchAll = expanded.find((p) => {
+    const re = core.globToRegex(p);
+    return probes.every((probe) => re.test(probe)) || nested.every((probe) => re.test(probe));
+  });
+  if (catchAll != null) return catchAll;
+  return expanded.find((p) => p === '**' || p === '*' || p === '/*') || null;
 }
 
 function semanticAllowlisted(file, allowlist) {
@@ -544,9 +615,10 @@ function semanticChecks(opts = {}) {
     console.log(`⚠ ${sibConfig.SEMANTIC_RUNTIME.skipNoPlan}`); // Lv0/1 or not yet planned
   } else {
     const bid = checkBidirectional(state, tasksSrc.tasks);
+    if (bid.scope.note) console.log(bid.scope.note);
     if (bid.failures.length) failures.push(...bid.failures);
     else {
-      console.log(`✓ bidirectional: ${bid.coveredCount}/${state.decisions.length} decisions covered exactly, Covers R-NN ⊆ requirements`);
+      console.log(`✓ bidirectional: ${bid.coveredCount}/${bid.scope.eligible.length} decisions covered exactly, Covers R-NN ⊆ requirements`);
       passes++;
     }
     if (!core.gitInWorkTree()) {
@@ -985,24 +1057,38 @@ function computeGateVerdicts(ctx = {}) {
       console.log(`⚠ ${sibConfig.SEMANTIC_RUNTIME.doneIdleCoverage}`);
       idleAdvisories.push(sibConfig.SEMANTIC_RUNTIME.doneIdleCoverage);
     } else {
-      // First check state.json booleans (quick)
-      const uncoveredState = state.decisions.filter(d => !d.covered);
-      // Then cross-check plan.md actual content (deep)
-      const planTasks = task.parsePlanMd();
-      let coveredInPlan = new Set();
-      if (planTasks) {
-        for (const t of planTasks) for (const c of t.covers) coveredInPlan.add(c);
-      }
-      const uncoveredDeep = state.decisions.filter(d =>
-        !d.covered && !coveredInPlan.has(d.id)
-      );
-      const uncovered = (planTasks && planTasks.length) ? uncoveredDeep : uncoveredState;
-      if (uncovered.length) {
-        failures.push(core.gateFail('coverage-uncovered', { verdict: 'decisions not covered by any task', evidence: uncovered.map((d) => `${d.id} (${d.title})`), fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a covering task or drop the decision' }));
+      const scope = decisionScopeRows(state);
+      if (scope.deferred.length && !scope.eligible.length) {
+        failures.push(core.gateFail('coverage-all-deferred', {
+          verdict: 'every decision in state is deferred — nothing is left in this plan\'s coverage scope',
+          evidence: scope.deferred.map((d) => `${d.id} (${d.title}) → ${d.defer_to || '(no target)'}`),
+          fix: core.gateCmd('node bin/gos.cjs decision defer --undo', '<id>') + ' — return a decision to scope, or close the task if nothing is left to deliver',
+        }));
       } else {
-        const viaPlan = planTasks ? ` (${coveredInPlan.size} via plan.md scan)` : '';
-        console.log(`✓ coverage: ${state.decisions.length}/${state.decisions.length} decisions covered${viaPlan}`);
-        semanticPass++;
+        if (scope.note) console.log(scope.note);
+        // First check state.json booleans (quick)
+        const uncoveredState = scope.eligible.filter(d => !d.covered);
+        // Then cross-check plan.md actual content (deep)
+        const planTasks = task.parsePlanMd();
+        let coveredInPlan = new Set();
+        if (planTasks) {
+          for (const t of planTasks) for (const c of t.covers) coveredInPlan.add(c);
+        }
+        const uncoveredDeep = scope.eligible.filter(d =>
+          !d.covered && !coveredInPlan.has(d.id)
+        );
+        const uncovered = (planTasks && planTasks.length) ? uncoveredDeep : uncoveredState;
+        if (uncovered.length) {
+          failures.push(core.gateFail('coverage-uncovered', {
+            verdict: 'decisions not covered by any task',
+            evidence: uncovered.map((d) => `${d.id} (${d.title})`),
+            fix: core.gateCmd('node bin/gos.cjs stage back', 'plan') + ' — add a covering task, drop the decision, or move it out of scope: ' + core.gateCmd('node bin/gos.cjs decision defer', '<id>') + ' --to "<target>"',
+          }));
+        } else {
+          const viaPlan = planTasks ? ` (${coveredInPlan.size} via plan.md scan)` : '';
+          console.log(`✓ coverage: ${scope.eligible.length}/${scope.eligible.length} decisions covered${viaPlan}`);
+          semanticPass++;
+        }
       }
     }
   }
@@ -1268,18 +1354,38 @@ function computeGateVerdicts(ctx = {}) {
         if (!out.ok) failures.push(core.gateFail('gates-lint-exit', { verdict: `lint rule "${rules.lint}" exited ${out.code}`, evidence: out.out.split('\n').slice(-5), fix: core.gateCmd('node bin/gos.cjs gate', 'all') + ' — fix the lint violations above' }));
         else console.log(`✓ lint: "${rules.lint}" passed`);
       }
-      // forbid: pattern must not appear in tracked files
+      // forbid: pattern must not appear in tracked files (POSIX ERE only).
+      // The rule store is excluded from every search so a **-scoped rule
+      // never flags .gos/gates.json itself; grep runs exit-code-aware and
+      // any exit besides 0 (match) / 1 (no match) fails the gate closed.
       if (Array.isArray(rules.forbid) && rules.forbid.length) {
         checked++;
         const violations = [];
+        const tierFailures = [];
         for (const rule of rules.forbid) {
-          const m = rule.match(/^(.*?)\s+in\s+(.*)$/);
-          const [pat, dir] = m ? [m[1], m[2]] : [rule, '.'];
-          const out = core.safeGitArgv(['grep', '-l', '-E', pat, '--', dir]);
-          if (out.trim()) violations.push(`${pat} found in: ${out.trim().split('\n').slice(0, 3).join(', ')}`);
+          const text = String(rule);
+          const seps = text.match(/\s+in\s+/g) || [];
+          if (seps.length > 1) {
+            tierFailures.push(core.gateFail('gates-forbid-ambiguous', { verdict: `forbid rule "${text}" carries more than one " in " separator — pattern/path split is ambiguous`, evidence: [text], fix: 'keep exactly one " in " between the pattern and the path' }));
+            continue;
+          }
+          const m = text.match(/^(.*?)\s+in\s+(.*)$/);
+          const [pat, dir] = m ? [m[1], m[2]] : [text, '.'];
+          const posixNotes = [];
+          if (/\\d/.test(pat)) posixNotes.push('\\d → [0-9]');
+          if (pat.includes('(?=') || pat.includes('(?!') || pat.includes('(?<')) posixNotes.push('lookaround → unsupported in POSIX ERE, restructure the pattern');
+          if (posixNotes.length) {
+            tierFailures.push(core.gateFail('gates-forbid-pcre-atom', { verdict: `forbid rule "${pat}" uses PCRE-only atoms that silently mis-match under grep -E (${posixNotes.join('; ')})`, evidence: [pat], fix: `translate to POSIX ERE: ${posixNotes.join('; ')}` }));
+            continue;
+          }
+          if (/\\[wsb]/.test(pat)) console.log(`⚠ forbid: rule "${pat}" uses \\w/\\s/\\b — matches on glibc grep, silently dead on busybox/musl builds`);
+          const res = spawnSync('git', ['grep', '-l', '-E', pat, '--', dir, ':(exclude).gos/gates.json'], { encoding: 'utf8' });
+          if (res.status === 0) violations.push(`${pat} found in: ${res.stdout.trim().split('\n').filter(Boolean).slice(0, 3).join(', ')}`);
+          else if (res.status !== 1) tierFailures.push(core.gateFail('gates-forbid-grep-error', { verdict: `forbid grep exited ${res.status == null ? 'without a status (spawn failure)' : res.status} on rule "${pat}" — the pattern cannot be verified`, evidence: String(res.stderr || '').trim().split('\n').filter(Boolean).slice(0, 3), fix: 'fix the regex in .gos/gates.json — unbalanced brackets/parens make grep refuse the pattern (fail closed)' }));
         }
-        if (violations.length) failures.push(core.gateFail('gates-forbid-pattern', { verdict: 'forbid-pattern rule matched — the matched text is banned in this repo', evidence: violations, fix: 'remove the banned text' }));
-        else console.log(`✓ forbid: ${rules.forbid.length} rule(s), no violation`);
+        if (violations.length) tierFailures.push(core.gateFail('gates-forbid-pattern', { verdict: 'forbid-pattern rule matched — the matched text is banned in this repo', evidence: violations, fix: 'remove the banned text' }));
+        failures.push(...tierFailures);
+        if (!tierFailures.length) console.log(`✓ forbid: ${rules.forbid.length} rule(s), no violation (POSIX ERE only)`);
       }
     } catch (e) {
       gatesJsonActive = true;   // broken file is already a FAIL — never also hint "empty"
@@ -2072,7 +2178,10 @@ function digFloorFreezeCheck(state, specText) {
 // object - a mismatch is evidence swapped after recording; a recorded
 // deepen line must sit in its closed state. Records without dug_at
 // predate the closure era and grandfather with a loud advisory, never
-// silently.
+// silently. A post-freeze dug_at is legitimate when the record itself was
+// born after the freeze (born_at > freeze) and its evidence hash is
+// intact; a post-freeze dug_at without a born_at stamp cannot prove
+// closure-era birth and fails as born-at-missing.
 // ---------------------------------------------------------------------------
 
 function digClosureFailures(state) {
@@ -2109,11 +2218,21 @@ function digClosureFailures(state) {
     }
     stamped++;
     if (frozenAt && d.dug_at > frozenAt) {
-      failures.push(core.gateFail('dig-closure-forged-anchor', {
-        verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} - forged-post-freeze anchor`,
-        evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
-        fix: 're-record the decision with a fresh dig before the next freeze - dug_at is not back-fillable by hand',
-      }));
+      const bornAfterFreeze = typeof d.born_at === 'string' && d.born_at > frozenAt;
+      const evidenceIntact = d.dig !== undefined && typeof d.dug_sha === 'string' && d.dug_sha === knowledge.digObjectSha(d.dig);
+      if (!bornAfterFreeze && typeof d.born_at !== 'string') {
+        failures.push(core.gateFail('dig-closure-born-at-missing', {
+          verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} but carries no born_at - a post-freeze record must prove it was born inside the closure era`,
+          evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
+          fix: 're-record the decision with a fresh dig before the next freeze - the stamp pair is not back-fillable by hand',
+        }));
+      } else if (!(bornAfterFreeze && evidenceIntact)) {
+        failures.push(core.gateFail('dig-closure-forged-anchor', {
+          verdict: `decision ${d.id} dug_at ${d.dug_at} postdates the freeze ${frozenAt} - forged-post-freeze anchor`,
+          evidence: [`.gos/state.json: decision ${d.id} dug_at=${d.dug_at}`],
+          fix: 're-record the decision with a fresh dig before the next freeze - dug_at is not back-fillable by hand',
+        }));
+      }
     }
     if (d.dug_sha === undefined) {
       if (d.dig !== undefined) {
@@ -2150,4 +2269,4 @@ function digClosureFailures(state) {
   return { failures, stamped, grandfathered };
 }
 
-module.exports = { getSemanticPlanTasks, checkBidirectional, loadSemanticAllowlist, semanticAllowlisted, semanticBaselineShas, diffHitCheck, semanticDiffPhase, readExemptions, consumeExemptions, checkManifest, impactClosurePhase, semanticChecks, loadTrustStore, cmdGateTrust, cmdGate, computeGateVerdicts, renderGateReport, cmdLogs, specCardFloorFailures, projectDecisionIds, stripSpecForScan, flipReconcileLeg, renderGateFailures, SPEC_CARD_FLOORS, CLI_MAX, probeSpecFloor, specGateVersionUnknownFailure, digFloorFreezeCheck, digClosureFailures };
+module.exports = { getSemanticPlanTasks, checkBidirectional, checkPlanCoversRequirements, loadSemanticAllowlist, semanticAllowlisted, semanticBaselineShas, diffHitCheck, semanticDiffPhase, readExemptions, consumeExemptions, checkManifest, impactClosurePhase, semanticChecks, loadTrustStore, cmdGateTrust, cmdGate, computeGateVerdicts, renderGateReport, cmdLogs, specCardFloorFailures, projectDecisionIds, stripSpecForScan, flipReconcileLeg, renderGateFailures, SPEC_CARD_FLOORS, CLI_MAX, probeSpecFloor, specGateVersionUnknownFailure, digFloorFreezeCheck, digClosureFailures };

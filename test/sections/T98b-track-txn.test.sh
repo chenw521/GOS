@@ -390,10 +390,13 @@ printf '.gos/codebase/structure.md\n.gos/codebase/conventions.md\n.gos/codebase/
 mkdir -p .gos/codebase
 printf '# Structure\nmodule layout notes\n' > .gos/codebase/structure.md
 printf '# Conventions\ncode style rules\n' > .gos/codebase/conventions.md
+# the seeded ignore file must survive the die-before-touch path byte-identical
+assert_file "K3 seeded .gos/.gitignore present before the die" ".gos/.gitignore"
+cp .gos/.gitignore "$T98B_DIR/gitignore.before"
 set +e; OUT=$(node "$GOS" track --knowledge 2>&1); RC=$?; set -e
 assert_exit "K3 missing trio file dies exit 1" "1" "$RC"
 assert_contains "K3 die names the missing file" ".gos/codebase/concerns.md" "$OUT"
-assert_no_file "K3 no .gos/.gitignore created" ".gos/.gitignore"
+cmp -s "$T98B_DIR/gitignore.before" .gos/.gitignore; assert_exit "K3 .gos/.gitignore untouched by the die" 0 "$?"
 assert_no_file "K3 no manifest written" ".gos/track-manifest.json"
 set +e; git ls-files --error-unmatch -- .gos/codebase/structure.md >/dev/null 2>&1; LSR=$?; set -e
 if [ "$LSR" -ne 0 ]; then

@@ -30,7 +30,7 @@ gos gate all                        # hard gates (requirements claim-check activ
 
 ## Core Rules
 
-- Phase CONTENT flows through 7 core skills (THINK→...→SHIP at Lv3 depth)
+- Phase CONTENT flows through the core skills at the phase's claimed depth: `gos phase add/claim --level <0-3>` sets it per phase (default Lv3 = THINK→...→SHIP; Lv2 skips PLAN/REVIEW and `decision add` refuses below Lv3)
 - This skill manages the project ENVELOPE only
 - THINK of each new phase MUST read DECISIONS.md first — do NOT re-ask
 - Phase lifecycle via `gos phase add/claim` — ROADMAP.md regenerates from project.json at archive/render

@@ -164,10 +164,13 @@ cat > census.json <<'CENEOF'
 }
 CENEOF
 git add census.json && git commit -q -m census
+# the seeded ignore file must come through the no-surgery path byte-identical
+assert_file "C3 seeded .gos/.gitignore present before track" ".gos/.gitignore"
+cp .gos/.gitignore "$T98A_DIR/gitignore.before"
 set +e; OUT=$(node "$GOS" track .gos/team/roster.md 2>&1); RC=$?; set -e
 assert_exit "C3 not-ignored target tracks without surgery" "0" "$RC"
 assert_contains "C3 advisory: no gitignore surgery needed" "no gitignore surgery" "$OUT"
-assert_no_file "C3 no .gos/.gitignore created" ".gos/.gitignore"
+cmp -s "$T98A_DIR/gitignore.before" .gos/.gitignore; assert_exit "C3 .gos/.gitignore untouched by track" 0 "$?"
 EXACT=$(python3 -c 'import json; e=json.load(open("census.json"))["entries"]; print(e.get(".gos/team/roster.md", {}).get("git"), e[".gos/team"]["git"])' 2>&1 || true)
 assert_eq "C3 exact key added git:true, covering dir entry stays false" "True False" "$EXACT"
 set +e; git ls-files --error-unmatch -- .gos/team/roster.md >/dev/null 2>&1; LSR=$?; set -e

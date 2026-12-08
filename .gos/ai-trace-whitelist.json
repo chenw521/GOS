@@ -127,7 +127,7 @@
       },
       {
         "line": 71,
-        "sha256": "085bca11a0ebc8b937fb750a2786b876dd85a7040824244907fcd383dc73819e"
+        "sha256": "bb8197c2aa6817f12b645f794f7d7322e1b13aa9ffdd36e7130071b8824c1d10"
       },
       {
         "line": 159,
@@ -292,7 +292,7 @@
         "sha256": "f844494e3ebcc483d9e03525c5fa7e75397862b27fbed6f89e9a0c93541333ce"
       },
       {
-        "line": 1603,
+        "line": 1604,
         "sha256": "bdc502fca27a64bba42503b69d9518aa43d98cb47c79a1e9d71c515488c395f5"
       }
     ]
@@ -364,7 +364,7 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 255,
+        "line": 282,
         "sha256": "ecb6baa6f011bd679616ca0bf5a11c0b62ac00020fe38d1f3dbcada9cf81c480"
       }
     ]
@@ -375,31 +375,31 @@
     "reason": "Contract strings in prompts, level labels and error text quote finding ids by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 78,
+        "line": 103,
         "sha256": "3557c0dc2961fd2807a72c6ae7650f213c968d0281ed7b607b1d30f03d3c9975"
       },
       {
-        "line": 105,
+        "line": 130,
         "sha256": "e71ff27d8e918bd4da2a94c6a3541fb6ce096318c8cedcb7a9ffa8c6edfc1679"
       },
       {
-        "line": 110,
+        "line": 135,
         "sha256": "ad8077dd5d13511c62cd13d6879046b16ab247165665d39284fc79f3a5426596"
       },
       {
-        "line": 119,
+        "line": 144,
         "sha256": "24d64081cfd6973d2f70f1eeea16cee66cf0b3638020eff58a782f316cc44f8e"
       },
       {
-        "line": 122,
+        "line": 147,
         "sha256": "711ebc2e880f7e4d08b87ac28ceee74f55a4d3d6777bbadda58bcd8453768658"
       },
       {
-        "line": 126,
+        "line": 151,
         "sha256": "55945c4d5323ac57895accd173fec4dd2873c6d8df0e3c4a6a6ebbb832a8ace1"
       },
       {
-        "line": 132,
+        "line": 157,
         "sha256": "a0734266bbadebd690b1d7067aad2a94cc81f9aadf640b4ccac21ffc9494fb61"
       }
     ]
@@ -592,11 +592,11 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 210,
+        "line": 218,
         "sha256": "33cedd08736311884abbd57db05446abe6425e1900313b594730d493f6ede948"
       },
       {
-        "line": 269,
+        "line": 277,
         "sha256": "a081128060491ebeb32b696fa4092969fae66f14bb0018a067f463eb724932b7"
       }
     ]
@@ -607,20 +607,31 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 66,
+        "line": 95,
         "sha256": "3b4fde333e854d915380aa7d4a70fd7fae0607217e33451301e7e28e3cecdcb7"
       },
       {
-        "line": 163,
+        "line": 192,
         "sha256": "6a67d97312325c52956f5739c068c7850229fe9a8e5c4eb5e94cc7a61f165832"
       },
       {
-        "line": 298,
+        "line": 316,
         "sha256": "1963d8ee6d207f0f3a3122d3a3b1a5993b89e058f507ccad54fa770f99b5e8cc"
       },
       {
-        "line": 302,
+        "line": 320,
         "sha256": "b071393ff1e2b7059460a79ad119db4c13b4ebed103ea0607c7a5f0e4e858f65"
+      }
+    ]
+  },
+  {
+    "path": "bin/lib/ops/auto/workers.cjs",
+    "category": "frozen-string",
+    "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
+    "lines": [
+      {
+        "line": 975,
+        "sha256": "c1284330bed5caf6c0af581322351e1163ef3ad4b434708a2baadf163bc23db2"
       }
     ]
   },
@@ -641,19 +652,19 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 22,
+        "line": 23,
         "sha256": "c67e2beadb88a71f77dedbe618fb4952850c33e9e1db0ff7601aefb9598a13c3"
       },
       {
-        "line": 131,
+        "line": 132,
         "sha256": "3511a9ae6e0a562f6a2c3f8de7e763397a67b2eb24bacada268d912a4c0197c0"
       },
       {
-        "line": 142,
+        "line": 143,
         "sha256": "7f07555f8ccadf61139196b1c32a7a18c6e7bc9f57ac1840a5a7557264d0de4d"
       },
       {
-        "line": 292,
+        "line": 302,
         "sha256": "fd2fa2ca9f3a9db239041e1ee671624d90105a933c7494a2420c6a24bf8c9d59"
       }
     ]
@@ -686,83 +697,83 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 77,
+        "line": 125,
         "sha256": "c038f141933b6b6f24c031f1914f9c20ccc16fd299c04b0a7a83ac7c9335f81c"
       },
       {
-        "line": 173,
+        "line": 244,
         "sha256": "3fb0dbfda6bab9ba93d53e37ba65c687980e594fddb66f18b12a9a4913f8a00c"
       },
       {
-        "line": 193,
+        "line": 264,
         "sha256": "28776075c6125071b4119585c886163cfe6844f25ca99c471f066a5e20a0b448"
       },
       {
-        "line": 200,
+        "line": 271,
         "sha256": "938ec32285ffcdf6b0a9884742b6d672d442974b400bd0e1722eb26ef7b3a4b7"
       },
       {
-        "line": 229,
+        "line": 300,
         "sha256": "873c71eb3a7dce3239349c9dad4196b00421981a7323892df06d314bd16e1afd"
       },
       {
-        "line": 237,
+        "line": 308,
         "sha256": "ec9638a2f0f2c5e6f1096d7b882bde74979df79912755ed7c2358ecdc1b0003b"
       },
       {
-        "line": 327,
+        "line": 398,
         "sha256": "2aa8581bc82dddb1e77413ade8aaaa4ed625c062b30b0b174d8eddf2add25064"
       },
       {
-        "line": 349,
+        "line": 420,
         "sha256": "dd270527073e472dd3e56dc87d782bbf2dbe804b6ea1fd6dcfcd8c942a490000"
       },
       {
-        "line": 359,
+        "line": 430,
         "sha256": "d1846688e0f770e1fb50772d65c5d3e1b39e328df5415c1b3f8fff99e535f921"
       },
       {
-        "line": 553,
+        "line": 625,
         "sha256": "7fbbd5482f6b6c9e5c52f1a597e72a178604b2c87bda40dbd326854dfac32d90"
       },
       {
-        "line": 578,
+        "line": 650,
         "sha256": "e49968e9ccfbd292bfc7d3c73575e12ff82e1719f00ff52975fc78f4613e6681"
       },
       {
-        "line": 955,
+        "line": 1027,
         "sha256": "f69cdae81003f8cdcf1de1b2a11b77fd714f66025a5d8894939329d35669756f"
       },
       {
-        "line": 977,
+        "line": 1049,
         "sha256": "3fd79ac83f68a6d17bcbbeb4c41d1eb44234e37a39a5c9a3cbe8de52e7bc37db"
       },
       {
-        "line": 1025,
+        "line": 1111,
         "sha256": "9e738a1abff613739e7cd9ddeb2f253493c672c18734ea82afbbb8f788f603f3"
       },
       {
-        "line": 1030,
+        "line": 1116,
         "sha256": "aa8d30ee0dbf4e2b2bd9f1cb75fc54495b6a76232e236aa8bc43a6079877107a"
       },
       {
-        "line": 1229,
+        "line": 1315,
         "sha256": "5d6c9768aabde105b966bc8ed23bab733dc648e376e2ba1dc4a9998650ec07cc"
       },
       {
-        "line": 1239,
+        "line": 1325,
         "sha256": "6d3196b5e6a8ffbffa3a81b00146cbe43f0993099f3a37f75cfcd87e2910a6dc"
       },
       {
-        "line": 1544,
+        "line": 1650,
         "sha256": "3471b41ccdef2d24fb7a74200e8483f22be994e0e242eed44e74ee4f33f2a2a5"
       },
       {
-        "line": 1580,
+        "line": 1686,
         "sha256": "af52abb2e8bb517c35de7f3eefb9506167750108c4f946e3a1fda9f3f69c6b65"
       },
       {
-        "line": 1617,
+        "line": 1723,
         "sha256": "76b61f6ea9edff48418c510972f1a37168708b30c4ec1969ae883ca70632f7db"
       }
     ]
@@ -807,11 +818,11 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 301,
+        "line": 309,
         "sha256": "b3f4eabfdb45ac06d98600a50b133537bf4ac63cd36fe7665d716a7b41d8e4ba"
       },
       {
-        "line": 349,
+        "line": 357,
         "sha256": "df5013ea42c0a0ca7f9deae4c24486d11dd06c8c8c6575d2fc3fd1f2fdb86d53"
       }
     ]
@@ -895,27 +906,27 @@
         "sha256": "a064e8412ae3d281e5c96fe898775d078c92db514fc636ddcf350f155ba24c66"
       },
       {
-        "line": 575,
+        "line": 594,
         "sha256": "aa8fe970ed66b9709c6d5d86d529747fc96b06d4e6b4592fe42d0b8bcddc9cc6"
       },
       {
-        "line": 591,
+        "line": 610,
         "sha256": "a4f6de1c08fe635a6d35acbfffbda8d2cf7f66d25d9d6248d5e5649b0c697f4b"
       },
       {
-        "line": 666,
+        "line": 685,
         "sha256": "4db0d21811326a7b3d419cd2248bd3285ce39ba2ad16cec26fec864218a6ca86"
       },
       {
-        "line": 754,
+        "line": 773,
         "sha256": "2cb3e3cdb36470b0e240873a3a0d4e7cbd6f5cf983787c13db2a3ed932220b94"
       },
       {
-        "line": 757,
+        "line": 776,
         "sha256": "a6069318b2995096085266d5104175719d458edc088e727dd37307ec98c61f1b"
       },
       {
-        "line": 759,
+        "line": 778,
         "sha256": "de87e2674cddab5f2dd808fed2d807f9284d03fe53a0cdb8673986b190bf0397"
       }
     ]
@@ -937,15 +948,15 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 126,
+        "line": 128,
         "sha256": "367f6ec57c2fb11fa27df4078857209522133f3feed278d86b28ab246337d429"
       },
       {
-        "line": 156,
+        "line": 160,
         "sha256": "4542fe52aeb41510a0d6f5bf99cad0fdd8ecc10e7c7f1ac3a00469c0378c47b1"
       },
       {
-        "line": 183,
+        "line": 195,
         "sha256": "e3ab1267f11cdf86dd0e194d4a44a052dde959fc7bc504e7c80eb5da385e7817"
       }
     ]
@@ -1273,51 +1284,23 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 29,
-        "sha256": "afbccda2005c7a6c297e7bd36565f14fcda065ba56d21f4361952b36021c776a"
-      },
-      {
-        "line": 42,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 44,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 55,
+        "line": 57,
         "sha256": "1ff9a18610a4701e813ee2068d5b82a6b00e5ca05d4785788e364e7037764ff8"
       },
       {
-        "line": 112,
+        "line": 114,
         "sha256": "d61bb81cdf0d4b5198987fd719e58ec3c419fbe4be1ca61a678bed85673edf82"
       },
       {
-        "line": 149,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 151,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 178,
-        "sha256": "81d36cc396da07225d6a12e9bf4c8dbce4d537e8faa2b507624245f99a040d82"
-      },
-      {
-        "line": 180,
-        "sha256": "9c708f3ccb3e0fec99e2e82626e0d807c1a6f638511f5c70ca62941a49c5caaa"
-      },
-      {
-        "line": 189,
+        "line": 191,
         "sha256": "fd1afa9b4d5881726aaacac914c83aa001d62fbd7b03d01eb2bcea12ae8df503"
       },
       {
-        "line": 234,
+        "line": 236,
         "sha256": "4031955c8d283e0ff3f2551e360ab8a87b3199fb787c0fe4cbf123d00bc0f910"
       },
       {
-        "line": 252,
+        "line": 254,
         "sha256": "d2638c91e6862c54b75745b678fc46a034fa20f2d3ce42a557a810881d402cb7"
       }
     ]
@@ -1530,7 +1513,7 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 56,
+        "line": 60,
         "sha256": "e7cd3bdab3813362e649e736e8f2c3d54ceb3f5fd3471b75d8f0db50d9427fca"
       }
     ]
@@ -1570,14 +1553,6 @@
         "line": 43,
         "sha256": "fb68bf58b1bec7884fa631737c345e3df2a2b7960d436ca6d9b21ca321269b82"
       }
-    ]
-  },
-  {
-    "path": "test/sections/T46-module-structure.test.sh",
-    "category": "drift-ledger",
-    "reason": "Module-structure drift ledger: the expected-count line quotes process ids by design; listed lines are the sanctioned ledger.",
-    "lines": [
-      50
     ]
   },
   {

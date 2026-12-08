@@ -24,7 +24,7 @@ const cpLen = (s) => [...String(s)].length;
 
 const ID_RE = /^[DR]-\d{2,3}$/;
 
-const DECISION_STATUS = new Set(['open', 'covered', 'superseded']);
+const DECISION_STATUS = new Set(['open', 'covered', 'superseded', 'deferred']);
 
 const REQ_STATUS = new Set(['active', 'dropped']);
 
@@ -60,7 +60,7 @@ function validateDecision(d, where) {
   if (!ID_RE.test(d.id || '')) errs.push(`${where}:id: bad format (want ^[DR]-\\d{2,3}$): '${d.id}'`);
   if (cpLen(d.title || '') === 0 || cpLen(d.title || '') > 120) errs.push(`${where}:title: 1-120 codepoints required`);
   if (d.rationale !== undefined && cpLen(d.rationale) > 200) errs.push(`${where}:rationale: >200 codepoints`);
-  if (d.status !== undefined && !DECISION_STATUS.has(d.status)) errs.push(`${where}:status: '${d.status}' not in open|covered|superseded`);
+  if (d.status !== undefined && !DECISION_STATUS.has(d.status)) errs.push(`${where}:status: '${d.status}' not in ${[...DECISION_STATUS].join('|')}`);
   if (d.anchor !== undefined && d.anchor !== null && badAnchor(d.anchor)) errs.push(`${where}:anchor: ${badAnchor(d.anchor)}`);
   const bt = badText(d.title || '') || (d.rationale !== undefined && badText(d.rationale));
   if (bt) errs.push(`${where}:title/rationale: rejected (${bt})`);
@@ -1268,12 +1268,12 @@ const COMMANDS = {
     desc: 'status alias (no-arg call)', class: 'read', aliasOf: 'status', aliases: [''], core: true,
   },
   'init': {
-    desc: 'init task: gos init <level> "<intent>" | --project (Lv4 container bootstrap, never a task state)', class: 'write', aliases: [], core: true,
-    subs: ['<level> "<intent>"', '--project', '--project=<milestone-name>'], flags: [
+    desc: 'init task: gos init <level> "<intent>" | --project (Lv4 container bootstrap, never a task state) | coding (seeds the coding-standards book set, no task state)', class: 'write', aliases: [], core: true,
+    subs: ['<level> "<intent>"', '--project', '--project=<milestone-name>', 'coding'], flags: [
       { name: '--force', scope: 'init', effect: 'discard existing task state and re-init', risk: 'destructive' },
       { name: '--fresh', scope: 'project', effect: 'reset the existing Lv4 container and re-bootstrap (empty project.json skeleton with a fresh open milestone)', risk: 'destructive' },
     ],
-    usage: 'gos init <level> "<intent>" | gos init --project [<milestone-name>] [--fresh]',
+    usage: 'gos init <level> "<intent>" | gos init --project [<milestone-name>] [--fresh] | coding',
     next: ['gos', 'gos context think'],
     contractKeys: [],
   },
@@ -1402,8 +1402,8 @@ const COMMANDS = {
     contractKeys: [],
   },
   'decision': {
-    desc: 'truth-source decisions: add [id] "title" --rationale | amend | cover | list | import', class: 'write', aliases: [], core: true,
-    subs: ['add [id] "<title>" --rationale "<r>"', 'amend <D-NN> --rationale "<r>"', 'cover <D-NN> --by <P-NN>', 'list', 'import [--all|--discard]'],
+    desc: 'truth-source decisions: add [id] "title" --rationale | amend | cover | defer | list | import', class: 'write', aliases: [], core: true,
+    subs: ['add [id] "<title>" --rationale "<r>"', 'amend <D-NN> --rationale "<r>"', 'cover <D-NN> --by <P-NN>', 'defer <D-NN> --to "<target>" | --undo', 'list', 'import [--all|--discard]'],
     flags: [], usage: 'gos decision <sub> [args]',
     next: ['gos decision list', 'gos render'],
     contractKeys: ['command_contracts.decisionAdded', 'command_contracts.decisionAmended', 'command_contracts.decisionCovered', 'command_contracts.ghostFixTeaching', 'command_contracts.dupArchivedTeaching', 'command_contracts.archivedRefusedTeaching'],
@@ -1417,9 +1417,10 @@ const COMMANDS = {
   },
   'phase': {
     desc: 'Lv4 phase lifecycle: add | list | claim | unclaim | mark-done', class: 'write', aliases: [], core: true,
-    subs: ['add "P: name" --goal "<g>"', 'amend <n> --goal "<g>"', 'rename <n> "<new>" [--expect "<cur>"]', 'list', 'claim <n>', 'unclaim', 'park <n>', 'move <from> <to> [--expect "<cur-idx>"]', 'mark-done <n>'],
+    subs: ['add "P: name" --goal "<g>" [--level <0-3>]', 'amend <n> --goal "<g>"', 'rename <n> "<new>" [--expect "<cur>"]', 'list', 'claim <n> [--level <0-3>]', 'unclaim', 'park <n>', 'move <from> <to> [--expect "<cur-idx>"]', 'mark-done <n>'],
     flags: [
       { name: '--force', scope: 'claim', effect: 'bypass DONE/archive preconditions (data-loss risk if task mid-flight)', risk: 'destructive' },
+      { name: '--level', scope: 'add, claim', effect: 'task depth 0-3 the phase runs at when claimed (stored on the phase row; claim overrides and persists; default Lv3 with a print-only advisory)' },
       { name: '--expect', scope: 'move', effect: 'guard: die unless the source phase resolves to this current index (stale-advice protection)' },
     ],
     usage: 'gos phase <sub> [args]',

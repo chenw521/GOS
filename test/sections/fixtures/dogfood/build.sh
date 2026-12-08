@@ -276,7 +276,7 @@ cat > "$TARGET/.gos/state.json" <<STATE_EOF
   "intent": {
     "summary": "Dogfood fixture task: cycle the workspace through verify with the real CLI",
     "confirmed": true,
-    "confirmation": { "mode": "headless-auto", "ts": "2026-01-01T00:00:00.000Z" }
+    "confirmation": { "mode": "headless-auto-optin", "ts": "2026-01-01T00:00:00.000Z" }
   },
   "approvals": {
     "THINK": "2026-01-01T00:00:00.000Z",

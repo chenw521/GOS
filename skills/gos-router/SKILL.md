@@ -79,13 +79,13 @@ Rendered example (Lv1 vs Lv2 vs Lv3 for a small feature):
 | Option | Premise | Pros | Cons | Activates |
 |:--|:--|:--|:--|:--|
 | Lv1 (INTENT→BUILD) | isolated fix, zero ambiguity | fast | no spec; wrong-fix cost on subtle bugs | the direct fix path — BUILD starts immediately, nothing recorded |
-| Lv2 (+THINK) | fix with 1-2 gray areas | decisions recorded | +1 stage; mild ceremony | recorded decisions + the THINK stage — each gray area gets a card and a D-NN entry |
-| Lv3 (+PLAN/REVIEW) | new feature, shared surfaces | full traceability | heaviest; overkill on trivia | full traceability + a review pass — PLAN docs and the REVIEW gate |
+| Lv2 (+THINK) | fix with a single gray area, no shared surfaces | decisions recorded | +1 stage; mild ceremony | recorded decisions + the THINK stage — the gray area gets a card and a D-NN entry |
+| Lv3 (+PLAN/REVIEW) | shared surfaces bounded by cross-module consumption, or a second gray area appears | full traceability | heaviest; overkill on trivia | full traceability + a review pass — PLAN docs and the REVIEW gate |
 
-why-not: Lv1 — the change touches shared gate behavior; Lv3 — no architecture
-moves here, the review cost buys nothing
-recommendation: Lv2 — conditional: if a second gray area appears during THINK,
-upgrade to Lv3 (route gap-closure)
+why-not: Lv1 — the change touches shared gate behavior; Lv2 — the shared
+surface routes above a single gray area (risk floor)
+recommendation: Lv3 — conditional: if the surface turns out fully local with
+no undecided design, downgrade to Lv2
 deepen: any option — ask for another dig round
 
 ## Level Routes

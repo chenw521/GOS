@@ -420,6 +420,23 @@ function tripDetailArg(detail) {
   return detail ? ` ${renderSpawnOutput(detail)}` : '';
 }
 
+// Codepoint ceiling for one rendered report-detail line (label included).
+const REPORT_DETAIL_CAP = 400;
+
+// One bounded line for a run-report detail (deny lines, host stderr slices,
+// adapter failure text quote spawn streams): the first line of the detail,
+// sanitized and labelled as spawn output, capped at REPORT_DETAIL_CAP
+// codepoints (label included) — an over-cap line ends in an ellipsis.
+// Empty when the first line is blank.
+function detailLineArg(detail) {
+  if (typeof detail !== 'string' || !detail) return '';
+  const first = detail.split(/[\n\r\u2028\u2029]/)[0];
+  if (!first.trim()) return '';
+  const cps = [...renderSpawnOutput(first)];
+  if (cps.length > REPORT_DETAIL_CAP) return `${cps.slice(0, REPORT_DETAIL_CAP - 1).join('')}…`;
+  return cps.join('');
+}
+
 function autoStatus(mods, ui) {
   const loaded = mods.store.load();
   if (loaded.ok) {
@@ -590,6 +607,11 @@ function autoRun(mods, rest, ui) {
       if (g.why) console.log(`    why: ${g.why}`);
       if (g.fix) console.log(`    fix: ${g.fix}`);
     }
+    // The detail (matched deny pattern, denied command, host stderr slice)
+    // rides the report JSON only unless it is printed here: the detached
+    // child's stdout is the run log.
+    const detail = detailLineArg(report.detail);
+    if (detail) console.log(`    detail: ${detail}`);
     if (report.status === 'sentinel-timeout') {
       console.log(`  ${core.t('autoDetach.waitTimeout', { sec: report.waitSec || 5, log: report.log || '(none)' })}`);
     }

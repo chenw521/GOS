@@ -84,3 +84,8 @@ Task tool:
 
 `gos resolve-model think-redteam` → in team/elite staffing this resolves
 to a STRONG model (attack quality matters). Omit param if `inherit`.
+
+The `model:` line reaches dispatch only through the setup-rendered agent
+file (`gos setup`); on a host without a projection adapter, in-session
+dispatch runs the session model — `gos resolve-model` prints that on
+stderr while stdout stays JSON.

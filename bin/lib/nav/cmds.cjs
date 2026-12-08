@@ -113,8 +113,12 @@ function cmdResume() {
     console.log('→ Lv4: DECISIONS/ROADMAP/REQUIREMENTS are GENERATED views — edit via gos decision/requirement/phase commands.');
   }
   if (state.decisions.length) {
-    console.log('Decisions:');
-    for (const d of state.decisions) console.log(`  ${d.id}: ${d.title} ${d.covered ? '✓covered' : '✗uncovered'}`);
+    const cov = sibStatus.decisionCoverage(state);
+    console.log(`Decisions: ${cov.covered.length}/${cov.eligible.length} covered${cov.deferredNote}`);
+    for (const d of state.decisions) {
+      const scope = cov.scopeOf(d);
+      console.log(`  ${d.id}: ${d.title} ${scope === 'deferred' ? '⏸deferred' : scope === 'covered' ? '✓covered' : '✗uncovered'}`);
+    }
   }
   if (state.observable_truths.length) {
     console.log('Truths:');
@@ -189,9 +193,13 @@ function cmdTrace(args) {
       process.exit(1);
     }
   } else if (what === 'decisions' || what === 'dnn') {
+    const cov = sibStatus.decisionCoverage(state);
     console.log('| D-NN | Decision | Covered | Task |');
     console.log('|:---|:---|:---|:---|');
-    for (const d of state.decisions) console.log(`| ${d.id} | ${d.title.slice(0, 50)} | ${d.covered ? '✓' : '✗'} | ${d.task || '—'} |`);
+    for (const d of state.decisions) {
+      const scope = cov.scopeOf(d);
+      console.log(`| ${d.id} | ${d.title.slice(0, 50)} | ${scope === 'deferred' ? '⏸ deferred' : scope === 'covered' ? '✓' : '✗'} | ${d.task || '—'} |`);
+    }
   } else {
     console.log('Usage: gos trace [requirements|decisions]');
   }

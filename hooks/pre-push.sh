@@ -69,7 +69,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     echo "PR path:" >&2
     echo "  1. git push origin HEAD:refs/heads/<branch>  (feature branches are unguarded)" >&2
     echo "  2. open a pull request into main from that branch (PR template carries Closes #N)" >&2
-    echo "  3. squash-merge it — one semantic commit lands on main, CI gates the merge" >&2
+    echo "  3. squash-merge it — one semantic commit lands on main, subject pre-checked by the squash lint" >&2
     echo "emergency direct path: GOS_ALLOW_MAIN_PUSH=1 (auditable; the 1-commit aggregate discipline still applies)" >&2
     exit 1
   fi

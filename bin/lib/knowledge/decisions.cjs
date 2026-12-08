@@ -220,7 +220,7 @@ function cmdDecision(args) {
   // without a claimed task (writes land project-only); every other verb
   // keeps the active-task die. import is in the lane because bootstrap's
   // brownfield warning suggests it in the very stateless shape it creates.
-  if (!state && !(project && ['', 'add', 'list', 'import'].includes(sub))) {
+  if (!state && !(project && ['', 'add', 'list', 'import', 'defer'].includes(sub))) {
     if (isListAll && project) { printDecisionRows(projectDecisionRows(project), { includeSuperseded: true }); return; }
     if (isListAll) core.die(core.CONTRACTS.command_contracts.listNoSources);
     core.die(`${core.CONTRACTS.state_semantics.noActiveTask} \`gos init\` first.`);
@@ -371,6 +371,58 @@ function cmdDecision(args) {
     return;
   }
 
+  if (sub === 'defer') {
+    const rest = args.slice(1);
+    const undo = rest.includes('--undo');
+    const { pos, opt } = decisionParseOpts(rest, ['--to']);
+    const id = pos[0];
+    if (!id || (!undo && opt['--to'] === undefined)) core.die('Usage: gos decision defer <id> --to "<target>"   |   gos decision defer <id> --undo');
+    if (!/^D-\d{2,3}$/.test(id)) core.die(`bad id "${id}" — decision ids must be D-prefixed: ^D-\\d{2,3}$ (D-01..D-999)`);
+    const { sd, pd } = decisionFind(state, project, id);
+    if (!sd && !pd) core.die(`${id} not found (state ∪ project)`);
+    // Same archived-entity guard as amend/cover — a project-only row from an
+    // archived phase is history; deferring it would rewrite the audit record.
+    // The claimed-task lane compares against the claimed phase; the stateless
+    // repo lane refuses rows whose owning phase is done in project.json.
+    if (!sd && pd) {
+      const archivedRow = state
+        ? (!state.phase_name || pd.birth_phase !== state.phase_name)
+        : !!(project && Array.isArray(project.phases) && project.phases.some((ph) => ph && ph.name === pd.birth_phase && ph.status === 'done'));
+      if (archivedRow) core.die(`${id} ${core.CONTRACTS.command_contracts.archivedRefusedTeaching}`);
+    }
+    const targets = [sd, pd].filter(Boolean);
+    if (undo) {
+      for (const t of targets) {
+        if (t.status !== 'deferred') core.die(`${id} is not deferred — --undo only revokes a deferred row`);
+        t.status = 'open';
+        delete t.defer_to;
+        delete t.deferred_at;
+      }
+      if (pd) core.saveProject(project);
+      if (state) core.writeState(state);
+      console.log(core.t('decision.undone', { id }));
+      if (pd) autoRenderViews(project);
+      return;
+    }
+    const to = opt['--to'];
+    if (to == null || !String(to).trim()) core.die('defer --to requires its value — where the decision moves to, e.g. --to "P29: structural phases"');
+    if (core.badText(to)) core.die(`defer --to: rejected (${core.badText(to)})`);
+    for (const t of targets) {
+      if (t.status === 'superseded') core.die(`cannot defer superseded decision (${id})`);
+      if (t.status === 'covered') core.die(`cannot defer covered decision (${id}) — a plan task already declares its Covers; re-plan first`);
+    }
+    for (const t of targets) {
+      t.status = 'deferred';
+      t.defer_to = String(to).trim();
+      t.deferred_at = new Date().toISOString();
+    }
+    if (pd) core.saveProject(project);
+    if (state) core.writeState(state);
+    console.log(core.t('decision.deferred', { id, to: String(to).trim() }));
+    if (pd) autoRenderViews(project);
+    return;
+  }
+
   if (sub === 'cover') {
     const { pos, opt } = decisionParseOpts(args.slice(1), ['--task']);
     const id = pos[0];
@@ -381,6 +433,7 @@ function cmdDecision(args) {
     // Same archived-entity guard as amend — covering a done-phase decision from
     // this phase's plan would falsify the historical coverage record.
     if (!sd && pd && (!state.phase_name || pd.birth_phase !== state.phase_name)) core.die(`${id} ${core.CONTRACTS.command_contracts.archivedRefusedTeaching}`);
+    if ((sd && sd.status === 'deferred') || (pd && pd.status === 'deferred')) core.die(`cannot cover a deferred decision (${id}) — revive it first with \`gos decision defer ${id} --undo\``);
     const tm = /^T-?(\d+)$/.exec(taskArg);
     if (!tm) core.die(`bad --task "${taskArg}" — use T1 or T-01 style`);
     const num = parseInt(tm[1], 10);
@@ -466,12 +519,14 @@ function cmdDecision(args) {
     return;
   }
 
-  console.log('Usage: gos decision <add|amend|cover|list|import> ...');
+  console.log('Usage: gos decision <add|amend|cover|defer|list|import> ...');
   console.log('  add [id] "title" --rationale "..." [--supersedes D-XX] [--anchor spec.md#sec] [--phase "P1: name"] [--dig \'<json>\' | --dig-ruling "<...>" | --dig-waiver "<...>"] [--deepen "closed - <what was dug>"]');
   console.log('    dig evidence: {"command":"<cmd>","output_excerpt":"<output>","anchor":"<file>:<line>"} — or a ruling/waiver citation');
   console.log('    deepen line: records only in the closed state — open lines ("any option") ask for another dig round');
   console.log('  amend <id> --title "..." [--rationale "..."]');
   console.log('  cover <id> --task T-NN');
+  console.log('  defer <id> --to "<target>"    move a decision out of this task\'s coverage scope (coverage consumers skip deferred rows)');
+  console.log('  defer <id> --undo             restore a deferred decision to open');
   console.log('  list [--all]    current-phase decisions; --all = merged cross-phase audit incl. superseded (row status is write-time snapshot)');
   console.log('  import [--all|--discard]');
 }

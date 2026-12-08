@@ -163,6 +163,43 @@ set +e; OUT=$(node "$GOS" gate semantic 2>&1); RC=$?; set -e
 assert_exit "gate semantic fails the forged anchor (registry-external leg)" 1 "$RC"
 assert_contains "gate failure list carries the forged-anchor code" "dig-closure-forged-anchor" "$OUT"
 
+# ===== part 2b: post-freeze birth exemption (born_at after the freeze stamp) =====
+# (a) born-after row with an intact evidence hash is exempt from the forged
+#     leg; (b) born-after row with swapped evidence still fails tampered;
+#     (c) pre-freeze birth with a post-freeze dug_at stays forged (part 2
+#     pins it through the CLI freeze); (d) a post-freeze dug_at without
+#     born_at fails born-at-missing; (e) a pre-freeze dug_at without
+#     born_at never reaches the new code.
+t122_teardown; t122_setup
+set +e; OUT=$(node -e "
+const gate=require('$GOS_ROOT/bin/lib/ops/gate.cjs');
+const m=require('$GOS_ROOT/bin/lib/knowledge/decisions.cjs');
+const dig={command:'grep -n anchor probe.txt',output_excerpt:'1:anchor target line one',anchor:'probe.txt:1'};
+const mk=(o)=>Object.assign({id:'D-01',title:'t',rationale:'r',birth_phase:'P0',status:'open',anchor:null,covered:false,covered_by:null},o);
+const frozenAt='2030-01-02T00:00:00.000Z';
+const codes=(rows)=>gate.digClosureFailures({decisions:rows,dig_closure_frozen_at:frozenAt}).failures.map((f)=>f.code);
+const late=mk({born_at:'2030-06-01T00:00:00.000Z',dig:dig,dug_at:'2030-07-01T00:00:00.000Z',dug_sha:m.digObjectSha(dig)});
+const swapped=mk({born_at:'2030-06-01T00:00:00.000Z',dig:dig,dug_at:'2030-07-01T00:00:00.000Z',dug_sha:'deadbeef'});
+const preBorn=mk({born_at:'2030-01-01T00:00:00.000Z',dig:dig,dug_at:'2030-07-01T00:00:00.000Z',dug_sha:m.digObjectSha(dig)});
+const noBorn=mk({dig:dig,dug_at:'2030-07-01T00:00:00.000Z',dug_sha:m.digObjectSha(dig)});
+const early=mk({dig:dig,dug_at:'2030-01-01T00:00:00.000Z',dug_sha:m.digObjectSha(dig)});
+let problems=[];
+const a=codes([late]);
+if(a.includes('dig-closure-forged-anchor')||a.includes('dig-closure-born-at-missing')) problems.push('born-after intact row flagged: '+a.join(','));
+const b=codes([swapped]);
+if(!b.includes('dig-closure-evidence-tampered')) problems.push('born-after swapped row not flagged tampered: '+b.join(','));
+const c=codes([preBorn]);
+if(!c.includes('dig-closure-forged-anchor')) problems.push('pre-freeze birth with post-freeze dug_at not flagged forged: '+c.join(','));
+const d=codes([noBorn]);
+if(!d.includes('dig-closure-born-at-missing')) problems.push('post-freeze dug_at without born_at not flagged born-at-missing: '+d.join(','));
+const e=codes([early]);
+if(e.includes('dig-closure-born-at-missing')) problems.push('pre-freeze dug_at flagged born-at-missing: '+e.join(','));
+if(problems.length){console.log('C122B-FAIL '+problems.join(' | '));process.exit(1);}
+console.log('C122B-OK');
+" 2>&1); RC=$?; set -e
+assert_exit "born-after exemption probe runs clean" 0 "$RC"
+assert_contains "born-after exemption legs hold (a-e)" "C122B-OK" "$OUT"
+
 # ===== part 3: live repo closure floor (read-only tie-in) =====
 REAL="$( cd "$GOS_ROOT" && node -e '
 const gate=require(process.env.GOS_ROOT+"/bin/lib/ops/gate.cjs");

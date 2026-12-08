@@ -6,6 +6,10 @@
 # (runtime patterns + contract copy), and gos commit staging CHANGELOG.md.
 T61_DIR=""
 
+# fixture paths follow the CLI supply (task/<id>/) — never hardcode .gos/ root
+gos_spec() { node "$GOS" context think 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["artifact_paths"]["spec"])' 2>/dev/null; }
+gos_plan() { node "$GOS" context plan 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["artifact_paths"]["plan"])' 2>/dev/null; }
+
 # t61_bare must live OUTSIDE any GOS-managed tree: a stateless exec command
 # under a managed ancestor is correctly refused by the cwd guard, while the
 # audit scenario models a standalone CI checkout. The mktemp base is the
@@ -131,6 +135,100 @@ set +e; OUT2=$(node "$GOS" gate all 2>&1); RC2=$?; set -e
 assert_exit "F1 stateful --audit exit 0" 0 "$RC1"
 assert_eq "F2 stateful --audit exit matches plain gate all" "$RC2" "$RC1"
 if printf '%s' "$OUT1" | grep -q "task-level checks skipped"; then echo "  ✗ F3 stateful audit wrongly skipped task checks"; FAIL=$((FAIL+1)); else echo "  ✓ F3 stateful audit kept task-level checks"; PASS=$((PASS+1)); fi
+t61_teardown
+
+# ===== G: commit-plan Covers↔requirements leg — ghost R-NN refused at PLAN
+# commit time against the CURRENT plan file, claim cures it, and a re-plan
+# after stage back is re-checked (stale snapshot never masks a new ghost) =====
+t61_new
+node "$GOS" commit intent >/dev/null 2>&1
+cat > "$(gos_spec)" <<'SPECEOF'
+spec v1 — fixture
+
+## D-01 core
+| Option | Premise | Pros | Cons | Activates |
+|:--|:--|:--|:--|:--|
+| impl a | fixture | covers gate checks | fixture only | gate semantic reports |
+| impl b | fixture | covers map checks | fixture only | map closure reports |
+why-not: impl b — fixture discard
+SPECEOF
+node "$GOS" decision add D-01 "core" --rationale "r" >/dev/null --dig-waiver "test fixture" 2>&1
+node "$GOS" approve think >/dev/null 2>&1
+node "$GOS" commit think >/dev/null 2>&1
+cat > "$(gos_plan)" <<'PLANEOF'
+# Plan
+
+### Wave 1
+
+#### T1: impl core
+- **Covers**: D-01, R-99
+- **Files**: src/a.js
+PLANEOF
+node "$GOS" approve plan >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" commit plan 2>&1); RC=$?; set -e
+assert_exit "G1 ghost R-99 refuses commit plan" 1 "$RC"
+assert_contains "G2 refusal names plan-covers-ghost-requirement" "plan-covers-ghost-requirement" "$OUT"
+assert_contains "G3 refusal names the ghost id" "R-99" "$OUT"
+
+# G4/G5: claim cures — the same plan commits once the requirement exists
+python3 -c "
+import json; s=json.load(open('.gos/state.json'))
+s['requirements'].append({'id':'R-99','text':'t61 fixture row','phase':None,'status':'active'})
+json.dump(s,open('.gos/state.json','w'),indent=2)"
+set +e; OUT=$(node "$GOS" requirement claim R-99 --phase "P1: now" 2>&1); RC=$?; set -e
+assert_exit "G4 claim R-99 exits 0" 0 "$RC"
+node "$GOS" approve plan >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" commit plan 2>&1); RC=$?; set -e
+assert_exit "G5 same plan commits after the claim" 0 "$RC"
+
+# G6/G7: stage back plan + a NEW ghost Covers → caught on the current plan
+# (the frozen snapshot still holds the old covers and must not mask it)
+node "$GOS" stage back plan >/dev/null 2>&1
+cat > "$(gos_plan)" <<'PLANEOF'
+# Plan
+
+### Wave 1
+
+#### T1: impl core
+- **Covers**: D-01, R-99, R-98
+- **Files**: src/a.js
+PLANEOF
+node "$GOS" approve plan >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" commit plan 2>&1); RC=$?; set -e
+assert_exit "G6 new ghost R-98 caught after stage back" 1 "$RC"
+assert_contains "G7 refusal names the new ghost id" "R-98" "$OUT"
+t61_teardown
+
+# ===== H: an uncovered decision does NOT block commit plan through this leg
+# (decision coverage stays a gate/BUILD concern) =====
+t61_new
+node "$GOS" commit intent >/dev/null 2>&1
+cat > "$(gos_spec)" <<'SPECEOF'
+spec v1 — fixture
+
+## D-01 core
+| Option | Premise | Pros | Cons | Activates |
+|:--|:--|:--|:--|:--|
+| impl a | fixture | covers gate checks | fixture only | gate semantic reports |
+| impl b | fixture | covers map checks | fixture only | map closure reports |
+why-not: impl b — fixture discard
+SPECEOF
+node "$GOS" decision add D-01 "core" --rationale "r" >/dev/null --dig-waiver "test fixture" 2>&1
+node "$GOS" approve think >/dev/null 2>&1
+node "$GOS" commit think >/dev/null 2>&1
+node "$GOS" decision add D-02 "uncovered by plan" --rationale "r" >/dev/null --dig-waiver "test fixture" 2>&1
+cat > "$(gos_plan)" <<'PLANEOF'
+# Plan
+
+### Wave 1
+
+#### T1: impl core
+- **Covers**: D-01
+- **Files**: src/a.js
+PLANEOF
+node "$GOS" approve plan >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" commit plan 2>&1); RC=$?; set -e
+assert_exit "H1 uncovered decision does not block commit plan" 0 "$RC"
 t61_teardown
 
 echo "--- T61 summary: $PASS passed, $FAIL failed ---"

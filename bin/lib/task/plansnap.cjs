@@ -41,7 +41,9 @@ function parsePlanRaw() {
       const files = line.match(/\*\*Files\*\*:\s*(.*)/);
       // Files entries: strip backticks and trailing `:NN` line refs — the
       // snapshot compares against raw git paths, so `path:31` would never hit.
-      if (files) currentTask.files = files[1].split(',')
+      // Entries split on commas outside brace groups only: a comma inside
+      // `{help,status}` is part of the glob and travels to the matcher intact.
+      if (files) currentTask.files = splitFileEntries(files[1])
         .map((s) => s.trim().replace(/`/g, '').replace(/:\d+$/, ''))
         .filter(Boolean).join(', ');
       const readFirst = line.match(/\*\*Read first\*\*:\s*(.*)/);
@@ -61,6 +63,23 @@ function parsePlanMd() {
   return structure ? structure.tasks : null;
 }
 
+// Split a comma-separated Files list on top-level commas only: a comma
+// inside a {...} brace group belongs to the glob, not to the entry
+// separator, so the group reaches the matcher in one piece.
+function splitFileEntries(raw) {
+  const parts = [];
+  let depth = 0;
+  let current = '';
+  for (const ch of String(raw)) {
+    if (ch === '{') depth += 1;
+    else if (ch === '}' && depth > 0) depth -= 1;
+    if (ch === ',' && depth === 0) { parts.push(current); current = ''; continue; }
+    current += ch;
+  }
+  parts.push(current);
+  return parts;
+}
+
 function buildPlanSnapshotTasks(parsed) {
   const tasks = [];
   // Frozen entries carry `wave` whenever the plan declares any wave heading:
@@ -71,7 +90,7 @@ function buildPlanSnapshotTasks(parsed) {
   const waves = new Set((parsed || []).map((t) => (t.wave >= 1 ? t.wave : 0)));
   const stampWave = [...waves].some((w) => w >= 1);
   for (const t of (parsed || [])) {
-    const files = String(t.files == null ? '' : t.files).split(',').map((s) => s.trim()).filter(Boolean);
+    const files = splitFileEntries(String(t.files == null ? '' : t.files)).map((s) => s.trim()).filter(Boolean);
     for (const f of files) {
       if (/\s/.test(f)) core.die(`${core.CONTRACTS.state_semantics.snapshotFileSpace}: '${f}' (task ${t.id}) — comma-separated paths only, no spaces`);
     }

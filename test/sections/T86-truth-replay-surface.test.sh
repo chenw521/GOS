@@ -235,6 +235,70 @@ assert_exit "M9 git-probe failure degrades to legacy existence check" 0 "$RC"
 cd "$T86_DIR" || exit 1
 rm -rf "$M9DIR"
 
+# --- N: replay materializes the cited machine-local artifact from stdout ---
+t86_unverify
+rm -rf .gos/cache .gos/logs
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact .gos/cache/out.txt 2>&1); RC=$?
+assert_exit "N1 replay with an absent cache artifact records" 0 "$RC"
+assert_file "N1 the cited artifact was materialized" ".gos/cache/out.txt"
+assert_eq "N1 materialized file is byte-equal to stdout" "total 165" "$(cat .gos/cache/out.txt)"
+N1_SIBLINGS="$(ls -A .gos/cache | grep -v '^out\.txt$' | grep -i tmp || true)"
+if [ -z "$N1_SIBLINGS" ]; then
+  echo "  ✓ N1 no tmp sibling left behind"; PASS=$((PASS+1))
+else
+  echo "  ✗ N1 tmp sibling leaked: $N1_SIBLINGS"; FAIL=$((FAIL+1))
+fi
+assert_eq "N1 verified set on the materialized evidence" "yes" "$(t86_verified T1)"
+OUT=$(t86_g gate truths 2>&1); RC=$?
+assert_exit "N1 gate truths stays green on the materialized artifact" 0 "$RC"
+
+t86_unverify
+mkdir -p .gos/cache/dir-art
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact .gos/cache/dir-art 2>&1); RC=$?
+assert_exit "N2 a directory at the cited path refuses" 1 "$RC"
+assert_contains "N2 refusal names the regular-file rule" "not a regular file" "$OUT"
+
+t86_unverify
+ln -sfn /etc/hostname .gos/cache/link-art
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact .gos/cache/link-art 2>&1); RC=$?
+assert_exit "N3 a symlink at the cited path refuses" 1 "$RC"
+assert_contains "N3 refusal names the regular-file rule" "not a regular file" "$OUT"
+
+t86_unverify
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact .gos/cache/../ESCAPED.txt 2>&1); RC=$?
+assert_exit "N3b a traversal path refuses before any write" 1 "$RC"
+assert_contains "N3b refusal names the path contract" ".. segments" "$OUT"
+if [ -e ./ESCAPED.txt ]; then
+  echo "  ✗ N3b traversal wrote outside the zone"; FAIL=$((FAIL+1))
+  rm -f ./ESCAPED.txt
+else
+  echo "  ✓ N3b nothing written outside the zone"; PASS=$((PASS+1))
+fi
+
+t86_unverify
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact /abs-escape.txt 2>&1); RC=$?
+assert_exit "N3c an absolute artifact path refuses" 1 "$RC"
+assert_contains "N3c refusal names the relative rule" "must be relative" "$OUT"
+
+t86_unverify
+OUT=$(t86_g truth verify T1 --replay --command '["bash","-c","echo total 165"]' --artifact outside-zone.txt 2>&1); RC=$?
+assert_exit "N4 a non-zone absent artifact still refuses" 1 "$RC"
+assert_contains "N4 refusal names the staging cure" "git add outside-zone.txt" "$OUT"
+if [ -e outside-zone.txt ]; then
+  echo "  ✗ N4 the absent non-zone path was materialized"; FAIL=$((FAIL+1))
+else
+  echo "  ✓ N4 non-zone paths are never materialized"; PASS=$((PASS+1))
+fi
+assert_eq "N4 failed verify leaves the truth unverified" "no" "$(t86_verified T1)"
+
+OUT=$(t86_g truth verify T1 --command "bash test/x.sh" --excerpt "exit code: 0" --artifact .gos/cache/never-written.txt 2>&1); RC=$?
+assert_exit "N5 manual verify refuses an absent zone artifact" 1 "$RC"
+assert_contains "N5 refusal names the missing path" "never-written.txt" "$OUT"
+assert_contains "N5 refusal offers the replay cure" "verify with --replay (replay" "$OUT"
+OUT=$(t86_g truth verify T1 --command "bash test/x.sh" --excerpt "exit code: 0" --artifact .gos/cache/also-missing.txt 2>&1); RC=$?
+assert_exit "N6 manual verify refuses an absent non-zone artifact" 1 "$RC"
+assert_contains "N6 refusal names the missing path" "also-missing.txt" "$OUT"
+
 # --- L: structure contract (same-commit sync with / )
 if grep -q 'EVIDENCE_FEATURE_RES_MANUAL' "$GOS_ROOT/bin/lib/core/state.cjs"; then
   echo "  ✓ L1 state.cjs declares EVIDENCE_FEATURE_RES_MANUAL"; PASS=$((PASS+1))

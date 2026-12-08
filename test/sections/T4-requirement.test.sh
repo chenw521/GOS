@@ -103,4 +103,63 @@ import os; print(os.path.exists('.gos/state.json'))")
 assert_eq "R-02 in project.json" "True" "$INP"
 assert_eq "bootstrap add writes no task state (project-only)" "False" "$INS"
 
+# --- .12: claim on a project-only row mirrors the FULL row (status included) into state
+t4_teardown; t4_setup
+node "$GOS" init 4 "platform" --project >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" requirement add "shared need" --phase "P2: later" 2>&1); RC=$?; set -e
+assert_exit ".12 project-only add exits 0" 0 "$RC"
+node "$GOS" init 3 "t4 claim mirror" >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" requirement claim R-02 --phase "P1: now" 2>&1); RC=$?; set -e
+assert_exit ".12 claim on project-only row exits 0" 0 "$RC"
+assert_contains_f ".12 claim message" "✓ Requirement R-02 claimed by P1: now" "$OUT"
+ROW=$(python3 -c "
+import json; s=json.load(open('.gos/state.json'))
+r=[x for x in s['requirements'] if x['id']=='R-02'][0]
+print(r['phase'], r['status'], r['text'])")
+assert_eq ".12 state row is a full project-row copy (phase + status + text)" "P1: now active shared need" "$ROW"
+PPH=$(python3 -c "
+import json; p=json.load(open('.gos/project/project.json'))
+print([x['phase'] for x in p['requirements'] if x['id']=='R-02'][0])")
+assert_eq ".12 project row phase updated as well" "P1: now" "$PPH"
+set +e; OUT=$(node "$GOS" requirement claim R-99 --phase "P1: x" 2>&1); RC=$?; set -e
+assert_exit ".12 unknown id still dies" 1 "$RC"
+assert_contains ".12 not-found die stays" "not found" "$OUT"
+
+# --- .13: a dropped project row mirrors as dropped
+t4_teardown; t4_setup
+node "$GOS" init 4 "platform" --project >/dev/null 2>&1
+node "$GOS" requirement add "doomed need" --phase "P1: early" >/dev/null 2>&1
+python3 -c "
+import json; p='.gos/project/project.json'
+d=json.load(open(p))
+[x for x in d['requirements'] if x['id']=='R-02'][0]['status']='dropped'
+json.dump(d,open(p,'w'))"
+node "$GOS" init 3 "t4 dropped mirror" >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" requirement claim R-02 --phase "P2: revived" 2>&1); RC=$?; set -e
+assert_exit ".13 claim on dropped project row exits 0" 0 "$RC"
+ST=$(python3 -c "
+import json; s=json.load(open('.gos/state.json'))
+print([x.get('status') for x in s['requirements'] if x['id']=='R-02'][0])")
+assert_eq ".13 dropped status mirrored into state" "dropped" "$ST"
+
+# --- .14: row already in state takes the phase only (project status NOT copied over)
+t4_teardown; t4_setup
+node "$GOS" init 4 "platform" --project >/dev/null 2>&1
+node "$GOS" requirement add "divergent need" --phase "P1: early" >/dev/null 2>&1
+node "$GOS" init 3 "t4 phase only" >/dev/null 2>&1
+set +e; OUT=$(node "$GOS" requirement claim R-02 --phase "P2: mid" 2>&1); RC=$?; set -e
+assert_exit ".14 first claim mirrors the row" 0 "$RC"
+python3 -c "
+import json; p='.gos/project/project.json'
+d=json.load(open(p))
+[x for x in d['requirements'] if x['id']=='R-02'][0]['status']='dropped'
+json.dump(d,open(p,'w'))"
+set +e; OUT=$(node "$GOS" requirement claim R-02 --phase "P3: late" 2>&1); RC=$?; set -e
+assert_exit ".14 re-claim exits 0" 0 "$RC"
+ROW=$(python3 -c "
+import json; s=json.load(open('.gos/state.json'))
+r=[x for x in s['requirements'] if x['id']=='R-02'][0]
+print(r['phase'], r['status'])")
+assert_eq ".14 state row takes phase only and keeps its own status" "P3: late active" "$ROW"
+
 t4_teardown

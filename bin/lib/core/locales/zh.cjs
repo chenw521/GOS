@@ -68,7 +68,7 @@ module.exports = {
   'status.aiChatContinue': '→ 在 AI 对话中: "用 GOS 继续"',
   'guidance.intent.confirm1': '→ 与用户确认意图。给出 2-3 个带取舍说明的设计选项。',
   'guidance.intent.confirm2': '→ 展示全部档位（Lv0-Lv4），高亮推荐项。',
-  'guidance.intent.confirm3': '→ 用户确认后: `gos init <level> "<确认后的意图>"`',
+  'guidance.intent.confirm3': '→ 用户确认后: 直接运行 `gos init --confirm`',
   'guidance.build.core': '→ 改动前习惯: 编辑共享文件前先跑 `gos map blast <paths>`——它会列出还需连带检查什么、为什么。',
   'guidance.build.aggregate': '→ 每个并行波次之后: 跑聚合脚本（一条命令 = 冲突扫描 + 对接 + 统一构建）。',
   'guidance.build.commit': '→ 全部任务完成 + 测试全绿: `gos commit build`，然后加载 `gos-review`。',
@@ -251,7 +251,7 @@ module.exports = {
   'brownfield.why.divergedYamlRow': 'commitlint.config.yaml 与 GOS 母版不一致——原样保留',
   'brownfield.why.divergedGateRow': '文件与 GOS 种入的内容不一致——原样保留',
   'brownfield.why.noLock': '`.lock` 未被忽略——机器锁可能被提交',
-  'brownfield.note.appended': '已补上缺失的 .lock 行',
+  'brownfield.note.appended': '已补上缺失的忽略行（`.lock`、`cache/**`、`logs/**`）',
   'brownfield.why.agentAbsent': '缺失——可通过 {cmd:brownfield} --print-agents-skeleton 打印起始骨架（仅 stdout，绝不写入）；此处 brownfield 指接管既有仓库，不是 D-22 决策导入',
   'brownfield.why.agentPresent': '已存在——用户自有文件，绝不触碰',
   'brownfield.why.agentIrregular': '路径被非常规条目占用——请人工审查',
@@ -259,7 +259,7 @@ module.exports = {
   'brownfield.why.engineSkip': '本次不可接管——引擎跳过原因：{outcome}；请手动清理该路径上的目录或不可读文件后重试',
   'brownfield.cons.replace': '替换你的文件；备份在 {path}',
   "brownfield.cons.createBeside": "创建 'commitlint.config.yaml'——它会优先于你现有的配置生效（{names}）",
-  'brownfield.cons.append': '向你的文件追加缺失的 .lock 行；备份在 {path}',
+  'brownfield.cons.append': '向你的文件追加缺失的忽略行（`.lock`、`cache/**`、`logs/**`）；备份在 {path}',
   'brownfield.handoff.header': '下一步：',
   'brownfield.handoff.mapPreview': 'codebase map：此处不运行——唯一触发点是 {cmd:init} <level>（Lv3 推荐、Lv4 自动生成）',
   'brownfield.handoff.platformsHeader': 'AI 平台技能链接（只读探测）：',
@@ -279,7 +279,8 @@ module.exports = {
     why: '未知戳记必须关门失败，新状态不能在旧 CLI 下空转放行',
   },
 
-  // ---- commit 侧守卫（阶段单调性） ----
+  // ---- commit 侧守卫（阶段单调性、意图确认） ----
+  'commit.intent-unconfirmed': '意图未确认 — 待用户同意后运行 `gos init --confirm`',
   'commit.stage-regression-blocked': {
     what: '请求的阶段 {stage} 落后于当前阶段 {current}',
     why: '已越过的阶段不能重复推进——该提交会给历史早已越过的节点再写一次推进标签',
@@ -772,6 +773,8 @@ module.exports = {
   'milestone.closeClassNullPhase': 'null-phase——随历史擦除',
   'milestone.closeClassGhost': 'ghost 阶段引用——随历史擦除',
   'milestone.closeClassDropped': 'dropped——随历史擦除',
+  'decision.deferred': '✓ {id} 已推迟 → {to}——覆盖类消费者将跳过它（撤销：`{cmd:decision} defer {id} --undo`）',
+  'decision.undone': '✓ {id} 已恢复为 open（defer_to / deferred_at 已移除）',
   'milestone.closeClassParkedOwned': 'parked-owned——按原样结转',
   'milestone.closeClassPendingOwned': 'pending-owned——按原样结转',
   'milestone.closeClassInitOwned': 'init-owned——项目 init 期诞生，按原样结转',
@@ -800,6 +803,10 @@ module.exports = {
   'phase.moveDone': '✓ 阶段已移动：{name}（索引 {from} → {to}）',
   'phase.moveRefuseActive': '拒绝——该阶段处于 active（被进行中的任务状态持有；其路线图位置在任务关闭前固定不动）',
   'phase.moveExpectMismatch': '拒绝——--expect 守卫不匹配：该阶段当前位于索引 {actual}，建议写的是 {expect}——队列在建议产生后已变化，请用 `{cmd:phase} list` 重新确认',
+
+  // ---- 阶段任务深度（add/claim 的级别旗标；按阶段行存储）
+  'phase.levelAdvisory': '⚠ 该阶段未设置级别——任务默认按 Lv3 运行（THINK → PLAN → BUILD → REVIEW → SHIP）；可在 {cmd:phase} add 或 claim 上用 {flag} <0-3> 指定深度（路由矩阵：{matrix}）；Lv2 跳过 PLAN/REVIEW，且 {cmd:decision} add 在 Lv3 以下拒绝写入',
+  'phase.levelOutOfRange': "{where} 需要 0-3 的任务级别——收到 '{got}'（Lv4 是项目容器，绝不是任务深度）",
 
   'retire.notice': '⚠ 检测到遗留的包装态 state.json（Lv4 项目容器，未认领任何阶段）——非交互运行保持原样不动；可通过 GOS_RETIRE_WRAPPER=1 或交互式重跑来退役',
   'retire.prompt': '⚠ 检测到遗留的包装态 state.json（Lv4 项目容器，未认领任何阶段）。现在删除它吗？(y/N) ',

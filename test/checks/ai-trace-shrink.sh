@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# ai-trace whitelist shrink guard — on main the tracker may only shrink.
+# ai-trace whitelist shrink guard — on main the debt tracker may only shrink.
 #
-# Compared against origin/main, .gos/ai-trace-whitelist.json must not grow
-# (neither entry count nor the sum of capped counts). Status semantics of
-# the base...head diff for the whitelist path:
+# Compared against origin/main, the DEBT categories of
+# .gos/ai-trace-whitelist.json (in-flight-sweep, lint-fixture,
+# meta-doc-quoting, drift-ledger) must not grow (neither entry count nor the
+# sum of capped counts). frozen-string entries are the frozen product-surface
+# register (content pins that keep contract lines stable), not debt — exempt
+# fixtures and contract strings are anchor-shaped by design; their entry
+# count is printed for visibility but never gated.
+# Status semantics of the base...head diff for the whitelist path:
 #   A  first landing — pass (the tracker starts from a zero baseline)
-#   M  modified      — pass only when entries AND sum-of-counts shrank or held
+#   M  modified      — pass only when debt entries AND sum-of-counts shrank or held
 #   R  renamed       — red (a rename must not silently void the discipline)
 #   D  deleted       — red (same reason)
 # A missing origin/main ref skips with an explicit advisory line, so fresh
@@ -71,13 +76,18 @@ const load = (p) => {
 };
 const oldWl = load(oldPath);
 const newWl = load(newPath);
+const DEBT = new Set(['in-flight-sweep', 'lint-fixture', 'meta-doc-quoting', 'drift-ledger']);
+const isDebt = (e) => DEBT.has(e && e.category);
 const weight = (wl) => wl.reduce((a, e) => a + (Number.isInteger(e.maxHits) ? e.maxHits : 0), 0);
-const oldEntries = oldWl.length, newEntries = newWl.length;
-const oldWeight = weight(oldWl), newWeight = weight(newWl);
+const oldDebt = oldWl.filter(isDebt);
+const newDebt = newWl.filter(isDebt);
+const oldEntries = oldDebt.length, newEntries = newDebt.length;
+const oldWeight = weight(oldDebt), newWeight = weight(newDebt);
+const frozen = (wl) => wl.length - wl.filter(isDebt).length;
 const fmt = (entries, w) => `entries=${entries}, sum-of-counts=${w}`;
 if (newEntries > oldEntries || newWeight > oldWeight) {
-  console.error(`✗ ai-trace shrink: whitelist grew versus the base — base ${fmt(oldEntries, oldWeight)}, head ${fmt(newEntries, newWeight)}; sweep batches must shrink the tracker, never extend it`);
+  console.error(`✗ ai-trace shrink: debt tracker grew versus the base — base ${fmt(oldEntries, oldWeight)}, head ${fmt(newEntries, newWeight)}; sweep batches must shrink the tracker, never extend it`);
   process.exit(1);
 }
-console.log(`✓ ai-trace shrink: held or shrank — base ${fmt(oldEntries, oldWeight)}, head ${fmt(newEntries, newWeight)}`);
+console.log(`✓ ai-trace shrink: held or shrank — debt base ${fmt(oldEntries, oldWeight)}, head ${fmt(newEntries, newWeight)}; frozen-string pins base ${frozen(oldWl)}, head ${frozen(newWl)} (visible surface, not debt)`);
 SHRINK_EOF

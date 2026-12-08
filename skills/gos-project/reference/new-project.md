@@ -26,7 +26,7 @@ Lv4 task and `.gos/project/PROJECT.md` does not exist.
 5. **User approval gate**: show ROADMAP + REQUIREMENTS summary.
    > "Project initialized: [N] requirements → [M] phases. Approve to start Phase 1?"
 
-6. On approval: `gos commit intent`, then enter Phase 1 via gos-think (Lv3 flow).
+6. On approval: `gos init --confirm`, then `gos commit intent`, then enter Phase 1 via gos-think (Lv3 flow).
 
 ## Rules
 - Don't over-plan phase internals here — phases plan themselves (gos-plan).
