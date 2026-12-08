@@ -1793,16 +1793,18 @@
         "sha256": "ed12ed6c13dd03d0f7252c8f5009e105015fa16609b0f8f6c17413e71fe72700"
       },
       {
+        "line": 89,
+        "sha256": "9cb03a03af5e54c96429cebaf7b949e147eb42d9d39b4c73059486add284fe19"
+      },
+      {
         "line": 159,
         "sha256": "b1301662f66d319b88f8b6aaca585b358d78a20da682d5a7d6993579f70e8a26"
+      },
+      {
+        "line": 254,
+        "sha256": "56c5b716387a832ea459603d18657439f40daecf02cd322fc1a32cc22e1fdfbb"
       }
     ]
-  },
-  {
-    "path": "test/workflow-lint.sh",
-    "category": "in-flight-sweep",
-    "maxHits": 2,
-    "reason": "Legacy AI-process anchor comments pending the domain sweep; the count tracks unswept hits and must shrink to removal."
   },
   {
     "path": "test/sections/T145-release-day-obligation.test.sh",
