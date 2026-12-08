@@ -2,17 +2,19 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "PLAN",
+  "current_stage": "BUILD",
   "completed_stages": [
     "INTENT",
-    "THINK"
+    "THINK",
+    "PLAN"
   ],
   "intent": {
     "summary": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus changelog-lock participation (4b55189d), explicit release-day lint rule so promoteUnreleased does not structurally fail same-day obligations (cc928b96), verify-and-prune the npm files concern (0c347a67).",
     "confirmed": true
   },
   "approvals": {
-    "THINK": "2026-12-08T03:12:59.585Z"
+    "THINK": "2026-12-08T03:12:59.585Z",
+    "PLAN": "2026-12-08T03:55:39.334Z"
   },
   "spec_path": ".gos/task/p23/spec.md",
   "plan_path": ".gos/task/p23/plan.md",
@@ -23,6 +25,48 @@
       "text": "Gate the release path before publicize: gitseed seed() TOCTOU hardening (e1224c44), release-promote semver gate plus ...",
       "phase": null,
       "level": 3
+    },
+    {
+      "id": "R-40",
+      "text": "gos changelog promote <tag>: state-free subcommand, full gate (semver, tag==pkg version, ordering, non-empty Unreleased, per-bullet validate, multi-section reject), --dry-run, locked write, idempotent",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-41",
+      "text": "Semver verdict lives once in changelog-core (anchored official grammar); promote command and release-validate.sh both consume it; golden tag cases pin accept/reject on both consumers",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-42",
+      "text": "Obligation predicate: noBaseText branch accepts a release-day record (newest section dated opts.today, >=1 entry, verdict quotes the date); git-shape newest-section leg demands bullet novelty vs base",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-43",
+      "text": "seed(): isFile gate, containment on every dest, exclusive-write create path (wx, EEXIST re-enters ladder, debris cleaned); reason set grows; brownfield five-state consumer migrates same batch",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-44",
+      "text": "files drops .opencode/plugins and explicit README.md; census flips plugins npm:false, README stays npm:true; main moves to bin/gos.cjs with require.main guard; concerns closeouts cite hash anchors",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-45",
+      "text": "Release template fills validate (pinned scoped npx --dry-run, env-indirected tag) and promote (contents:write, commit+push CHANGELOG.md, then GitHub Release); publish stays a stub",
+      "phase": "P23: release toolchain",
+      "status": "active"
+    },
+    {
+      "id": "R-46",
+      "text": "scripts/release-promote.sh becomes a pure delegation shell (exec node bin/gos.cjs changelog promote); .github/RELEASE.md corrects its script path and rewrites the promote section onto the subcommand",
+      "phase": "P23: release toolchain",
+      "status": "active"
     }
   ],
   "decisions": [
@@ -130,5 +174,167 @@
   ],
   "spec_gate_version": 3,
   "spec_sha256": "76ade7e154dd388a26694d9c74be50f2b7c602d8a69827fc5f64dc974bcd23a8",
-  "dig_closure_frozen_at": "2026-12-08T03:13:25.302Z"
+  "dig_closure_frozen_at": "2026-12-08T03:13:25.302Z",
+  "plan_snapshot": {
+    "tasks": [
+      {
+        "id": "T1",
+        "covers": [
+          "D-156",
+          "R-43"
+        ],
+        "files": [
+          "bin/lib/core/fsio.cjs"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T2",
+        "covers": [
+          "D-154",
+          "R-41"
+        ],
+        "files": [
+          "bin/lib/ops/changelog-core.cjs",
+          "test/sections/T53-changelog-core.test.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T4",
+        "covers": [
+          "D-157",
+          "R-44"
+        ],
+        "files": [
+          "package.json",
+          "census.json",
+          "bin/gos.cjs",
+          "test/pack-check.sh"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T3",
+        "covers": [
+          "D-155",
+          "R-42"
+        ],
+        "files": [
+          "bin/lib/ops/changelog-core.cjs",
+          "test/sections/T53-changelog-core.test.sh",
+          "test/sections/T109-changelog-structural.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T5",
+        "covers": [
+          "D-156",
+          "R-43"
+        ],
+        "files": [
+          "bin/lib/ops/gitseed.cjs",
+          "bin/lib/ops/brownfield.cjs",
+          "test/sections/T77-gitseed-neveroverwrite.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T6",
+        "covers": [
+          "D-154",
+          "R-40"
+        ],
+        "files": [
+          "bin/lib/task/changelog.cjs",
+          "bin/lib/nav/registry-consts.cjs",
+          "bin/lib/core/state.cjs",
+          "test/sections/T144-changelog-promote.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T8",
+        "covers": [
+          "D-154",
+          "R-41"
+        ],
+        "files": [
+          "scripts/release-validate.sh",
+          "test/sections/T146-semver-cross-exam.test.sh"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T7",
+        "covers": [
+          "D-155",
+          "R-42"
+        ],
+        "files": [
+          "bin/lib/ops/gate.cjs",
+          "bin/lib/task/archive.cjs"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T9",
+        "covers": [
+          "D-158",
+          "R-45"
+        ],
+        "files": [
+          "templates/git/node/release.yml.tpl",
+          "test/workflow-lint.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T10",
+        "covers": [
+          "D-154",
+          "R-46"
+        ],
+        "files": [
+          "scripts/release-promote.sh",
+          ".github/RELEASE.md"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T11",
+        "covers": [
+          "D-155",
+          "R-40",
+          "R-01"
+        ],
+        "files": [
+          "test/sections/T145-release-day-obligation.test.sh"
+        ],
+        "wave": 4
+      },
+      {
+        "id": "T12",
+        "covers": [
+          "R-01",
+          "R-42",
+          "R-43",
+          "R-44",
+          "R-46"
+        ],
+        "files": [
+          ".gos/concerns.md"
+        ],
+        "wave": 4
+      }
+    ],
+    "audit": [],
+    "meta": {
+      "waveValidation": {
+        "ok": true,
+        "waves": 4
+      }
+    }
+  }
 }
