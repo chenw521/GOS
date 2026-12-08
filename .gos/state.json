@@ -2,10 +2,11 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "PLAN",
+  "current_stage": "BUILD",
   "completed_stages": [
     "INTENT",
-    "THINK"
+    "THINK",
+    "PLAN"
   ],
   "intent": {
     "summary": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; render layer only, CHANGELOG single-track contract untouched",
@@ -17,7 +18,8 @@
     }
   },
   "approvals": {
-    "THINK": "2026-12-08T08:21:55.689Z"
+    "THINK": "2026-12-08T08:21:55.689Z",
+    "PLAN": "2026-12-08T08:35:17.301Z"
   },
   "spec_path": ".gos/task/57786cbb/spec.md",
   "plan_path": ".gos/task/57786cbb/plan.md",
@@ -28,6 +30,54 @@
       "text": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; re...",
       "phase": null,
       "level": 3
+    },
+    {
+      "id": "R-47",
+      "text": "Frozen layout: optional headline block, optional star Highlights, memo Other changes with caterpillar Bug fixes and toolbox Enhancements sub-lists; conditional prev-link; verb heads kept",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-48",
+      "text": "Fail-closed named gates over section shape only (ten named reasons per spec R-03); reasons stay literal English",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-49",
+      "text": "Flags: --headline grammar gate (one line, no leading hash, max 120 codepoints), --highlights pipe-token unique-substring matching, --keep-refs, --prev-url-prefix; absent flags omit their blocks",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-50",
+      "text": "Skill skills/release-notes drafts headline and highlights candidates with objective evidence (exact substring quotes, gh-resolved PR refs); the human selects",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-51",
+      "text": "Both release workflows render notes via the subcommand with --generate-notes; inputs flow via env indirection, conditionally assembled; pin rides the notes release; workflow-lint contract updates",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-52",
+      "text": "github release.yml ships as a seeded node-layer asset with neverOverwrite semantics, default label categories, a self copy, and a RELEASE.md update",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-53",
+      "text": "CHANGELOG single-track contract unchanged: add, lint and promote outputs and validators byte-compatible with the pre-task suite",
+      "phase": null,
+      "status": "active"
+    },
+    {
+      "id": "R-54",
+      "text": "Ledger drift lands with the waves: codemap first, T46 and T29 anchors, baseline floors, ai-trace pinned landing order, and a mechanical template-pin check wired into CI",
+      "phase": null,
+      "status": "active"
     }
   ],
   "decisions": [
@@ -158,5 +208,113 @@
   "task_head": "57786cbb5506f089040e57853637b83322a0771f",
   "spec_gate_version": 2,
   "spec_sha256": "c3f4398a1ce108ad0112e67327049861f61b97d6d7f1091a1011bc14f04a55c2",
-  "dig_closure_frozen_at": "2026-12-08T08:22:47.183Z"
+  "dig_closure_frozen_at": "2026-12-08T08:22:47.183Z",
+  "plan_snapshot": {
+    "tasks": [
+      {
+        "id": "T147",
+        "covers": [
+          "D-159",
+          "D-161",
+          "D-162",
+          "D-163",
+          "D-164",
+          "R-47",
+          "R-48",
+          "R-49",
+          "R-53"
+        ],
+        "files": [
+          "bin/lib/ops/changelog-notes.cjs",
+          "test/sections/T147-changelog-notes.test.sh",
+          "test/sections/baseline.json"
+        ],
+        "wave": 1
+      },
+      {
+        "id": "T148",
+        "covers": [
+          "D-160",
+          "D-164",
+          "D-165",
+          "R-01",
+          "R-48",
+          "R-49"
+        ],
+        "files": [
+          "bin/lib/task/changelog.cjs",
+          "bin/lib/core/state.cjs"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T149",
+        "covers": [
+          "D-160",
+          "D-162",
+          "D-163",
+          "R-50"
+        ],
+        "files": [
+          "skills/release-notes/SKILL.md"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T151",
+        "covers": [
+          "D-165",
+          "R-52"
+        ],
+        "files": [
+          "templates/git/node/github-release-notes.yml.tpl",
+          "bin/lib/ops/gitseed.cjs",
+          "bin/lib/task/init.cjs",
+          ".github/release.yml",
+          ".github/RELEASE.md",
+          "test/sections/T52-gitseed-render.test.sh",
+          "test/sections/T56-init-git.test.sh",
+          "test/sections/baseline.json"
+        ],
+        "wave": 2
+      },
+      {
+        "id": "T150",
+        "covers": [
+          "D-159",
+          "D-165",
+          "R-01",
+          "R-51"
+        ],
+        "files": [
+          "templates/git/node/release.yml.tpl",
+          ".github/workflows/release.yml",
+          "test/workflow-lint.sh"
+        ],
+        "wave": 3
+      },
+      {
+        "id": "T152",
+        "covers": [
+          "D-165",
+          "R-54"
+        ],
+        "files": [
+          "test/checks/release-notes-pin.sh",
+          ".github/workflows/ci.yml",
+          "test/sections/baseline.json",
+          "test/sections/T46-module-structure.test.sh",
+          "test/sections/T29-command-registry.test.sh"
+        ],
+        "wave": 3
+      }
+    ],
+    "audit": [],
+    "meta": {
+      "waveValidation": {
+        "ok": true,
+        "waves": 3
+      }
+    }
+  }
 }
