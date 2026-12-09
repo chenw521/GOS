@@ -43,6 +43,20 @@ function notesFail(reason, message) {
   return { ok: false, reason, message };
 }
 
+// Present-but-effectively-empty flag values die before any file access —
+// argv errors never depend on the changelog being readable.
+const FLAG_NAMES = { headline: '--headline', highlights: '--highlights', prevUrlPrefix: '--prev-url-prefix' };
+
+function emptyFlagValue(opts) {
+  for (const k of Object.keys(FLAG_NAMES)) {
+    const v = opts[k];
+    if (v != null && String(v).trim() === '') {
+      return notesFail('empty-flag-value', `${FLAG_NAMES[k]} is present but empty — pass a value or drop the flag`);
+    }
+  }
+  return null;
+}
+
 // Single lowercase `^v` strip shared by request tags and section tags — the
 // normalization duplicate-tag detection is judged after.
 function normalizeTagToken(raw) {
@@ -108,11 +122,8 @@ function renderNotes(text, rawTag, opts) {
   const prevPrefix = present('prevUrlPrefix') ? String(o.prevUrlPrefix) : null;
   const keepRefs = o.keepRefs === true;
 
-  for (const [flag, value] of [['--headline', headline], ['--highlights', highlights], ['--prev-url-prefix', prevPrefix]]) {
-    if (value !== null && value.trim() === '') {
-      return notesFail('empty-flag-value', `${flag} is present but empty — pass a value or drop the flag`);
-    }
-  }
+  const emptyFlag = emptyFlagValue({ headline, highlights, prevUrlPrefix: prevPrefix });
+  if (emptyFlag) return emptyFlag;
 
   const tagArg = String(rawTag == null ? '' : rawTag).trim();
   if (UNRELEASED_REQUEST_RE.test(tagArg)) {
@@ -178,7 +189,7 @@ function renderNotes(text, rawTag, opts) {
   const bodies = target.entries.map((entry) => String(entry).replace(/^-[ \t]+/, '').trim());
   const groups = classifyBodies(bodies);
   const prev = parsed.versions[parsed.versions.indexOf(target) + 1] || null;
-  const prevDisplay = prev ? `v${normalizeTagToken(prev.tag)}` : null;
+  const prevDisplay = prev ? `v${String(prev.tag).trim().replace(/^v/i, '')}` : null;
 
   const lines = [];
   if (headlineLine !== null) {
@@ -212,6 +223,13 @@ function renderNotes(text, rawTag, opts) {
 // resolver (project-layer `changelog_path` honored); a missing or unreadable
 // file is the changelog-missing gate, not a thrown error.
 function renderNotesFromDisk(rawTag, opts) {
+  const o = opts == null ? {} : opts;
+  const pre = emptyFlagValue({
+    headline: o.headline != null ? String(o.headline) : null,
+    highlights: o.highlights != null ? String(o.highlights) : null,
+    prevUrlPrefix: o.prevUrlPrefix != null ? String(o.prevUrlPrefix) : null,
+  });
+  if (pre) return pre;
   let text;
   try {
     text = fs.readFileSync(clcore.resolveChangelogMd(), 'utf8');
@@ -225,5 +243,4 @@ function renderNotesFromDisk(rawTag, opts) {
 module.exports = {
   renderNotes,
   renderNotesFromDisk,
-  normalizeTagToken,
 };

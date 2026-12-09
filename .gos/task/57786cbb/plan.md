@@ -178,7 +178,7 @@
 
 #### T152: pin-freshness check + ledger drift close-out
 - **Covers**: D-165, R-54
-- **Files**: test/checks/release-notes-pin.sh, .github/workflows/ci.yml, test/sections/baseline.json, test/sections/T46-module-structure.test.sh, test/sections/T29-command-registry.test.sh
+- **Files**: test/checks/release-notes-pin.sh, .github/workflows/ci.yml, test/sections/baseline.json, test/sections/T46-module-structure.test.sh, test/sections/T29-command-registry.test.sh, test/sections/T25-map-selfcheck.test.sh, .gitignore
 - **Read first**: test/checks/ai-trace-lint.sh, .github/workflows/ci.yml
   (checks job roster), test/sections/baseline.json,
   test/sections/T46-module-structure.test.sh, T29 anchors

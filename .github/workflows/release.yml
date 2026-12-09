@@ -131,6 +131,6 @@ jobs:
           # The release tag must point at the promote commit (the tree that
           # carries the promoted CHANGELOG), not the checkout SHA.
           promoted_sha="$(git rev-parse HEAD)"
-          [ -s release-notes.md ] || { echo "release notes render came up empty"; exit 1; }
+          [ -s release-notes.md ] || { echo "release notes render produced an empty file — check the render step log for a named gate rejection (missing section, duplicate tag, malformed headline)"; exit 1; }
           gh release create "$vtag" --target "$promoted_sha" --title "$vtag" \
             --notes-file release-notes.md --generate-notes

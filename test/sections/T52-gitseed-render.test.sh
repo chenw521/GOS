@@ -157,6 +157,9 @@ assert_contains "F7 release-notes master groups the enhancement label" "🧰 Enh
 assert_contains "F7 release-notes master keys Enhancements on enhancement" "enhancement" "$RNG"
 assert_contains "F7 release-notes master groups the bug label" "🐛 Bug fixes" "$RNG"
 assert_contains "F7 release-notes master carries the catch-all category" '"\*"' "$RNG"
+if cmp -s "$GOS_ROOT/.github/release.yml" "$TDIR/node/github-release-notes.yml.tpl"; then
+  echo "  ✓ F7 self-repo release.yml stays byte-identical to the master"; PASS=$((PASS+1))
+else echo "  ✗ F7 self-repo release.yml drifted from the master"; FAIL=$((FAIL+1)); fi
 
 echo "--- T52 summary: $PASS passed, $FAIL failed ---"
 [ "$FAIL" -eq 0 ]

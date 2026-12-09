@@ -2,12 +2,13 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 3,
-  "current_stage": "REVIEW",
+  "current_stage": "VERIFY",
   "completed_stages": [
     "INTENT",
     "THINK",
     "PLAN",
-    "BUILD"
+    "BUILD",
+    "REVIEW"
   ],
   "intent": {
     "summary": "ORCA-style release notes renderer (gos changelog notes <tag>) feeding the release template and self-repo workflow; render layer only, CHANGELOG single-track contract untouched",
@@ -305,7 +306,9 @@
           ".github/workflows/ci.yml",
           "test/sections/baseline.json",
           "test/sections/T46-module-structure.test.sh",
-          "test/sections/T29-command-registry.test.sh"
+          "test/sections/T29-command-registry.test.sh",
+          ".gitignore",
+          "test/sections/T25-map-selfcheck.test.sh"
         ],
         "wave": 3
       }
@@ -326,5 +329,14 @@
       "remaining": "",
       "at": "2026-12-08T09:37:09.993Z"
     }
-  ]
+  ],
+  "changelog_user_summary": "Add the gos changelog notes renderer that renders a promoted section into the curated release top region with fail-closed flags, a drafting skill, and a seeded grouping config",
+  "review_findings": {
+    "minors_deferred": [
+      {
+        "issue": "prev-url-prefix verbatim concatenation into the markdown link target (spec-frozen; revisit on a real-repo hit)",
+        "concern": "concatenated verbatim into the markdown link target"
+      }
+    ]
+  }
 }

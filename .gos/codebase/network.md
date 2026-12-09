@@ -9,12 +9,12 @@ Nodes = path anchors (human and machine share the same key); edges = semantic de
 
 | family | count |
 |:--|:--|
-| calls (② call sites → cmd anchors) | 886 |
+| calls (② call sites → cmd anchors) | 887 |
 | contracts (③ contract-string consumers) | 89 |
 | switch (④case↔cmdXxx) | 39 |
 | testof (⑤ section annotations → cmd) | 188 |
 | hand (hand edges from edges.json) | 1 |
-| callgraph (⑥fn↔fn, acorn) | 1194 |
+| callgraph (⑥fn↔fn, acorn) | 1197 |
 | testof_fn (⑦ section annotations → fn) | 167 |
 
 ### Hand-edge detail (edges.json)
@@ -934,6 +934,7 @@ graph TD
   n13 -->|"calls"| n72
   n13 -->|"calls"| n73
   n13 -->|"calls"| n74
+  n13 -->|"calls"| n75
   n13 -->|"calls"| n77
   n13 -->|"calls"| n80
   n13 -->|"calls"| n81

@@ -25,5 +25,5 @@ Verdict: a `--notes-file` body sits on TOP of the auto-generated section;
 > Configuration file: `.github/release.yml` (or `.yaml`); a custom path can
 > be passed via `configuration_file_path` on POST /releases/generate-notes.
 
-Verdict: PR scenario grouping ("分场景") is configured per repository via
+Verdict: PR scenario grouping (per-scenario) is configured per repository via
 label categories in `.github/release.yml`; GitHub renders the grouped list.

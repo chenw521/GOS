@@ -1,6 +1,6 @@
 ## Sample headline draft (v1.1.0: counts by group)
 
-<!-- Highlights block: agent-skill flow produces the curated picks with evidence; showing 3示意 picks here -->
+<!-- Highlights block: agent-skill flow produces the curated picks with evidence; showing three illustrative picks here -->
 ### Highlights
 - ✨ Add Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload
 - ✨ Add a machine-local ignore seed for .gos/.gitignore: the machine lock and the cache/** and logs/** zones are written from birth, and a brownfield run appends the missing lines without placing a seed line after a user negation

@@ -19,8 +19,8 @@ die() { echo "release-notes-pin: FAIL — $1"; fail=1; }
 [ -f "$TPL" ] || die "release workflow template missing: templates/git/node/release.yml.tpl"
 [ -f "$PKG" ] || die "package.json missing at the repo root"
 
-pkg_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' "$PKG" 2>/dev/null)" || pkg_version=""
-[ -n "$pkg_version" ] || die "package.json carries no version string"
+pkg_version="$(node -p 'require(process.argv[1]).version || ""' "$PKG" 2>/dev/null)" || pkg_version=""
+[ -n "$pkg_version" ] || die "package.json carries no version string (or is unreadable)"
 
 pins="$(grep -oE '@chenw521/gos@[0-9]+\.[0-9]+\.[0-9]+[^ "'"'"']*' "$TPL" 2>/dev/null | sort -u || true)"
 if [ -z "$pins" ]; then

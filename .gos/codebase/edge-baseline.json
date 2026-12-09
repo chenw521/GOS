@@ -1,9 +1,9 @@
 {
   "current": {
-    "total": 1848,
-    "callgraph": 1194,
+    "total": 1851,
+    "callgraph": 1197,
     "testof_fn": 167,
-    "fn_count": 1087,
+    "fn_count": 1088,
     "fns": [
       "absTaskPath",
       "ackWaitMs",
@@ -357,6 +357,7 @@
       "edgesLockPath",
       "edgesPath",
       "effectiveLocale",
+      "emptyFlagValue",
       "emptyProject",
       "emptyStore",
       "encodeBranchName",
@@ -1936,6 +1937,7 @@
       "acquireChangelogLock": "bin/lib/ops/changelog-core.cjs",
       "releaseChangelogLock": "bin/lib/ops/changelog-core.cjs",
       "notesFail": "bin/lib/ops/changelog-notes.cjs",
+      "emptyFlagValue": "bin/lib/ops/changelog-notes.cjs",
       "normalizeTagToken": "bin/lib/ops/changelog-notes.cjs",
       "collapseText": "bin/lib/ops/changelog-notes.cjs",
       "stripTraceGroups": "bin/lib/ops/changelog-notes.cjs",
@@ -2182,8 +2184,8 @@
       "pushLazyFreezeLedger": "bin/lib/task/plansnap.cjs",
       "cmdStage": "bin/lib/task/stage.cjs"
     },
-    "fp": "10d41476ea47dbf2",
-    "at": "2026-12-08T09:24:11.918Z"
+    "fp": "8f82962b4b889b0d",
+    "at": "2026-12-09T02:39:01.886Z"
   },
   "peak": {
     "total": 2065,

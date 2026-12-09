@@ -317,6 +317,13 @@ assert_exit "G23 only-enhancement rc" 0 "$T147_RC"
 assert_eq "G24 empty 🐛 sub-group renders no heading" "$GOLD_ONLYENH" "$T147_OUT"
 t147_teardown
 
+t147_new
+printf '# Changelog\n\n## [1.0.0] - 2026-04-01\n\n- Add a thing (R-47)\n\n## [V0.9.0] - 2026-03-01\n\n- Add an older thing (R-47)\n' > CHANGELOG.md
+t147_render "1.0.0" '{}'
+assert_exit "G25 uppercase-V prev section rc" 0 "$T147_RC"
+assert_contains "G26 prev display normalizes an uppercase-V heading" "the previous release, v0.9.0." "$T147_OUT"
+t147_teardown
+
 # ===== T: tag gates =====
 t147_new
 t147_fixture_main
@@ -360,11 +367,17 @@ t147_fixture_main
 t147_gate "H1 #-leading headline" "headline-malformed" "1.2.3" '{"headline":"# not a headline"}'
 H121="$(node -e 'process.stdout.write("a".repeat(121))')"
 t147_gate "H2 over-120-codepoint headline" "headline-malformed" "1.2.3" "{\"headline\":\"$H121\"}"
-t147_gate "H3 whitespace-only headline" "empty-flag-value" "1.2.3" '{"headline":"   "}'
-t147_gate "H4 empty headline value" "empty-flag-value" "1.2.3" '{"headline":""}'
-t147_gate "H5 empty highlights value" "empty-flag-value" "1.2.3" '{"highlights":""}'
-t147_gate "H6 empty prev-url-prefix value" "empty-flag-value" "1.2.3" '{"prevUrlPrefix":""}'
+t147_render "1.2.3" "{\"headline\":\"$(node -e 'process.stdout.write("a".repeat(120))')\"}"
+assert_exit "H3 exactly-120-codepoint headline accepted" 0 "$T147_RC"
+t147_gate "H4 whitespace-only headline" "empty-flag-value" "1.2.3" '{"headline":"   "}'
+t147_gate "H5 empty headline value" "empty-flag-value" "1.2.3" '{"headline":""}'
+t147_gate "H6 empty highlights value" "empty-flag-value" "1.2.3" '{"highlights":""}'
+t147_gate "H7 empty prev-url-prefix value" "empty-flag-value" "1.2.3" '{"prevUrlPrefix":""}'
 t147_teardown
+
+t147_new
+t147_fixture_main
+t147_gate "H8 empty positional tag dies invalid-tag" "invalid-tag" "" '{}'
 
 # ===== M: highlights matcher failure modes =====
 t147_new
