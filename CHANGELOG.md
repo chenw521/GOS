@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add the gos changelog notes renderer that renders a promoted section into the curated release top region with fail-closed flags, a drafting skill, and a seeded grouping config (D-159/D-160/D-161/D-162/D-163/D-164/D-165) [2026-12-08]
 - Add Release path lands fully gated: changelog promote subcommand, seed TOCTOU hardening, release-day obligation, and an honest npm payload (D-154/D-156/D-157/D-158) [2026-12-08]
 - Add the semantic allowlist veto rejects directory-prefix catch-alls like a lone double-star slash that match every nested repo path (D-143) [2026-12-07]
 - Add replay artifact materialization validates the evidence path before any write, so a traversal or absolute artifact dies without leaving files behind (D-145) [2026-12-07]

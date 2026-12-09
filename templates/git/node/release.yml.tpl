@@ -2,10 +2,13 @@
 #   1. manual workflow_dispatch with a tag input (recommended);
 #   2. optional tag push (commented out below — uncomment to enable).
 # validate gates the release path with the gos changelog promote dry-run;
-# promote folds [Unreleased] into the version section, commits CHANGELOG.md
-# back, and creates the GitHub Release. Publish stays a stub: build chains
-# and npm credentials belong to this repository — fill it in before relying
-# on it. Irreversible actions (release creation, publish) always run after
+# promote folds [Unreleased] into the version section, renders the manual
+# top region of the release notes with `gos changelog notes`, commits
+# CHANGELOG.md back, and creates the GitHub Release (GitHub auto notes
+# append the grouped PR listing via --generate-notes; PR grouping lives in
+# .github/release.yml). Publish stays a stub: build chains and npm
+# credentials belong to this repository — fill it in before relying on it.
+# Irreversible actions (release creation, publish) always run after
 # validation, and publish runs last.
 name: Release
 
@@ -15,6 +18,18 @@ on:
       tag:
         description: 'Tag to release (e.g. v1.2.3)'
         required: true
+        type: string
+      headline:
+        description: 'Release headline (optional; draft with the release-notes agent skill before dispatching)'
+        required: false
+        type: string
+      highlights:
+        description: 'Highlights picks, "|"-separated unique-substring tokens (optional; from the release-notes skill)'
+        required: false
+        type: string
+      prev-url-prefix:
+        description: 'Releases URL prefix for the previous-release link (optional, e.g. https://github.com/owner/repo/releases/tag/)'
+        required: false
         type: string
   # push:
   #   tags: ['v*']
@@ -52,6 +67,22 @@ jobs:
       - uses: actions/checkout@v5
       - name: Promote [Unreleased] into the version section
         run: npx -y @chenw521/gos@1.0.0 changelog promote "$GOS_RELEASE_TAG"
+      # Headline and highlights are curated by the release-notes agent skill
+      # BEFORE this workflow is dispatched — that pre-dispatch moment is the
+      # skill's trigger. An unfilled optional input omits its whole flag, so
+      # the default release path renders headless (headline/highlights
+      # blocks simply absent from the notes).
+      - name: Render the manual top region of the release notes
+        env:
+          GOS_NOTES_HEADLINE: ${{ inputs.headline }}
+          GOS_NOTES_HIGHLIGHTS: ${{ inputs.highlights }}
+          GOS_NOTES_PREV_URL_PREFIX: ${{ inputs.prev-url-prefix }}
+        run: |
+          notes_args=()
+          if [ -n "$GOS_NOTES_HEADLINE" ]; then notes_args+=(--headline "$GOS_NOTES_HEADLINE"); fi
+          if [ -n "$GOS_NOTES_HIGHLIGHTS" ]; then notes_args+=(--highlights "$GOS_NOTES_HIGHLIGHTS"); fi
+          if [ -n "$GOS_NOTES_PREV_URL_PREFIX" ]; then notes_args+=(--prev-url-prefix "$GOS_NOTES_PREV_URL_PREFIX"); fi
+          npx -y @chenw521/gos@1.0.0 changelog notes "$GOS_RELEASE_TAG" "${notes_args[@]}" > release-notes.md
       - name: Commit changelog and create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,14 +94,12 @@ jobs:
           git add CHANGELOG.md
           git commit -m "chore(release): promote $vtag"
           git push
-          awk -v h="## [$tag]" 'index($0, h) == 1 {sec = 1; next} sec && /^## / {exit} sec {print}' \
-            CHANGELOG.md > release-notes.md
           # The release tag must point at the promote commit (the tree that
           # carries the promoted CHANGELOG), not the checkout SHA.
           promoted_sha="$(git rev-parse HEAD)"
-          [ -s release-notes.md ] || { echo "release notes extraction came up empty — no '## [$tag]' section in CHANGELOG.md"; exit 1; }
+          [ -s release-notes.md ] || { echo "release notes render produced an empty file — check the render step log for a named gate rejection (missing section, duplicate tag, malformed headline)"; exit 1; }
           gh release create "$vtag" --target "$promoted_sha" --title "$vtag" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md --generate-notes
 
   publish:
     name: Publish to npm

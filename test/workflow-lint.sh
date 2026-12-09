@@ -17,9 +17,14 @@
 #   6. the promote job needs validate, carries job-level `contents: write`,
 #      receives the tag through an env indirection (never a direct
 #      `${{ inputs.tag }}` outside an env value), commits CHANGELOG.md back,
-#      and creates the GitHub Release;
+#      renders the release notes through `gos changelog notes` with the
+#      optional-input if-guards, and creates the GitHub Release with
+#      --generate-notes;
 #   7. publish stays an echo TODO stub gated on promote (publish machinery
-#      belongs to the user repository).
+#      belongs to the user repository);
+#   8. every dispatch input travels ONLY through env values: a `${{ inputs.* }}`
+#      occurrence anywhere except a `KEY: ${{ inputs.x }}` value line is a
+#      violation (asserted per workflow, both self and rendered template).
 # Usage: bash test/workflow-lint.sh    (exit 0 = pass, 1 = violation)
 set -uo pipefail
 
@@ -169,6 +174,18 @@ lint_one() {
       fail=1
     fi
   fi
+
+  # Dispatch inputs reach the shell only through env values: every
+  # `${{ inputs.* }}` occurrence must be a `KEY: ${{ inputs.x }}` value
+  # line. Anything else (inside run: bodies, plain expressions) is a
+  # shell-injection surface and fails here.
+  local bad_inputs
+  bad_inputs="$(grep -n '\${{ inputs\.' "$wf" | grep -vE '^[0-9]+:[[:space:]]*[A-Z_][A-Z0-9_]*: \$\{\{ inputs\.[A-Za-z0-9_-]+ \}\}[[:space:]]*$' || true)"
+  if [ -n "$bad_inputs" ]; then
+    echo "FAIL $label: dispatch input outside an env value line (env indirection only):"
+    printf '  %s\n' $bad_inputs
+    fail=1
+  fi
 }
 
 for wf in "$WF_DIR"/*.yml; do
@@ -212,30 +229,38 @@ else
       fail=1
     else
       # Contract: pinned scoped invocation — dry-run in validate, real
-      # promote in promote, the bare third-party name nowhere.
-      if [ "$(grep -c 'npx -y @chenw521/gos@' "$rendered" || true)" -eq 2 ] \
+      # promote + notes render in promote, the bare third-party name nowhere.
+      if [ "$(grep -c 'npx -y @chenw521/gos@' "$rendered" || true)" -eq 3 ] \
          && printf '%s\n' "$vb" | grep -qF 'changelog promote "$GOS_RELEASE_TAG" --dry-run' \
          && printf '%s\n' "$pb" | grep -qF 'changelog promote "$GOS_RELEASE_TAG"' \
+         && printf '%s\n' "$pb" | grep -qF 'changelog notes "$GOS_RELEASE_TAG"' \
          && ! printf '%s\n' "$pb" | grep -qF -- '--dry-run' \
          && ! grep -qE 'npx gos' "$rendered"; then
         : # ok
       else
-        echo "FAIL templates/git/node/release.yml.tpl: pinned scoped invocation contract violated (need 2x 'npx -y @chenw521/gos@', --dry-run only in validate, never bare 'npx gos')"
+        echo "FAIL templates/git/node/release.yml.tpl: pinned scoped invocation contract violated (need 3x 'npx -y @chenw521/gos@': dry-run in validate, promote + notes in promote; never bare 'npx gos')"
         fail=1
       fi
 
       # Contract: promote job writes back — needs validate, job-level
-      # contents: write, CHANGELOG.md commit+push, GitHub Release creation.
+      # contents: write, CHANGELOG.md commit+push, notes render with the
+      # optional-input if-guards, GitHub Release creation with
+      # --generate-notes.
       if printf '%s\n' "$pb" | grep -qF 'needs: validate' \
          && printf '%s\n' "$pb" | grep -q '^    permissions:$' \
          && printf '%s\n' "$pb" | grep -q '^      contents: write$' \
          && printf '%s\n' "$pb" | grep -qF 'git add CHANGELOG.md' \
          && printf '%s\n' "$pb" | grep -qF 'git commit' \
          && printf '%s\n' "$pb" | grep -qF 'git push' \
-         && printf '%s\n' "$pb" | grep -qF 'gh release create'; then
+         && printf '%s\n' "$pb" | grep -qF 'gh release create' \
+         && printf '%s\n' "$pb" | grep -qF -- '--generate-notes' \
+         && printf '%s\n' "$pb" | grep -qF 'if [ -n "$GOS_NOTES_HEADLINE" ]' \
+         && printf '%s\n' "$pb" | grep -qF 'if [ -n "$GOS_NOTES_HIGHLIGHTS" ]' \
+         && printf '%s\n' "$pb" | grep -qF 'if [ -n "$GOS_NOTES_PREV_URL_PREFIX" ]' \
+         && printf '%s\n' "$pb" | grep -qF 'release-notes.md'; then
         : # ok
       else
-        echo "FAIL templates/git/node/release.yml.tpl: promote job contract violated (needs: validate, job-level 'contents: write', CHANGELOG.md commit+push, gh release create)"
+        echo "FAIL templates/git/node/release.yml.tpl: promote job contract violated (needs: validate, job-level 'contents: write', CHANGELOG.md commit+push, notes render with env-gated optional-input guards, gh release create --generate-notes)"
         fail=1
       fi
 
