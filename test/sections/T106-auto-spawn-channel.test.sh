@@ -444,7 +444,8 @@ const waitAck = (spawnId, cmdName, argvStage, opts = {}) => new Promise((resolve
     let names = [];
     try { names = fs.readdirSync(scratch); } catch { return; }
     for (const n of names.filter((x) => x.endsWith('.req.json'))) {
-      const req = JSON.parse(fs.readFileSync(path.join(scratch, n), 'utf8'));
+      let req = null;
+      try { req = JSON.parse(fs.readFileSync(path.join(scratch, n), 'utf8')); } catch { continue; }
       verdict = store.admitAndAck(root, spawnId, req.cmd, req.stage, { requestId: req.request_id });
     }
     if (!verdict && Date.now() - startedAt > 6000) { done = true; try { child.kill(); } catch { /* gone */ } }
@@ -456,6 +457,14 @@ const waitAck = (spawnId, cmdName, argvStage, opts = {}) => new Promise((resolve
   // grants, manifest carries grants/cap/stage ONLY.
   const reg = store.registerSpawn({ spawnId: 'sp-build', kind: 'work', stage: 'BUILD', pid: process.pid, wallMs: 600000 }, root);
   if (!reg.ok) problems.push('BUILD registration failed: ' + reg.reason);
+  // Regression pin: a truncated request file (mid-write race against the
+  // plain writeFileSync producer) must be skipped by the guarded probe,
+  // never crash the case. The guard mirrors store.serviceRequests. The
+  // bytes stay invalid JSON on purpose: a "repaired" seed would be admitted
+  // and the uses/acks assertions below fail loudly.
+  const c7Scratch = sr.scratchPath(root, 'sp-build');
+  fs.mkdirSync(c7Scratch, { recursive: true });
+  fs.writeFileSync(path.join(c7Scratch, 'zz-race.req.json'), '{"request_id":"zz-race","cmd":"checkpoint","stage":"sav');
   const man = store.writeGrantManifest(root, 'sp-build');
   if (!man.ok) problems.push('manifest write failed: ' + man.reason);
   else {
@@ -473,6 +482,12 @@ const waitAck = (spawnId, cmdName, argvStage, opts = {}) => new Promise((resolve
   if (!/ADMITTED stage=BUILD/.test(r.out)) problems.push('truth verify not admitted through req/ack: ' + r.out);
   const eb = sr.readEntry(root, 'sp-build');
   if (!eb || eb.uses !== 3) problems.push('BUILD uses after three admits: ' + (eb && eb.uses));
+  if (!fs.existsSync(path.join(c7Scratch, 'zz-race.req.json'))) problems.push('zz-race seed vanished (scratch cleanup regressed the anchor)');
+  const c7Acks = sr.acksPath(root, 'sp-build');
+  const c7AckNames = typeof c7Acks === 'string' && fs.existsSync(c7Acks) ? fs.readdirSync(c7Acks) : null;
+  if (!c7AckNames || c7AckNames.length !== 3 || c7AckNames.some((n) => n.startsWith('zz-race'))) {
+    problems.push('sp-build acks dir must hold exactly the three admit acks and no zz-race ack: ' + JSON.stringify(c7AckNames));
+  }
 
   // THINK entry: the same verb is refused not-in-grants through the same
   // round trip, and the refusal burns the spawn's own budget.
@@ -499,7 +514,7 @@ const waitAck = (spawnId, cmdName, argvStage, opts = {}) => new Promise((resolve
   console.log(problems.length ? 'BAD ' + problems.join('; ') : 'REQACK-OK');
 })().catch((e) => { console.error(e); process.exit(1); });
 EOF
-REQACK_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c7.cjs" 2>&1 | tail -n 1)"
+REQACK_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c7.cjs" 2>&1)"
 t106_contains "req/ack: BUILD checkpoint+section+truth admitted, THINK not-in-grants, timeout fails closed" "REQACK-OK" "$REQACK_OUT"
 
 # ---------------------------------------------------------------- C7b --
@@ -571,7 +586,7 @@ const runChild = (spawnId) => spawnrun.spawnRun({
   console.log(problems.length ? 'BAD ' + problems.join('; ') : 'TICK-OK');
 })().catch((e) => { console.error(e); process.exit(1); });
 EOF
-C7B_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c7b.cjs" 2>&1 | tail -n 1)"
+C7B_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c7b.cjs" 2>&1)"
 t106_contains "req/ack tick: spawnRun child admitted through the live responder wiring" "TICK-OK" "$C7B_OUT"
 
 # ---------------------------------------------------------------- C8 --
@@ -655,7 +670,7 @@ if (!mb.ok) problems.push('sp-defb manifest failed');
 else if (JSON.stringify(mb.manifest).includes('sp-deft') || JSON.stringify(mb.manifest).includes('sp-innocent')) problems.push('manifest leaked sibling spawn data');
 console.log(problems.length ? 'BAD ' + problems.join('; ') : 'GUARD-OK');
 EOF
-GUARD_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c8.cjs" 2>&1 | tail -n 1)"
+GUARD_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c8.cjs" 2>&1)"
 t106_contains "forged request burns own budget; cache inert; redteam/gates/caps bounded" "GUARD-OK" "$GUARD_OUT"
 
 # ---------------------------------------------------------------- C10 --
@@ -773,7 +788,7 @@ const selfSignProbe = (ackEnv) => new Promise((resolve) => {
   console.log(problems.length ? 'BAD ' + problems.join('; ') : 'ACKBIND-OK');
 })().catch((e) => { console.error(e); process.exit(1); });
 EOF
-ACKBIND_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c10.cjs" 2>&1 | tail -n 1)"
+ACKBIND_OUT="$(WORLD="$WORLD" node "$T106_DIR/run-c10.cjs" 2>&1)"
 t106_contains "acks are store-side, ro-bound after masks, and scratch acks are never read" "ACKBIND-OK" "$ACKBIND_OUT"
 
 # ---------------------------------------------------------------- C9 --
@@ -851,7 +866,7 @@ else {
 }
 console.log(problems.length ? 'BAD ' + problems.join('; ') : 'ODD-OK');
 EOF
-ODD_OUT="$(XDG_DATA_HOME="$T106_DIR/xdg-store" HOME="$TESTBASE/home" ODD_SPACE="$ODD_SPACE" ODD_UNI="$ODD_UNI" ODD_REAL="$ODD_REAL" ODD_LINK="$ODD_LINK" node "$T106_DIR/run-c9.cjs" 2>&1 | tail -n 1)"
+ODD_OUT="$(XDG_DATA_HOME="$T106_DIR/xdg-store" HOME="$TESTBASE/home" ODD_SPACE="$ODD_SPACE" ODD_UNI="$ODD_UNI" ODD_REAL="$ODD_REAL" ODD_LINK="$ODD_LINK" node "$T106_DIR/run-c9.cjs" 2>&1)"
 t106_contains "odd roots: store round trips, symlink shares one store key, seed+compose hold" "ODD-OK" "$ODD_OUT"
 
 echo "--- T106 summary: $PASS passed, $FAIL failed ---"

@@ -1,0 +1,4 @@
+source: full-suite section run 20261209T062200Z-full31017.log (5572 passed, 0 failed)
+check: no pipe filter on any probe invocation line in T106
+command: grep -n '| tail' test/sections/T106-auto-spawn-channel.test.sh
+result: zero matches (grep rc=1)

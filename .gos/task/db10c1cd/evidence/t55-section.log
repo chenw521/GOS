@@ -1,0 +1,99 @@
+=== T55-changelog-lint ===
+--- T55: gos changelog lint (post-hoc enforcement) ---
+  ✓ S1 duplicate title rc (exit 1)
+  ✓ S1 duplicate title message
+  ✓ S2 date order rc (exit 1)
+  ✓ S2 date order message
+  ✓ S2b undated version rc (exit 1)
+  ✓ S2b undated version message
+  ✓ S3 stale-only doc rc (clock obligation retired) (exit 0)
+  ✓ S3 clean summary rendered
+  ✓ M1 missing file rc (with state) (exit 0)
+  ✓ M1 missing file advisory
+  ✓ M1 bootstrap hint mentions add
+  ✓ M2 lint never creates the file
+  ✓ M3 missing file rc (no state) (exit 0)
+  ✓ M3 missing file advisory
+  ✓ D1 no-state stale-only rc (clock-free) (exit 0)
+  ✓ D1 lint output carries no obligation copy
+  ✓ D2 no-state structural rc (exit 1)
+  ✓ D2 no-state structural message
+  ✓ U1 unreleased bad entry rc (exit 1)
+  ✓ U1 violation class surfaced
+  ✓ U1 entry text quoted
+  ✓ U1 file:line derivable
+  ✓ U2 versioned bad entry rc (history zone spared) (exit 0)
+  ✓ U2 versioned entry not entry-validated
+  ✓ W1 clean rc (exit 0)
+  ✓ W1 ok summary
+  ✓ G1 core flags duplicate title (exit 1)
+  ✓ G1 core first violation names title
+  ✓ G1 CLI output names title
+  ✓ G1 CLI rc equals core verdict rc
+  ✓ G2 core flags date order (exit 1)
+  ✓ G2 core first violation names newest-first
+  ✓ G2 CLI output names newest-first
+  ✓ G2 CLI rc equals core verdict rc
+  ✓ G3 core flags undated version (exit 1)
+  ✓ G3 core first violation names valid date
+  ✓ G3 CLI output names valid date
+  ✓ G3 CLI rc equals core verdict rc
+  ✓ G4 core clean on stale-only doc (exit 0)
+  ✓ G4 core verdict reports clean
+  ✓ G4 CLI clean on stale-only doc (exit 0)
+  ✓ G4 CLI rc equals core verdict rc
+  ✓ G5 core clean rc (exit 0)
+  ✓ G5 core verdict reports clean
+  ✓ G5 CLI clean rc (exit 0)
+  ✓ G5 CLI rc equals core verdict rc
+  ✓ O1 fresh bullet passes (exit 0)
+  ✓ O1 pass line names the obligation
+  ✓ O1 refs filter degraded is loud
+  ✓ O2 no-new-bullet fails (exit 1)
+  ✓ O2 verdict names no-new-bullet
+  ✓ O2 fix tells to write the record
+  ✓ O3 unborn base exempt rc (exit 0)
+  ✓ O3 unborn exempt line
+  ✓ O4 zero-parent base exempt rc (exit 0)
+  ✓ O4 zero-parent exempt line
+  ✓ O5 shallow clone fails closed (exit 1)
+  ✓ O5 verdict names the shallow cause
+  ✓ O5 fix names the escape hatch
+  ✓ O6a non-git file-shape pass rc (exit 0)
+  ✓ O6a fallback line names file-shape
+  ✓ O6b non-git empty unreleased rc (exit 1)
+  ✓ O6b verdict names unreleased-nonempty
+  ✓ O7 missing task_head fails closed (exit 1)
+  ✓ O7 verdict names the missing baseline
+  ✓ O7 fix carries re-claim guidance
+  ✓ O8 unmatched task refs fail (exit 1)
+  ✓ O8 verdict names task-refs-unmatched
+  ✓ O8 refs filter stayed armed (ids parsed)
+  ✓ O9 deleted changelog fails closed (exit 1)
+  ✓ O9 verdict names the deletion
+  ✓ O10 explicit base/head range passes (exit 0)
+  ✓ O10 head names the pinned ref
+  ✓ O10b empty range fails (no-new-bullet) (exit 1)
+  ✓ O11 unresolvable base fails closed (exit 1)
+  ✓ O11 verdict names base-unresolved
+  ✓ O12 control (live stage) unmatched refs fail (exit 1)
+  ✓ O12 control names task-refs-unmatched
+  ✓ O12 DONE state passes the identical range (exit 0)
+  ✓ O12 DONE skip line is loud
+  ✓ O12 DONE state never prints the degraded line
+  ✓ O13 control (live stage) no-new-bullet fail (exit 1)
+  ✓ O13 control names no-new-bullet
+  ✓ O13 DONE state still fails on no-new-bullet (exit 1)
+  ✓ O13 DONE verdict names no-new-bullet
+  ✓ O14 control (live stage, zero ids) passes unconstrained (exit 0)
+  ✓ O14 control prints the degraded line
+  ✓ O14 DONE zero-ids still passes (exit 0)
+  ✓ O14 DONE line wins over degraded
+  ✓ O14 zero-ids DONE never prints the degraded line
+  ✓ O15 corrupt state rides the degraded cause (exit 0)
+  ✓ O15 corrupt state prints the degraded line
+  ✓ X1 bare changelog usage rc (exit 1)
+  ✓ X1 usage lists lint
+  ✓ Z1 module source contains zero CJK
+--- T55 summary: 7 passed, 0 failed ---
+--- T55-changelog-lint: 95 passed, 0 failed ---

@@ -335,6 +335,69 @@ assert_exit "O11 unresolvable base fails closed" 1 "$RC"
 assert_contains "O11 verdict names base-unresolved" "changelog-obligation-base-unresolved" "$OUT"
 t55_teardown
 
+# O12: DONE task state drops the refs filter — a finished task's stale ids no
+# longer own the diff. Control pass first (live stage): the armed filter reds
+# unmatched on the same fixture and base; flipping only current_stage to DONE
+# must pass the identical range with the loud DONE line, never the degraded one.
+t55_new
+git commit -q --allow-empty -m seed2
+SEED_SHA="$(git rev-parse HEAD^1)"
+printf '# Log\n\n## [Unreleased]\n\n- Add outsider bullet (D-99) [%s]\n' "$TODAY" > CHANGELOG.md
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$SEED_SHA" 2>&1); RC=$?; set -e
+assert_exit "O12 control (live stage) unmatched refs fail" 1 "$RC"
+assert_contains "O12 control names task-refs-unmatched" "task-refs-unmatched" "$OUT"
+node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));s.current_stage='DONE';fs.writeFileSync('.gos/state.json',JSON.stringify(s,null,2))"
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$SEED_SHA" 2>&1); RC=$?; set -e
+assert_exit "O12 DONE state passes the identical range" 0 "$RC"
+assert_contains "O12 DONE skip line is loud" "refs filter skipped (task DONE" "$OUT"
+if printf '%s' "$OUT" | grep -q "refs filter degraded"; then echo "  ✗ O12 DONE state printed the degraded line"; FAIL=$((FAIL+1)); else echo "  ✓ O12 DONE state never prints the degraded line"; PASS=$((PASS+1)); fi
+t55_teardown
+
+# O13: DONE state keeps the record requirement — a range with no new bullet
+# still reds no-new-bullet (the refs skip never covers the predicate's first
+# gate). Control shows the live-stage verdict for the same fixture.
+t55_new
+printf '# Log\n\n## [Unreleased]\n\n- Add settled bullet (D-99) [%s]\n' "$TODAY" > CHANGELOG.md
+git add CHANGELOG.md && git commit -q -m base-changelog
+BASE_SHA="$(git rev-parse HEAD)"
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$BASE_SHA" 2>&1); RC=$?; set -e
+assert_exit "O13 control (live stage) no-new-bullet fail" 1 "$RC"
+assert_contains "O13 control names no-new-bullet" "no-new-bullet" "$OUT"
+node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));s.current_stage='DONE';fs.writeFileSync('.gos/state.json',JSON.stringify(s,null,2))"
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$BASE_SHA" 2>&1); RC=$?; set -e
+assert_exit "O13 DONE state still fails on no-new-bullet" 1 "$RC"
+assert_contains "O13 DONE verdict names no-new-bullet" "no-new-bullet" "$OUT"
+t55_teardown
+
+# O14: DONE state with zero ids — the DONE cause wins over the no-ids cause:
+# exactly one skip line prints and it is the DONE one.
+t55_new
+git commit -q --allow-empty -m seed2
+SEED_SHA="$(git rev-parse HEAD^1)"
+printf '# Log\n\n## [Unreleased]\n\n- Add unowned bullet (D-99) [%s]\n' "$TODAY" > CHANGELOG.md
+node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));s.decisions=[];s.requirements=[];fs.writeFileSync('.gos/state.json',JSON.stringify(s,null,2))"
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$SEED_SHA" 2>&1); RC=$?; set -e
+assert_exit "O14 control (live stage, zero ids) passes unconstrained" 0 "$RC"
+assert_contains "O14 control prints the degraded line" "refs filter degraded (no task ids)" "$OUT"
+node -e "const fs=require('fs');const s=JSON.parse(fs.readFileSync('.gos/state.json','utf8'));s.current_stage='DONE';fs.writeFileSync('.gos/state.json',JSON.stringify(s,null,2))"
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$SEED_SHA" 2>&1); RC=$?; set -e
+assert_exit "O14 DONE zero-ids still passes" 0 "$RC"
+assert_contains "O14 DONE line wins over degraded" "refs filter skipped (task DONE" "$OUT"
+if printf '%s' "$OUT" | grep -q "refs filter degraded"; then echo "  ✗ O14 zero-ids DONE printed the degraded line"; FAIL=$((FAIL+1)); else echo "  ✓ O14 zero-ids DONE never prints the degraded line"; PASS=$((PASS+1)); fi
+t55_teardown
+
+# O15: corrupt state.json — the null-guard rides the no-ids cause (degraded
+# line, record verdict intact); a missing !!st guard would crash here.
+t55_new
+git commit -q --allow-empty -m seed2
+SEED_SHA="$(git rev-parse HEAD^1)"
+printf '# Log\n\n## [Unreleased]\n\n- Add guardprobe bullet (D-99) [%s]\n' "$TODAY" > CHANGELOG.md
+printf 'not-json-at-all' > .gos/state.json
+set +e; OUT=$(node "$GOS" gate changelog-obligation --base "$SEED_SHA" 2>&1); RC=$?; set -e
+assert_exit "O15 corrupt state rides the degraded cause" 0 "$RC"
+assert_contains "O15 corrupt state prints the degraded line" "refs filter degraded (no task ids)" "$OUT"
+t55_teardown
+
 # ===== X: usage seam mentions lint =====
 set +e; OUT=$(node "$GOS" changelog 2>&1); RC=$?; set -e
 assert_exit "X1 bare changelog usage rc" 1 "$RC"
