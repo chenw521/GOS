@@ -753,6 +753,12 @@ function cmdGateTrust(args) {
 //   degraded     .gos/state.json absent or carrying no decision/requirement
 //                ids → the refs filter drops with a loud line and the
 //                predicate runs unconstrained (never silently narrowed)
+//   done-skip    a DONE task owns no diff baseline → same unconstrained
+//                predicate with its own loud line ('done' wins over
+//                'degraded' when both could apply); both skip lines print
+//                only at the two predicate-run sites — the exempt and
+//                base-unresolved paths return earlier with their own loud
+//                lines
 //   fail-closed  deleted changelog, no-new-bullet, unmatched task refs,
 //                unresolvable base (shallow clone or bad override), missing
 //                task_head on a live task, unresolvable head ref
@@ -767,11 +773,15 @@ function changelogObligationLeg(ctx = {}) {
   const changelogAbs = clcore.resolveChangelogMd();
 
   // One lenient .gos/state.json read feeds both the refs filter and the
-  // task-context default; absence or corruption never kills the leg
+  // task-context default; absence or corruption never kills the leg.
+  // Refs-scope policy: raw ids are collected from the state as-is, then one
+  // skip cause decides everything — a DONE task no longer owns the diff, so
+  // its stale ids never constrain the predicate ('done' outranks 'no-ids').
   let st = null;
   try {
     st = JSON.parse(fs.readFileSync(path.join(core.GOS_DIR, 'state.json'), 'utf8'));
   } catch { st = null; }
+  const taskDone = !!st && st.current_stage === 'DONE';
   let taskRefs = [];
   if (st) {
     const ids = [];
@@ -783,8 +793,12 @@ function changelogObligationLeg(ctx = {}) {
     }
     taskRefs = [...new Set(ids)];
   }
-  const refsDegraded = taskRefs.length === 0;
-  const refsOpts = refsDegraded ? {} : { taskRefs };
+  const refsSkipCause = taskDone ? 'done' : (taskRefs.length === 0 ? 'no-ids' : null);
+  const refsOpts = refsSkipCause === null ? { taskRefs } : {};
+  const saySkipCause = () => {
+    if (refsSkipCause === 'done') say('⚠ changelog obligation: refs filter skipped (task DONE — the record requirement itself stays)');
+    else if (refsSkipCause === 'no-ids') say('⚠ changelog obligation: refs filter degraded (no task ids)');
+  };
 
   const readWorktree = () => {
     try { return fs.readFileSync(changelogAbs, 'utf8'); } catch { return null; }
@@ -798,7 +812,7 @@ function changelogObligationLeg(ctx = {}) {
       say('⚠ changelog obligation: exempt (no CHANGELOG.md yet — obligations start once the file exists)');
       return { failures, lines };
     }
-    if (refsDegraded) say('⚠ changelog obligation: refs filter degraded (no task ids)');
+    saySkipCause();
     const v = clcore.batchAddsChangelogRecord(headText, null, { ...refsOpts, today: clcore.utcToday() });
     if (v.ok) {
       say('✓ changelog obligation: [Unreleased] holds a bullet (file-shape fallback, non-git tree)');
@@ -931,7 +945,7 @@ function changelogObligationLeg(ctx = {}) {
     return { failures, lines };
   }
 
-  if (refsDegraded) say('⚠ changelog obligation: refs filter degraded (no task ids)');
+  saySkipCause();
   const baseText = bs.text == null ? '' : bs.text;
   const v = clcore.batchAddsChangelogRecord(headText, baseText, refsOpts);
   if (v.ok) {

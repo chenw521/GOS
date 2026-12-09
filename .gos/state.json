@@ -2,10 +2,11 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 2,
-  "current_stage": "BUILD",
+  "current_stage": "VERIFY",
   "completed_stages": [
     "INTENT",
-    "THINK"
+    "THINK",
+    "BUILD"
   ],
   "intent": {
     "summary": "cure the two CI false reds: DONE-state ref filtering in the changelog obligation leg and the req/ack probe race",
@@ -44,5 +45,6 @@
   },
   "spec_gate_version": 3,
   "spec_sha256": "c07a68ac701c5bd547fd33e01357fa64767773d0292172d6bf87450ec1a194b3",
-  "dig_closure_frozen_at": "2026-12-09T05:55:37.145Z"
+  "dig_closure_frozen_at": "2026-12-09T05:55:37.145Z",
+  "changelog_user_summary": "Skip the changelog task-refs filter when the task state is DONE so docs-only batches pass the obligation gate, and guard the T106 req/ack probe against truncated request files"
 }
