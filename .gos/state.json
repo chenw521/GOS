@@ -2,10 +2,11 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 1,
-  "current_stage": "VERIFY",
+  "current_stage": "DONE",
   "completed_stages": [
     "INTENT",
-    "BUILD"
+    "BUILD",
+    "VERIFY"
   ],
   "intent": {
     "summary": "fix the racy exact-three-acks assertion in T106 C7: assert the stable ack invariants instead",
@@ -29,7 +30,19 @@
     }
   ],
   "decisions": [],
-  "observable_truths": [],
+  "observable_truths": [
+    {
+      "id": "T1",
+      "description": "T106 C7 passes deterministically: three consecutive section runs green (38/0 each) with the stable ack invariants (only req-shaped acks, seed alive, uses=3), where the former exact-count form raced 2-of-3 acks on CI Node 20 and 5-of-6 locally",
+      "verified": true,
+      "evidence": {
+        "command": "bash test/run-sections.sh T106",
+        "output_excerpt": "T106: 38 passed, 0 failed x3 runs (exit 0); C7 verdict REQACK-OK every run; acks invariant holds across the race window",
+        "artifact_path": ".gos/task/240d9b62/evidence/t106-section.log",
+        "manual": true
+      }
+    }
+  ],
   "gaps": [],
   "activation_source": "headless",
   "task_head": "240d9b62413cb4d2a3d42ae6301cd7988ff92e2e",

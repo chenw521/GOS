@@ -1,0 +1,8 @@
+source: three consecutive T106 section runs, 2026-12-09 (stable-invariant assertion)
+result: 38 passed, 0 failed x3 (exit 0 each; C7 verdict REQACK-OK every run)
+
+motivating race observation (former exact-count assertion, 6 local probe runs):
+  run 1: acks=3 PASS; runs 2-6: count!=3 RED (2 or fewer acks)
+  CI run 48247387774: Node 20 red with acks=[2 entries], Node 22 green with acks=3
+  mechanism: helpers self-delete consumed acks unsandboxed (spawnreg.cjs:451);
+  a probe tick racing the deletion re-materializes the ack via the replay path
