@@ -2,9 +2,10 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 2,
-  "current_stage": "THINK",
+  "current_stage": "BUILD",
   "completed_stages": [
-    "INTENT"
+    "INTENT",
+    "THINK"
   ],
   "intent": {
     "summary": "cure the two CI false reds: DONE-state ref filtering in the changelog obligation leg and the req/ack probe race",
@@ -15,7 +16,9 @@
       "ts": "2026-12-09T05:29:11.674Z"
     }
   },
-  "approvals": {},
+  "approvals": {
+    "THINK": "2026-12-09T05:55:36.917Z"
+  },
   "spec_path": ".gos/task/db10c1cd/spec.md",
   "plan_path": ".gos/task/db10c1cd/plan.md",
   "project": false,
@@ -38,5 +41,8 @@
     "mode": "claimed",
     "base": "main",
     "baseTip": "db10c1cd17558e1d77bbcf457a2a7f5ae43f6377"
-  }
+  },
+  "spec_gate_version": 3,
+  "spec_sha256": "c07a68ac701c5bd547fd33e01357fa64767773d0292172d6bf87450ec1a194b3",
+  "dig_closure_frozen_at": "2026-12-09T05:55:37.145Z"
 }
