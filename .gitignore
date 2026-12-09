@@ -71,6 +71,10 @@ npm-debug.log*
 # GOS concurrency lock (machine-local)
 .gos/.lock
 
+# machine-local ignore seed written by gos init (gitseed); tracking it would
+# shadow the top-level .gos/cache/ rule and blind the census gitignore audit
+.gos/.gitignore
+
 # parallel wave worktrees (gos-build Wave isolation)
 .worktrees/
 
