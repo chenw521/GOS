@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Drop the planned macOS port and the dormant benchmark track from the roadmap and docs (D-166/D-167) [2026-12-09]
 - Fix Replace the racy exact-three-acks assertion in the T106 req/ack case with the stable ack invariants so the section stops racing on CI (R-01) [2026-12-09]
 - Fix Skip the changelog task-refs filter when the task state is DONE so docs-only batches pass the obligation gate, and guard the T106 req/ack probe against truncated request files (R-01) [2026-12-09]
 - Add the gos changelog notes renderer that renders a promoted section into the curated release top region with fail-closed flags, a drafting skill, and a seeded grouping config (D-159/D-160/D-161/D-162/D-163/D-164/D-165) [2026-12-08]

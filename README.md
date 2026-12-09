@@ -46,9 +46,6 @@ GOS does not depend on, call out to, or require any of them.
   accumulated, every release traceable to its decisions and verified truths.
   The regression suite — 106 section suites, 3300+ live assertions — is the
   CI spine.
-- **Benchmark in progress**: an external task-suite benchmark is being rebuilt
-  against current versions; earlier runs were retired with the versions they
-  measured. Numbers will be published when a defensible methodology holds.
 
 ## How it works
 
@@ -372,7 +369,6 @@ Dates before 2026-10-08 are reconstructed from the local development ledger
 | 2026-10-29 | Full-auto mode — `gos auto` loop, breaker, sandboxed spawns, delivery |
 | 2026-10-30 | v1.0.0 public release (GitHub) |
 | pending | public npm registry drop (`@chenw521/gos`) |
-| pending | external task-suite benchmark rebuild |
 
 ## Community
 
