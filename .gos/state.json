@@ -2,11 +2,12 @@
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
   "level": 2,
-  "current_stage": "VERIFY",
+  "current_stage": "DONE",
   "completed_stages": [
     "INTENT",
     "THINK",
-    "BUILD"
+    "BUILD",
+    "VERIFY"
   ],
   "intent": {
     "summary": "cure the two CI false reds: DONE-state ref filtering in the changelog obligation leg and the req/ack probe race",
@@ -32,7 +33,52 @@
     }
   ],
   "decisions": [],
-  "observable_truths": [],
+  "observable_truths": [
+    {
+      "id": "T1",
+      "description": "On a DONE-state fixture the changelog obligation gate passes a docs-only batch with the loud skip line (refs filter skipped (task DONE), never the degraded line), behind a live-stage negative control showing task-refs-unmatched on the same fixture (T55 O12)",
+      "verified": true,
+      "evidence": {
+        "command": "bash test/run-sections.sh T55",
+        "output_excerpt": "O12 DONE state passes the identical range (exit 0); O12 DONE skip line is loud; O12 DONE state never prints the degraded line; control: unmatched refs fail",
+        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
+        "manual": true
+      }
+    },
+    {
+      "id": "T2",
+      "description": "Absent or corrupt .gos/state.json rides the no-ids cause: the record verdict stands and the degraded line prints (T55 O1/O15)",
+      "verified": true,
+      "evidence": {
+        "command": "bash test/run-sections.sh T55",
+        "output_excerpt": "O1 refs filter degraded is loud; O15 corrupt state rides the degraded cause (exit 0); O15 corrupt state prints the degraded line",
+        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
+        "manual": true
+      }
+    },
+    {
+      "id": "T3",
+      "description": "A live task keeps the armed refs filter: unmatched refs still red task-refs-unmatched (T55 O8 plus the O12/O13/O14 control passes)",
+      "verified": true,
+      "evidence": {
+        "command": "bash test/run-sections.sh T55",
+        "output_excerpt": "O8 unmatched task refs fail (exit 1); O8 verdict names task-refs-unmatched; O8 refs filter stayed armed; O12/O13/O14 control passes red unmatched on live stage",
+        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
+        "manual": true
+      }
+    },
+    {
+      "id": "T4",
+      "description": "T106 C7 completes REQACK-OK with the truncated zz-race seed in sp-build scratch, seed survives to case end, sp-build acks hold exactly the three admit acks with no zz-race ack, and no probe invocation line in T106 carries a pipe filter",
+      "verified": true,
+      "evidence": {
+        "command": "bash test/run-sections.sh T106",
+        "output_excerpt": "T106: 38 passed, 0 failed (exit 0); C7 REQACK-OK with zz-race seed present; grep pipe-filter check: 0 matches (rc=1)",
+        "artifact_path": ".gos/task/db10c1cd/evidence/t106-section.log",
+        "manual": true
+      }
+    }
+  ],
   "gaps": [],
   "activation_source": "headless",
   "task_head": "db10c1cd17558e1d77bbcf457a2a7f5ae43f6377",
