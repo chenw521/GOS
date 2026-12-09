@@ -1,96 +1,44 @@
 {
   "schema_version": 6,
   "repo_id": "85af56a090a78924",
-  "level": 2,
-  "current_stage": "DONE",
+  "level": 1,
+  "current_stage": "VERIFY",
   "completed_stages": [
     "INTENT",
-    "THINK",
-    "BUILD",
-    "VERIFY"
+    "BUILD"
   ],
   "intent": {
-    "summary": "cure the two CI false reds: DONE-state ref filtering in the changelog obligation leg and the req/ack probe race",
+    "summary": "fix the racy exact-three-acks assertion in T106 C7: assert the stable ack invariants instead",
     "confirmed": true,
     "confirmation": {
       "mode": "interactive",
       "channel": "headless",
-      "ts": "2026-12-09T05:29:11.674Z"
+      "ts": "2026-12-09T07:10:05.534Z"
     }
   },
-  "approvals": {
-    "THINK": "2026-12-09T05:55:36.917Z"
-  },
-  "spec_path": ".gos/task/db10c1cd/spec.md",
-  "plan_path": ".gos/task/db10c1cd/plan.md",
+  "approvals": {},
+  "spec_path": ".gos/task/240d9b62/spec.md",
+  "plan_path": ".gos/task/240d9b62/plan.md",
   "project": false,
   "requirements": [
     {
       "id": "R-01",
-      "text": "cure the two CI false reds: DONE-state ref filtering in the changelog obligation leg and the req/ack probe race",
+      "text": "fix the racy exact-three-acks assertion in T106 C7: assert the stable ack invariants instead",
       "phase": null,
-      "level": 2
+      "level": 1
     }
   ],
   "decisions": [],
-  "observable_truths": [
-    {
-      "id": "T1",
-      "description": "On a DONE-state fixture the changelog obligation gate passes a docs-only batch with the loud skip line (refs filter skipped (task DONE), never the degraded line), behind a live-stage negative control showing task-refs-unmatched on the same fixture (T55 O12)",
-      "verified": true,
-      "evidence": {
-        "command": "bash test/run-sections.sh T55",
-        "output_excerpt": "O12 DONE state passes the identical range (exit 0); O12 DONE skip line is loud; O12 DONE state never prints the degraded line; control: unmatched refs fail",
-        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
-        "manual": true
-      }
-    },
-    {
-      "id": "T2",
-      "description": "Absent or corrupt .gos/state.json rides the no-ids cause: the record verdict stands and the degraded line prints (T55 O1/O15)",
-      "verified": true,
-      "evidence": {
-        "command": "bash test/run-sections.sh T55",
-        "output_excerpt": "O1 refs filter degraded is loud; O15 corrupt state rides the degraded cause (exit 0); O15 corrupt state prints the degraded line",
-        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
-        "manual": true
-      }
-    },
-    {
-      "id": "T3",
-      "description": "A live task keeps the armed refs filter: unmatched refs still red task-refs-unmatched (T55 O8 plus the O12/O13/O14 control passes)",
-      "verified": true,
-      "evidence": {
-        "command": "bash test/run-sections.sh T55",
-        "output_excerpt": "O8 unmatched task refs fail (exit 1); O8 verdict names task-refs-unmatched; O8 refs filter stayed armed; O12/O13/O14 control passes red unmatched on live stage",
-        "artifact_path": ".gos/task/db10c1cd/evidence/t55-section.log",
-        "manual": true
-      }
-    },
-    {
-      "id": "T4",
-      "description": "T106 C7 completes REQACK-OK with the truncated zz-race seed in sp-build scratch, seed survives to case end, sp-build acks hold exactly the three admit acks with no zz-race ack, and no probe invocation line in T106 carries a pipe filter",
-      "verified": true,
-      "evidence": {
-        "command": "bash test/run-sections.sh T106",
-        "output_excerpt": "T106: 38 passed, 0 failed (exit 0); C7 REQACK-OK with zz-race seed present; grep pipe-filter check: 0 matches (rc=1)",
-        "artifact_path": ".gos/task/db10c1cd/evidence/t106-section.log",
-        "manual": true
-      }
-    }
-  ],
+  "observable_truths": [],
   "gaps": [],
   "activation_source": "headless",
-  "task_head": "db10c1cd17558e1d77bbcf457a2a7f5ae43f6377",
-  "work_branch": {
+  "task_head": "240d9b62413cb4d2a3d42ae6301cd7988ff92e2e",
+  "previous_work_branch": {
     "name": "fix%2Fci-false-reds",
     "tip": "db10c1cd17558e1d77bbcf457a2a7f5ae43f6377",
     "mode": "claimed",
     "base": "main",
     "baseTip": "db10c1cd17558e1d77bbcf457a2a7f5ae43f6377"
   },
-  "spec_gate_version": 3,
-  "spec_sha256": "c07a68ac701c5bd547fd33e01357fa64767773d0292172d6bf87450ec1a194b3",
-  "dig_closure_frozen_at": "2026-12-09T05:55:37.145Z",
-  "changelog_user_summary": "Skip the changelog task-refs filter when the task state is DONE so docs-only batches pass the obligation gate, and guard the T106 req/ack probe against truncated request files"
+  "changelog_user_summary": "Replace the racy exact-three-acks assertion in the T106 req/ack case with the stable ack invariants so the section stops racing on CI"
 }
