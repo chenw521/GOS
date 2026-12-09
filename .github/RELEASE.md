@@ -108,17 +108,7 @@ the Full Changelog link below it.
   changelog, and a section-shape problem (missing section, duplicate
   tag, malformed headline, unresolvable highlights token) exits non-zero
   with a named reason instead of feeding a broken body to
-  `gh release create`.
-
-## Benchmark pinning (dormant)
-
-The external task-suite benchmark is currently retired and being
-rebuilt (see README "Benchmark in progress"). **No live pinning
-obligation exists today.** When the benchmark returns, each release
-must re-sync the benchmark's pinned GOS version+SHA, and a history
-rewrite (as in ) additionally requires grepping the benchmark
-repo for cross-repository SHA references before force-pushing. The rule
-is recorded here so the obligation revives with the benchmark.
+   `gh release create`.
 
 ## Rollback & concurrency
 
