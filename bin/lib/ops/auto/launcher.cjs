@@ -20,6 +20,8 @@ const os = require('os');
 const path = require('path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('child_process');
+const hostresources = require('./hostresources.cjs');
+const { DOCKER_SOCKET_DEST } = hostresources;
 
 const PROFILE_DIR = path.join(core.GOS_SELF_ROOT, 'templates', 'auto-profiles');
 const KNOWN_PROFILES = Object.freeze(['restricted', 'workspace', 'full']);
@@ -321,6 +323,15 @@ function composeArgv(ctx) {
   if (ctx.testBase) {
     argv.push('--bind', ctx.testBase, ctx.testBase);
     postMaskBinds.push({ op: '--bind', src: ctx.testBase, dest: ctx.testBase });
+  }
+  // Declared host resources (compose-resolved grants from
+  // ops/auto/hostresources): each grant binds its host socket rw at the
+  // canonical in-sandbox path after every mask mount — the same
+  // later-mount-wins carve-out the scratch uses. Only grants the runner
+  // resolved from an explicit user declaration ever reach this list.
+  for (const g of (Array.isArray(ctx.hostResourceBinds) ? ctx.hostResourceBinds : [])) {
+    argv.push('--bind', g.src, g.dest);
+    postMaskBinds.push({ op: '--bind', src: g.src, dest: g.dest });
   }
   if (ctx.grantManifest) {
     const runMounted = parseArgvOps(argv).some((o) => o.dest === '/run' && o.op !== '--dir');
@@ -940,6 +951,27 @@ function compose(profileName, opts) {
     }
     ackBind = { src: abs, dest: ACK_DIR_DEST };
   }
+  // Host resource grants: accept only well-formed {kind, socketPath, dest}
+  // records whose socket exists right now — compose is the boundary that
+  // turns a declaration into a bind, so it re-verifies instead of trusting
+  // the caller's earlier probe. A malformed or vanished grant refuses the
+  // compose rather than silently dropping the resource.
+  const hostResourceBinds = [];
+  const hg = o.hostGrants && typeof o.hostGrants === 'object' ? o.hostGrants : {};
+  for (const g of Object.values(hg)) {
+    const kind = g && typeof g.kind === 'string' ? g.kind : '';
+    const src = g && typeof g.socketPath === 'string' && path.isAbsolute(g.socketPath) ? g.socketPath : null;
+    const dest = g && typeof g.dest === 'string' && path.isAbsolute(g.dest) ? g.dest : null;
+    if (!hostresources.KNOWN_RESOURCES.includes(kind) || !src || !dest) {
+      return { ok: false, code: 'auto.launcher.host-resource-invalid', profile: name, ...base, detail: `malformed host resource grant ${JSON.stringify(kind || g)}` };
+    }
+    let st = null;
+    try { st = fs.statSync(src); } catch { st = null; }
+    if (!st || !st.isSocket()) {
+      return { ok: false, code: 'auto.launcher.host-resource-unavailable', profile: name, ...base, kind, path: src, detail: `declared host resource socket missing: ${src}` };
+    }
+    hostResourceBinds.push({ kind, src, dest });
+  }
   const { argv, seeds, seedsSkipped, postMaskBinds } = composeArgv({
     home: env.HOME || os.homedir(),
     workspace: o.workspace ? path.resolve(String(o.workspace)) : null,
@@ -954,6 +986,7 @@ function compose(profileName, opts) {
     testBase,
     grantManifest,
     ackBind,
+    hostResourceBinds,
   });
   const injected = injectPermissionConfig(readResolvedPermissionConfig(o), load.profile.deny);
   const envOut = {
@@ -964,6 +997,9 @@ function compose(profileName, opts) {
   if (testBase) envOut[TESTBASE_ENV] = testBase;
   if (grantManifest) envOut[GRANT_MANIFEST_ENV] = GRANT_MANIFEST_DEST;
   if (ackBind) envOut[ACK_DIR_ENV] = ACK_DIR_DEST;
+  // A granted docker socket is only reachable if the spawned side's docker
+  // clients know where it landed: point DOCKER_HOST at the canonical bind.
+  if (hostResourceBinds.some((b) => b.kind === 'docker')) envOut.DOCKER_HOST = `unix://${DOCKER_SOCKET_DEST}`;
   // Runner-held git identity for every BUILD spawn: the mandatory masks
   // empty ~/.gitconfig, so a spawn without injected identity vars cannot
   // commit at all. Workspace profiles carry BUILD semantics by default;
@@ -1016,6 +1052,7 @@ function compose(profileName, opts) {
       ...(testBase ? { testBase: { src: testBase, dest: testBase } } : {}),
       ...(grantManifest ? { grantManifest } : {}),
       ...(ackBind ? { ackBind } : {}),
+      ...(hostResourceBinds.length ? { hostResourceBinds } : {}),
       ...(tmpfsSize != null ? { tmpfsSize } : {}),
       ...(postMaskBinds.length ? { postMaskBinds } : {}),
     },

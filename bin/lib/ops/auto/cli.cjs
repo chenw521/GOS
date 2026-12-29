@@ -15,6 +15,7 @@ const loop = require('./loop.cjs');
 const delivery = require('./delivery.cjs');
 const publish = require('./delivery-publish.cjs');
 const workers = require('./workers.cjs');
+const hostresources = require('./hostresources.cjs');
 const { renderSpawnOutput } = require('../../core/sanitize.cjs');
 
 // auto — full-auto runner family. Runtime state (mode/profile/limits,
@@ -24,7 +25,7 @@ const { renderSpawnOutput } = require('../../core/sanitize.cjs');
 // three-state advisories; only an unusable store is fatal. The auto family
 // refuses to run inside runner-spawned sessions (marker env).
 function cmdAuto(args) {
-  const mods = { store, registry, launcher, breaker, loop, delivery, publish };
+  const mods = { store, registry, launcher, breaker, loop, delivery, publish, hostresources };
   const sub = (args[0] || '').toLowerCase();
   const rest = args.slice(1);
 
@@ -67,6 +68,20 @@ function autoReconfigureStore(mods, loaded, patch) {
   if (patch.limits != null) next.limits = patch.limits;
   if (patch.timeouts != null) next.timeouts = patch.timeouts;
   if (patch.allowFull !== undefined) next.allowFull = patch.allowFull;
+  // Declared host resources follow the same replace-on-enable semantics as
+  // the other flags: the new list wins, an empty one clears the key so the
+  // store never carries a stale grant the user did not re-declare.
+  if (patch.hostResources !== undefined) {
+    if (Array.isArray(patch.hostResources) && patch.hostResources.length) {
+      const unknown = patch.hostResources.filter((r) => !mods.hostresources.KNOWN_RESOURCES.includes(r));
+      if (unknown.length) {
+        return { ok: false, status: 'error', reason: 'invalid-host-resources', detail: `unknown host resource(s) ${unknown.join(', ')}` };
+      }
+      next.hostResources = [...patch.hostResources];
+    } else {
+      delete next.hostResources;
+    }
+  }
   const v = mods.breaker.validateLimits(next.limits);
   if (!v.ok) return v;
   next.limits = v.limits;
@@ -189,6 +204,10 @@ function autoOn(mods, rest, ui) {
   let allowFull = false;
   let resetBreakers = false;
   let base = null;
+  // Declared host resources (repeatable flag, comma lists accepted). The
+  // list replaces whatever the store held before: an `auto on` without the
+  // flag clears earlier declarations, exactly like --allow-full.
+  const hostResources = [];
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     const val = () => {
@@ -202,6 +221,13 @@ function autoOn(mods, rest, ui) {
       if (v == null || v.startsWith('-')) core.die(core.t('auto.cli.on.usage'));
       return v;
     };
+    const addResources = (raw) => {
+      const parsed = mods.hostresources.parseFlagValue(raw);
+      if (!parsed.ok) {
+        ui.dieGuidance('auto on', ui.guidanceOf('auto.cli.on.badHostResource', { detail: parsed.detail, known: mods.hostresources.KNOWN_RESOURCES.join(', ') }));
+      }
+      for (const n of parsed.names) if (!hostResources.includes(n)) hostResources.push(n);
+    };
     if (a === '--profile') profile = val();
     else if (a === '--max-retries') limits.N = val();
     else if (a === '--max-visits') limits.K = val();
@@ -210,6 +236,8 @@ function autoOn(mods, rest, ui) {
     else if (a === '--timeout-idle') idle = val();
     else if (a === '--allow-full') allowFull = true;
     else if (a === '--reset-breakers') resetBreakers = true;
+    else if (a === '--host-resource') addResources(val());
+    else if (a.startsWith('--host-resource=')) addResources(a.slice('--host-resource='.length));
     else if (a === '--base') base = branchVal();
     else if (a.startsWith('--base=')) {
       const v = a.slice('--base='.length);
@@ -277,7 +305,7 @@ function autoOn(mods, rest, ui) {
     }
   }
 
-  const made = mods.store.create({ mode: 'on', profile, limits, timeouts, allowFull });
+  const made = mods.store.create({ mode: 'on', profile, limits, timeouts, allowFull, hostResources });
   if (!made.ok) {
     if (made.guidance) ui.dieGuidance('auto on', made.guidance);
     core.die(`auto on: ${made.reason}${made.detail ? `: ${made.detail}` : ''}`);
@@ -291,7 +319,7 @@ function autoOn(mods, rest, ui) {
       if (g.fix) console.log(`  ${g.fix}`);
     }
   } else {
-    const rc = autoReconfigureStore(mods, made, { mode: 'on', profile, limits, timeouts, allowFull });
+    const rc = autoReconfigureStore(mods, made, { mode: 'on', profile, limits, timeouts, allowFull, hostResources });
     if (!rc.ok) core.die(`auto on: ${rc.reason}${rc.detail ? `: ${rc.detail}` : ''}`);
     finalStore = rc.store;
     console.log(core.t('auto.cli.on.reconfigured', { path: rc.path }));
@@ -480,6 +508,19 @@ function autoStatus(mods, ui) {
     console.log(`  ${core.t('auto.launcher.tier-lexical')}`);
   }
 
+  // Declared host resources: what the user granted, and whether each is
+  // present right now. Nothing declared prints the explicit none line so a
+  // reader can tell "no grant" from "grant missing" at a glance.
+  const declaredResources = loaded.ok && Array.isArray(loaded.store.hostResources) ? loaded.store.hostResources : [];
+  if (!declaredResources.length) {
+    console.log(`${core.t('auto.cli.status.hostResources')}: ${core.t('auto.cli.status.hostResourcesNone')}`);
+  } else {
+    for (const kind of declaredResources) {
+      const p = mods.hostresources.probe(kind, process.env);
+      console.log(`${core.t('auto.cli.status.hostResources')}: ${kind} — ${p.ok ? `${core.t('auto.cli.status.resourceAvailable')} ${p.socketPath} → ${mods.hostresources.DOCKER_SOCKET_DEST}` : `${core.t('auto.cli.status.resourceUnavailable')} (${p.detail})`}`);
+    }
+  }
+
   const tp = mods.breaker.timeoutPolicy(process.env);
   if (tp.ok) console.log(`${core.t('auto.cli.timeoutPolicy', { wall: tp.wallSec, idle: tp.idleSec })}`);
   else console.log(`⚠ ${tp.guidance.what}`);
@@ -573,6 +614,7 @@ function autoRun(mods, rest, ui) {
     opts.profile = loaded.store.profile;
     opts.limits = loaded.store.limits;
     opts.allowFull = loaded.store.allowFull === true;
+    opts.hostResources = Array.isArray(loaded.store.hostResources) ? [...loaded.store.hostResources] : [];
   }
   const created = mods.loop.createLoop(opts);
   if (!created.ok) {

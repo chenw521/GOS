@@ -57,6 +57,7 @@ const breakerMod = require('./breaker.cjs');
 const spawnrun = require('./spawnrun.cjs');
 const workers = require('./workers.cjs');
 const delivery = require('./delivery.cjs');
+const hostresources = require('./hostresources.cjs');
 const reap = require('../branch-reap.cjs');
 const core = require('../../core/index.cjs');
 
@@ -963,6 +964,24 @@ async function runLoop(opts) {
     return report({ ok: false, status: 'refused', reason: 'mode-off', guidance: store.guidanceFor('auto.loop.modeOff') });
   }
 
+  // Declared host resources resolve once per run, before any spawn budget
+  // is spent: a declared grant the host cannot honor right now pauses the
+  // run with guidance instead of spawning sessions that flounder looking
+  // for the facility. Undeclared → empty grants (the sandbox is exactly
+  // what it was before the resource vocabulary existed). The resolver is
+  // injectable like engineProbe/modelResolver so tests can pin availability.
+  const hostResourceResolver = typeof opts.hostResourceResolver === 'function' ? opts.hostResourceResolver : hostresources.resolve;
+  const hostResourceResolution = hostResourceResolver(loaded.store.hostResources, env);
+  if (!hostResourceResolution.ok) {
+    writeDetachSentinel(env, { ok: false, reason: 'host-resource-unavailable' });
+    return report({
+      ok: false, status: 'paused', paused: true, reason: hostResourceResolution.reason,
+      detail: hostResourceResolution.detail,
+      guidance: store.guidanceFor('auto.loop.hostResourceUnavailable', { detail: hostResourceResolution.detail, known: hostresources.KNOWN_RESOURCES.join(', ') }),
+    });
+  }
+  const hostGrants = hostResourceResolution.grants;
+
   // Machine-local store only: a network filesystem under the store path
   // means two machines can share one remote store, and the mutation mutex
   // cannot serialize writers across hosts — the run refuses hard.
@@ -1109,7 +1128,7 @@ async function runLoop(opts) {
   const killHandlers = installKillHandlers({ rootDir, runnerState, recordStages, now });
 
   try {
-    return await drive({ opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers });
+    return await drive({ opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots: seedState.seedRoots, runnerState, recordStages, killHandlers, hostGrants });
   } catch (e) {
     // An in-process throw escapes drive() before its own exit routes run;
     // the run must still leave a record (the re-enable gate reads the
@@ -1935,8 +1954,12 @@ async function drive(ctx) {
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'spawn-register-failed', detail: reg.detail, stage });
     }
     let manifest = null;
+    // Host resources attach to wave spawns only: they exist for a wave's
+    // own verification (integration tests); authoring and review sessions
+    // keep the plain sandbox.
+    const spawnHostGrants = waveEquipage ? (ctx.hostGrants || {}) : {};
     if (waveEquipage) {
-      manifest = store.writeGrantManifest(rootDir, spawnId);
+      manifest = store.writeGrantManifest(rootDir, spawnId, { hostResources: Object.values(spawnHostGrants) });
       if (!manifest.ok) {
         store.removeSpawn(spawnId, rootDir);
         return endWith({ ok: false, status: 'paused', paused: true, reason: 'grant-manifest-failed', detail: manifest.detail, stage });
@@ -1968,6 +1991,7 @@ async function drive(ctx) {
       ),
       scratchDir: reg.scratch,
       ackDir: reg.acksDir,
+      hostGrants: spawnHostGrants,
       ...(waveEquipage ? { testBase: true, grantManifestPath: manifest.path, requiresKernelTier: true } : {}),
       buildSpawn: stage === workers.WAVE_STAGE,
     });
