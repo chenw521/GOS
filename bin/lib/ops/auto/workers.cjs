@@ -870,7 +870,7 @@ const WAVE_PROMPT_TEMPLATE = [
   'Commit the wave as soon as its declared changes are complete and their checks pass; run exploratory or discriminating probes only after the commit — if a post-commit probe then fails, stepFail with a clear error instead of continuing.',
   'Never touch the dispatch table, runner-critical paths, the plan snapshot, the spec, or any ref besides the work branch tip.',
   'When the wave genuinely needs no change, write a file named "noop" holding one reason line into your scratch directory, then exit.',
-  'Your scratch directory path is provided verbatim in the environment variable GOS_AUTO_SPAWN_SCRATCH — read it with `echo "$GOS_AUTO_SPAWN_SCRATCH"` and write the noop file there (never guess the path; a guessed path is outside the sandbox writable bind and the write fails).',
+  'For that noop file: read the scratch path from the environment variable GOS_AUTO_SPAWN_SCRATCH (echo "$GOS_AUTO_SPAWN_SCRATCH") and create the file with a shell redirect — printf \'%s\' "<reason>" > "$GOS_AUTO_SPAWN_SCRATCH/noop". Do NOT use the file-write tool for it: the scratch sits outside the workspace and the write tool refuses such paths.',
   'This session is one-shot: finish the wave or stepFail with a clear error; never loop.',
 ].join('\n');
 const WAVE_PROMPT_TOKENS = Object.freeze(['wave', 'taskIds']);
