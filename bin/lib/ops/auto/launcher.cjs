@@ -973,6 +973,11 @@ function compose(profileName, opts) {
     envOut.GIT_AUTHOR_EMAIL = GIT_IDENTITY.email;
     envOut.GIT_COMMITTER_NAME = GIT_IDENTITY.name;
     envOut.GIT_COMMITTER_EMAIL = GIT_IDENTITY.email;
+    // The mandatory mask turns ~/.gitconfig into an unreadable device node;
+    // identity env vars alone do not stop git from dying while reading it.
+    // Point the global config at /dev/null (empty) — repo config, hooks and
+    // the injected identity vars then govern commits without touching home.
+    envOut.GIT_CONFIG_GLOBAL = '/dev/null';
   }
   const writableShadowed = writableRoots.filter((w) => masks.some((m) => isAncestorPath(m.dest, w)));
   // Fail closed under the writable policy: a writable root covered by a
