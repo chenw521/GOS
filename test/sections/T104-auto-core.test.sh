@@ -1290,8 +1290,9 @@ console.log([
   (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{d:{kind:'docker',socketPath:'/nonexistent/docker.sock',dest:hr.DOCKER_SOCKET_DEST}}});return r.ok===false&&r.code==='auto.launcher.host-resource-unavailable';})(),
   (()=>{const r=hr.resolve(['docker'],{DOCKER_HOST:'unix://'+process.env.SOCK,XDG_RUNTIME_DIR:'/nonexistent'});return r.ok&&r.grants.docker.socketPath===process.env.SOCK;})(),
   hr.resolve(['podman'],{}).ok===false,
+  (()=>{const i=some.argv.findIndex((a,k)=>a===hr.DOCKER_SOCKET_DEST&&some.argv[k-2]==='--bind');const d=some.argv.findIndex((a,k)=>a==='/run'&&some.argv[k-1]==='--dir');return i>=0&&d>=0&&d<i;})(),
 ].join(' '));")"
-t104_eq "C26: compose binds only resolved grants; malformed/vanished refuse; resolver honors DOCKER_HOST" "true true true true true true true" "$T26C_COMPOSE"
+t104_eq "C26: compose binds only resolved grants; malformed/vanished refuse; resolver honors DOCKER_HOST; /run mounted before the socket bind" "true true true true true true true true" "$T26C_COMPOSE"
 rm -rf "$(dirname "$T26C_SOCK")"
 
 t104_case c26d

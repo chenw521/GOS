@@ -324,15 +324,6 @@ function composeArgv(ctx) {
     argv.push('--bind', ctx.testBase, ctx.testBase);
     postMaskBinds.push({ op: '--bind', src: ctx.testBase, dest: ctx.testBase });
   }
-  // Declared host resources (compose-resolved grants from
-  // ops/auto/hostresources): each grant binds its host socket rw at the
-  // canonical in-sandbox path after every mask mount — the same
-  // later-mount-wins carve-out the scratch uses. Only grants the runner
-  // resolved from an explicit user declaration ever reach this list.
-  for (const g of (Array.isArray(ctx.hostResourceBinds) ? ctx.hostResourceBinds : [])) {
-    argv.push('--bind', g.src, g.dest);
-    postMaskBinds.push({ op: '--bind', src: g.src, dest: g.dest });
-  }
   if (ctx.grantManifest) {
     const runMounted = parseArgvOps(argv).some((o) => o.dest === '/run' && o.op !== '--dir');
     if (!runMounted) argv.push('--dir', '/run');
@@ -344,6 +335,24 @@ function composeArgv(ctx) {
     const runMounted = parseArgvOps(argv).some((o) => o.dest === '/run' && o.op !== '--dir');
     if (!runMounted) argv.push('--dir', '/run');
     argv.push('--ro-bind', ctx.ackBind.src, ctx.ackBind.dest);
+  }
+  // Declared host resources (compose-resolved grants from
+  // ops/auto/hostresources): each grant binds its host socket rw at its
+  // canonical in-sandbox path after every mask mount — the same
+  // later-mount-wins carve-out the scratch uses. Only grants the runner
+  // resolved from an explicit user declaration ever reach this list. The
+  // canonical docker path lives under /run, which the sandbox does not
+  // inherit: the parent dir must already be mounted (a --dir here would
+  // shadow an earlier bind, so the same runMounted check as above orders
+  // it) before a single-file bind can land where the spawn can see it.
+  const hostResourceBinds = Array.isArray(ctx.hostResourceBinds) ? ctx.hostResourceBinds : [];
+  if (hostResourceBinds.length) {
+    const runMounted = parseArgvOps(argv).some((o) => o.dest === '/run' && o.op !== '--dir');
+    if (!runMounted) argv.push('--dir', '/run');
+    for (const g of hostResourceBinds) {
+      argv.push('--bind', g.src, g.dest);
+      postMaskBinds.push({ op: '--bind', src: g.src, dest: g.dest });
+    }
   }
   return { argv, seeds, seedsSkipped, postMaskBinds };
 }

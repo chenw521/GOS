@@ -15,8 +15,13 @@ const fs = require('fs');
 const KNOWN_RESOURCES = Object.freeze(['docker']);
 
 // Canonical in-sandbox path every resource binds at, so a spawned session
-// never needs to learn host-specific socket locations.
-const DOCKER_SOCKET_DEST = '/var/run/docker.sock';
+// never needs to learn host-specific socket locations. The docker path is
+// /run, not the conventional /var/run: on every modern Linux /var/run is a
+// symlink to /run, and bwrap resolves a single-file bind mountpoint
+// literally — binding at /var/run/docker.sock lands nowhere the spawn can
+// see. The host side still advertises the conventional location; the
+// canonical path is what the bind and DOCKER_HOST use.
+const DOCKER_SOCKET_DEST = '/run/docker.sock';
 
 // Docker: on rootless hosts the daemon socket lives under the caller's
 // XDG runtime dir and is owned by the same uid the sandbox runs as, so the
