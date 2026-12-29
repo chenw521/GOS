@@ -1246,7 +1246,7 @@ function ensureWorkBranch(gitRunner, rootDir, taskId, state, fetchPin) {
 // ---------- the iteration engine ----------
 
 async function drive(ctx) {
-  const { opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers } = ctx;
+  const { opts, env, now, rootDir, gitRunner, rawGitRunner, closeBranches, stateReader, spawnRunner, heartbeatIntervalMs, loaded, seedRoots, runnerState, recordStages, killHandlers, hostGrants } = ctx;
 
   // The run's stage-outcome ledger lives on the hoisted runnerState; the
   // local alias keeps every existing push/read site unchanged.
@@ -1897,6 +1897,10 @@ async function drive(ctx) {
         // at all (live dogfood 2026-11-06: execvp opencode ENOENT).
         roBinds: hostStatus.probe && hostStatus.probe.execRoot ? [hostStatus.probe.execRoot] : [],
         authFiles: adapter.authFilePath ? [adapter.authFilePath(env)] : [],
+        // Declared host resources ride the wave frame only: they exist for a
+        // wave's own verification (integration tests), not for authoring or
+        // review sessions.
+        hostGrants,
         ...(pin ? { pin } : {}),
         tablePath: tableFile,
         wallMs: tp.wallSec * 1000, idleMs: tp.idleSec * 1000, now, runTag,
@@ -1954,12 +1958,8 @@ async function drive(ctx) {
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'spawn-register-failed', detail: reg.detail, stage });
     }
     let manifest = null;
-    // Host resources attach to wave spawns only: they exist for a wave's
-    // own verification (integration tests); authoring and review sessions
-    // keep the plain sandbox.
-    const spawnHostGrants = waveEquipage ? (ctx.hostGrants || {}) : {};
     if (waveEquipage) {
-      manifest = store.writeGrantManifest(rootDir, spawnId, { hostResources: Object.values(spawnHostGrants) });
+      manifest = store.writeGrantManifest(rootDir, spawnId);
       if (!manifest.ok) {
         store.removeSpawn(spawnId, rootDir);
         return endWith({ ok: false, status: 'paused', paused: true, reason: 'grant-manifest-failed', detail: manifest.detail, stage });
@@ -1991,7 +1991,6 @@ async function drive(ctx) {
       ),
       scratchDir: reg.scratch,
       ackDir: reg.acksDir,
-      hostGrants: spawnHostGrants,
       ...(waveEquipage ? { testBase: true, grantManifestPath: manifest.path, requiresKernelTier: true } : {}),
       buildSpawn: stage === workers.WAVE_STAGE,
     });
@@ -2001,6 +2000,7 @@ async function drive(ctx) {
       if (res.tripped) return tripNow();
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'launch-failed', code: composed.code, guidance: store.guidanceFor('auto.loop.spawnComposeFailed', { detail: String(composed.code) }) });
     }
+
 
     const prompt = stageExit
       ? stageExitPrompt({ stage, taskId, rootDir })

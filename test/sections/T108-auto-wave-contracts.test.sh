@@ -358,7 +358,14 @@ const breaker = L.makeBreaker(3, 5, 100, repo.dir);
   fs.mkdirSync(execRoot, { recursive: true });
   const authSrc = path.join(dir, 'auth.json');
   fs.writeFileSync(authSrc, '{}\n');
-  const res = await L.workers.runWaveDispatch(repo.snapshot, L.ctxFor(repo, L.makeRunner(log, { kind: 'good' }), breaker, { roBinds: [execRoot], authFiles: [authSrc] }));
+  // A declared host resource rides ctx.hostGrants as a compose-resolved
+  // grant and must land on the WAVE frame (the earlier bug class: grants
+  // reached only the stage-exit compose, never the wave dispatch).
+  const net = require('net'); const os = require('os');
+  const hrSock = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't108-hr-')), 'docker.sock');
+  const hrSrv = net.createServer(() => {}); await new Promise((ok) => hrSrv.listen(hrSock, ok));
+  const hostGrants = { docker: { kind: 'docker', socketPath: hrSock, dest: hrSock } };
+  const res = await L.workers.runWaveDispatch(repo.snapshot, L.ctxFor(repo, L.makeRunner(log, { kind: 'good' }), breaker, { roBinds: [execRoot], authFiles: [authSrc], hostGrants }));
   if (!res.ok || res.status !== 'complete') problems.push('dispatch not complete: ' + JSON.stringify({ ok: res.ok, status: res.status, detail: res.detail }));
   const spec = log[0];
   if (!spec) problems.push('no wave spawn captured');
@@ -367,7 +374,17 @@ const breaker = L.makeBreaker(3, 5, 100, repo.dir);
     if (execAt < 0) problems.push('exec-root ro-bind missing from the wave frame');
     const authAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 1] === authSrc && spec.argv[ix + 2] === authSrc);
     if (authAt < 0) problems.push('auth file bind missing from the wave frame');
+    const hrAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--bind' && spec.argv[ix + 1] === hrSock && spec.argv[ix + 2] === hrSock);
+    if (hrAt < 0) problems.push('declared host resource bind missing from the wave frame');
+    if (spec.env.DOCKER_HOST !== 'unix://' + hrSock) problems.push('DOCKER_HOST not pointed at the bound docker socket: ' + spec.env.DOCKER_HOST);
+    const manifestPath = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 2] === '/run/gos-grants.json');
+    if (manifestPath < 0) problems.push('grant manifest bind missing');
+    else {
+      const mText = fs.readFileSync(spec.argv[manifestPath + 1], 'utf8');
+      if (!mText.includes('"host_resources"') || !mText.includes(hrSock)) problems.push('grant manifest does not record the host resource: ' + mText.slice(0, 200));
+    }
   }
+  hrSrv.close(); fs.rmSync(path.dirname(hrSock), { recursive: true, force: true });
   console.log(problems.length ? 'EXEC-BAD ' + problems.join('; ') : 'EXEC-OK');
 })().catch((e) => { console.log('EXEC-BAD ' + e.message); process.exitCode = 1; });
 EOF
@@ -377,7 +394,7 @@ t108_contains "two waves release on one declared commit each with pointer-only p
 t108_contains "wave statuses released" "WAVES[1:released 2:released]" "$C1_OUT"
 t108_contains "exactly two spawns" "SPAWNS[2]" "$C1_OUT"
 t108_contains "prompt first line carries wave + task pointers" "GOS auto BUILD wave 1 — tasks T108a." "$C1_OUT"
-t108_contains "wave frame binds the exec root and adapter auth files" "EXEC-OK" "$C1_OUT"
+t108_contains "wave frame binds the exec root, adapter auth files and declared host resources (DOCKER_HOST + manifest)" "EXEC-OK" "$C1_OUT"
 
 echo "C2: input-contract (template drift refuses before any spawn; token refusal)"
 cat > "$T108_DIR/c2.cjs" <<'EOF'

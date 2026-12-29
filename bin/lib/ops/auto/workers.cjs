@@ -1464,7 +1464,11 @@ async function runWaveDispatch(snapshot, ctx = {}) {
       return endWith({ ok: false, status: 'held', reason: violation, wave: g.wave, waves: results });
     };
 
-    const manifest = store.writeGrantManifest(rootDir, spawnId);
+    // Declared host resources (compose-resolved grants from the loop):
+    // recorded in the grant manifest so the spawned side and later audits
+    // see exactly which host facilities the wave frame could reach.
+    const waveHostGrants = ctx.hostGrants && typeof ctx.hostGrants === 'object' ? ctx.hostGrants : {};
+    const manifest = store.writeGrantManifest(rootDir, spawnId, { hostResources: Object.values(waveHostGrants) });
     if (!manifest.ok) {
       teardown();
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'grant-manifest-failed', detail: manifest.detail, wave: g.wave, waves: results });
@@ -1484,12 +1488,19 @@ async function runWaveDispatch(snapshot, ctx = {}) {
       ackDir: reg.acksDir,
       testBase: true,
       grantManifestPath: manifest.path,
+      hostGrants: waveHostGrants,
     });
     if (!composed.ok) {
       teardown();
       const res = breaker.recordOutcome(WAVE_STAGE, 'spawn-error', `launcher ${composed.code}`);
       if (res.tripped) return endWith({ ok: false, status: 'paused', paused: true, reason: 'breaker-tripped', trip: breaker.tripped(), wave: g.wave, waves: results });
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'compose-failed', code: composed.code, wave: g.wave, waves: results });
+    }
+    // Declared host resources bound into the wave frame are operator-
+    // visible: a wave that needs the facility, and any later audit of what
+    // a session could reach, reads it here instead of reconstructing argv.
+    if (Array.isArray(composed.meta.hostResourceBinds) && composed.meta.hostResourceBinds.length) {
+      console.log(`ℹ host resources bound for wave ${g.wave} spawn ${spawnId}: ${composed.meta.hostResourceBinds.map((x) => `${x.kind}@${x.dest}`).join(', ')}`);
     }
     const adapter = registry.requireAdapter(typeof ctx.host === 'string' && ctx.host ? ctx.host : 'opencode');
     if (!adapter || typeof adapter.buildSpawnSpec !== 'function') {
