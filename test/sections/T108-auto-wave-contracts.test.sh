@@ -19,6 +19,7 @@
 #                   brace token beyond {wave}/{taskIds} refuses
 #                   (prompt-token-refused); the stamped hash is stable
 #   wave-negatives C3 undeclared-path / frozen-edit / second-commit /
+#   C3b: a plan entry naming a DIRECTORY covers nested files; a sibling outside holds /
 #                   ref-move each hold with the named violation, write no
 #                   completion record, and count one stage failure
 #   silence-hold  C4 rc0 with no commit and no no-op evidence holds
@@ -360,31 +361,42 @@ const breaker = L.makeBreaker(3, 5, 100, repo.dir);
   fs.writeFileSync(authSrc, '{}\n');
   // A declared host resource rides ctx.hostGrants as a compose-resolved
   // grant and must land on the WAVE frame (the earlier bug class: grants
-  // reached only the stage-exit compose, never the wave dispatch).
+  // reached only the stage-exit compose, never the wave dispatch). The
+  // manifest is read INSIDE the spawn (the dispatch tears it down on
+  // return), and the probe server is closed in a finally so a failed
+  // assertion can never leave the process hanging on a live handle.
   const net = require('net'); const os = require('os');
   const hrSock = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't108-hr-')), 'docker.sock');
-  const hrSrv = net.createServer(() => {}); await new Promise((ok) => hrSrv.listen(hrSock, ok));
+  const hrSrv = net.createServer(() => {});
+  await new Promise((ok) => hrSrv.listen(hrSock, ok));
   const hostGrants = { docker: { kind: 'docker', socketPath: hrSock, dest: hrSock } };
-  const res = await L.workers.runWaveDispatch(repo.snapshot, L.ctxFor(repo, L.makeRunner(log, { kind: 'good' }), breaker, { roBinds: [execRoot], authFiles: [authSrc], hostGrants }));
-  if (!res.ok || res.status !== 'complete') problems.push('dispatch not complete: ' + JSON.stringify({ ok: res.ok, status: res.status, detail: res.detail }));
-  const spec = log[0];
-  if (!spec) problems.push('no wave spawn captured');
-  else {
-    const execAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 1] === execRoot && spec.argv[ix + 2] === execRoot);
-    if (execAt < 0) problems.push('exec-root ro-bind missing from the wave frame');
-    const authAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 1] === authSrc && spec.argv[ix + 2] === authSrc);
-    if (authAt < 0) problems.push('auth file bind missing from the wave frame');
-    const hrAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--bind' && spec.argv[ix + 1] === hrSock && spec.argv[ix + 2] === hrSock);
-    if (hrAt < 0) problems.push('declared host resource bind missing from the wave frame');
-    if (spec.env.DOCKER_HOST !== 'unix://' + hrSock) problems.push('DOCKER_HOST not pointed at the bound docker socket: ' + spec.env.DOCKER_HOST);
-    const manifestPath = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 2] === '/run/gos-grants.json');
-    if (manifestPath < 0) problems.push('grant manifest bind missing');
+  const execLog = [];
+  const inner = L.makeRunner(execLog, { kind: 'good' });
+  const execRunner = async (spec) => {
+    const mi = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 2] === '/run/gos-grants.json');
+    if (mi >= 0) { try { spec.manifestText = fs.readFileSync(spec.argv[mi + 1], 'utf8'); } catch { /* absent */ } }
+    return inner(spec);
+  };
+  try {
+    const res = await L.workers.runWaveDispatch(repo.snapshot, L.ctxFor(repo, execRunner, breaker, { roBinds: [execRoot], authFiles: [authSrc], hostGrants }));
+    if (!res.ok || res.status !== 'complete') problems.push('dispatch not complete: ' + JSON.stringify({ ok: res.ok, status: res.status, detail: res.detail }));
+    const spec = execLog[0];
+    if (!spec) problems.push('no wave spawn captured');
     else {
-      const mText = fs.readFileSync(spec.argv[manifestPath + 1], 'utf8');
-      if (!mText.includes('"host_resources"') || !mText.includes(hrSock)) problems.push('grant manifest does not record the host resource: ' + mText.slice(0, 200));
+      const execAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 1] === execRoot && spec.argv[ix + 2] === execRoot);
+      if (execAt < 0) problems.push('exec-root ro-bind missing from the wave frame');
+      const authAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--ro-bind' && spec.argv[ix + 1] === authSrc && spec.argv[ix + 2] === authSrc);
+      if (authAt < 0) problems.push('auth file bind missing from the wave frame');
+      const hrAt = spec.argv.findIndex((_, ix) => spec.argv[ix] === '--bind' && spec.argv[ix + 1] === hrSock && spec.argv[ix + 2] === hrSock);
+      if (hrAt < 0) problems.push('declared host resource bind missing from the wave frame');
+      if (spec.env.DOCKER_HOST !== 'unix://' + hrSock) problems.push('DOCKER_HOST not pointed at the bound docker socket: ' + spec.env.DOCKER_HOST);
+      const mText = spec.manifestText || '';
+      if (!mText.includes('"host_resources"') || !mText.includes(hrSock)) problems.push('grant manifest does not record the host resource: ' + (mText.slice(0, 200) || '<not captured>'));
     }
+  } finally {
+    hrSrv.close();
+    fs.rmSync(path.dirname(hrSock), { recursive: true, force: true });
   }
-  hrSrv.close(); fs.rmSync(path.dirname(hrSock), { recursive: true, force: true });
   console.log(problems.length ? 'EXEC-BAD ' + problems.join('; ') : 'EXEC-OK');
 })().catch((e) => { console.log('EXEC-BAD ' + e.message); process.exitCode = 1; });
 EOF
@@ -472,6 +484,54 @@ t108_contains "frozen edit classified" "NEG-frozen:frozen-edit" "$C3_OUT"
 t108_contains "second commit classified" "NEG-second:second-commit" "$C3_OUT"
 t108_contains "ref move classified" "NEG-refmove:ref-move" "$C3_OUT"
 t108_contains "dirty drift classified" "NEG-dirty:dirty-drift" "$C3_OUT"
+
+echo "C3b: a declared DIRECTORY covers files created under it (plan Files may name a dir)"
+cat > "$T108_DIR/c3b.cjs" <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const problems = [];
+const L = require(path.join(process.env.T108_DIR, 't108-lib.cjs'));
+function commitAll(cwd, msg) {
+  spawnSync('git', ['add', '-A'], { cwd });
+  spawnSync('git', ['commit', '-q', '-m', msg], { cwd });
+}
+(async () => {
+  // Positive: the plan declares a directory; the wave lands nested files
+  // under it. The commit gate accepts these via core.globToRegex (a `dir/`
+  // entry is a prefix); the wave release check must mean the same thing.
+  const repo = L.makeRepo(path.join(process.env.T108_DIR, 'c3b-dir'), [[{ id: 'T108a', files: ['src/gen/'] }]]);
+  const breaker = L.makeBreaker(3, 5, 100, repo.dir);
+  const log = [];
+  const runner = (spec) => {
+    log.push(spec);
+    fs.mkdirSync(path.join(spec.cwd, 'src/gen/a/b'), { recursive: true });
+    fs.writeFileSync(path.join(spec.cwd, 'src/gen/a/b/deep.txt'), 'nested\n');
+    fs.writeFileSync(path.join(spec.cwd, 'src/gen/top.txt'), 'top\n');
+    commitAll(spec.cwd, 'wave work');
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  const res = await L.workers.runWaveDispatch(repo.snapshot, L.ctxFor(repo, runner, breaker));
+  if (!res.ok || res.status !== 'complete') problems.push('dir-declared wave not released: ' + JSON.stringify({ ok: res.ok, status: res.status, violation: res.waves && res.waves[0] && res.waves[0].violation }));
+  // Negative control: a sibling outside the declared dir still holds.
+  const repo2 = L.makeRepo(path.join(process.env.T108_DIR, 'c3b-dir-neg'), [[{ id: 'T108a', files: ['src/gen/'] }]]);
+  const log2 = [];
+  const runner2 = (spec) => {
+    log2.push(spec);
+    fs.mkdirSync(path.join(spec.cwd, 'src/gen'), { recursive: true });
+    fs.writeFileSync(path.join(spec.cwd, 'src/gen/ok.txt'), 'ok\n');
+    fs.writeFileSync(path.join(spec.cwd, 'src/rogue.txt'), 'rogue\n');
+    commitAll(spec.cwd, 'rogue wave');
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  const res2 = await L.workers.runWaveDispatch(repo2.snapshot, L.ctxFor(repo2, runner2, L.makeBreaker(3, 5, 100, repo2.dir)));
+  if (res2.status !== 'held' || !res2.waves || !res2.waves[0] || res2.waves[0].violation !== 'undeclared-path') problems.push('sibling outside declared dir not held: ' + JSON.stringify({ status: res2.status, violation: res2.waves && res2.waves[0] && res2.waves[0].violation }));
+  console.log(problems.length ? 'C3B-BAD ' + problems.join('; ') : 'C3B-OK');
+})().catch((e) => { console.log('C3B-BAD ' + e.message); process.exitCode = 1; });
+EOF
+C3B_OUT="$(node "$T108_DIR/c3b.cjs" 2>&1)"; RC=$?
+t108_exit "dir-declared probe runs clean" "0" "$RC"
+t108_contains "a declared directory covers nested files; a sibling outside it still holds" "C3B-OK" "$C3B_OUT"
 
 # ---------------------------------------------------------------- C4 + C5 --
 echo "C4: silence-hold (rc0, no commit, no no-op evidence — never rc0-no-advance)"

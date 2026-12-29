@@ -46,6 +46,7 @@ const limits = require('./limits.cjs');
 const launcher = require('./launcher.cjs');
 const registry = require('./adapters/registry.cjs');
 const spawnreg = require('../../core/spawnreg.cjs');
+const core = require('../../core/index.cjs');
 
 const DISPATCH_TABLE_NAME = 'auto-dispatch.json';
 const DISPATCH_SCHEMA_VERSION = 1;
@@ -1164,6 +1165,26 @@ async function redteamWaveRound({ ctx, spawnId, wave }) {
   });
 }
 
+// Declared-file matching for the wave release check — the SAME matcher the
+// commit gate uses (core.globToRegex), so a plan entry means one thing in
+// both gates. A plan may declare a directory (`path/`) or a glob; a plain
+// `Set.has` treated every file under a declared directory as undeclared and
+// held the wave after the work had already landed.
+const _declaredMatchers = new Map();
+function declaredFileMatch(declaredSet, filePath) {
+  const p = String(filePath);
+  if (declaredSet.has(p)) return true;
+  for (const decl of declaredSet) {
+    let m = _declaredMatchers.get(decl);
+    if (!m) {
+      try { m = core.globToRegex(decl); } catch { m = null; }
+      _declaredMatchers.set(decl, m);
+    }
+    if (m && m.test(p)) return true;
+  }
+  return false;
+}
+
 // Judge one wave's output contract against the pre/post evidence. Returns
 //   { action: 'release', head, rolledTable }        — the wave may be recorded
 //   { action: 'release-noop', noopReason }          — evidenced no-op
@@ -1202,7 +1223,7 @@ async function evaluateWaveOutput(a) {
   catch (e) { return { action: 'pause', reason: 'git-failed', detail: e.message }; }
   if (!df || df.status !== 0) return gitFail('diff --name-only', df);
   const changed = String(df.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
-  const undeclared = changed.filter((p) => !a.declaredSet.has(p));
+  const undeclared = changed.filter((p) => !declaredFileMatch(a.declaredSet, p));
   if (undeclared.length) {
     return hold('undeclared-path', `changed paths outside the wave's declared files: ${undeclared.join(', ')}`);
   }
@@ -1340,7 +1361,7 @@ function completedWaveProblem(rec, declaredSet, git, rootDir) {
     const df = git(['diff', '--name-only', `${rec.head}^`, rec.head], rootDir);
     if (!df || df.status !== 0) return `recorded head ${rec.head} diff unreadable`;
     const changed = String(df.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
-    const undeclared = changed.filter((p) => !declaredSet.has(p));
+    const undeclared = changed.filter((p) => !declaredFileMatch(declaredSet, p));
     if (undeclared.length) return `recorded head touches undeclared paths: ${undeclared.join(', ')}`;
     return null;
   } catch (e) { return e.message; }
