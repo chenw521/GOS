@@ -20,6 +20,9 @@
 #                   (prompt-token-refused); the stamped hash is stable
 #   wave-negatives C3 undeclared-path / frozen-edit / second-commit /
 #   C3b: a plan entry naming a DIRECTORY covers nested files; a sibling outside holds /
+#   C3c: a wave a prior run landed (tip commit = exactly its declared files)
+#   releases as a runner-reconciled no-op without a session-authored noop;
+#   foreign/partial tips still hold; an authored noop keeps its own reason /
 #                   ref-move each hold with the named violation, write no
 #                   completion record, and count one stage failure
 #   silence-hold  C4 rc0 with no commit and no no-op evidence holds
@@ -532,6 +535,58 @@ EOF
 C3B_OUT="$(node "$T108_DIR/c3b.cjs" 2>&1)"; RC=$?
 t108_exit "dir-declared probe runs clean" "0" "$RC"
 t108_contains "a declared directory covers nested files; a sibling outside it still holds" "C3B-OK" "$C3B_OUT"
+
+echo "C3c: runner-reconciled no-op (a wave a prior run already landed releases without a session-authored noop)"
+cat > "$T108_DIR/c3c.cjs" <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const problems = [];
+const L = require(path.join(process.env.T108_DIR, 't108-lib.cjs'));
+function git(cwd, args) { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); if (r.status !== 0) throw new Error('git ' + args.join(' ') + ': ' + r.stderr); return r.stdout; }
+function commitFiles(cwd, files, msg) {
+  for (const [p, c] of Object.entries(files)) { const abs = path.join(cwd, p); fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, c); }
+  git(cwd, ['add', '-A']); git(cwd, ['commit', '-q', '-m', msg]);
+}
+(async () => {
+  // 1. Positive: the tip commit at preHead touches exactly the wave's
+  //    declared files (a prior run landed it). The re-dispatched session
+  //    verifies and exits WITHOUT authoring the noop (kind: nocommit).
+  //    The runner must reconcile and release as a no-op.
+  const repo1 = L.makeRepo(path.join(process.env.T108_DIR, 'c3c-landed'), [[{ id: 'T108a', files: ['src/a.txt', 'src/gen/'] }]]);
+  commitFiles(repo1.dir, { 'src/a.txt': 'landed\n', 'src/gen/x.txt': 'gen\n' }, 'wave 1 work (prior run)');
+  const log1 = [];
+  const r1 = await L.workers.runWaveDispatch(repo1.snapshot, L.ctxFor(repo1, L.makeRunner(log1, { kind: 'nocommit' }), L.makeBreaker(3, 5, 100, repo1.dir)));
+  if (!r1.ok || r1.status !== 'complete') problems.push('landed wave not reconciled: ' + JSON.stringify({ ok: r1.ok, status: r1.status, violation: r1.waves && r1.waves[0] && r1.waves[0].violation, detail: r1.waves && r1.waves[0] && r1.waves[0].detail }));
+  else {
+    const w = r1.waves[0] || {};
+    if (w.status !== 'skipped-noop' || !String(w.noopReason || '').startsWith('runner-reconciled:')) problems.push('reconciled release not labelled as such: ' + JSON.stringify({ status: w.status, noopReason: w.noopReason }));
+  }
+  // 2. Negative: the tip commit touches a path OUTSIDE the wave — the prior
+  //    run did not land exactly this wave; still held as no-commit.
+  const repo2 = L.makeRepo(path.join(process.env.T108_DIR, 'c3c-foreign'), [[{ id: 'T108a', files: ['src/a.txt'] }]]);
+  commitFiles(repo2.dir, { 'src/a.txt': 'x\n', 'src/other.txt': 'foreign\n' }, 'some other change');
+  const log2 = [];
+  const r2 = await L.workers.runWaveDispatch(repo2.snapshot, L.ctxFor(repo2, L.makeRunner(log2, { kind: 'nocommit' }), L.makeBreaker(3, 5, 100, repo2.dir)));
+  if (r2.status !== 'held' || !r2.waves || !r2.waves[0] || r2.waves[0].violation !== 'no-commit') problems.push('foreign tip adopted as landed wave: ' + JSON.stringify({ status: r2.status, violation: r2.waves && r2.waves[0] && r2.waves[0].violation }));
+  // 3. Negative: the tip commit lacks a declared file — incomplete prior
+  //    landing; still held.
+  const repo3 = L.makeRepo(path.join(process.env.T108_DIR, 'c3c-partial'), [[{ id: 'T108a', files: ['src/a.txt', 'src/b.txt'] }]]);
+  commitFiles(repo3.dir, { 'src/a.txt': 'only half\n' }, 'partial wave');
+  const log3 = [];
+  const r3 = await L.workers.runWaveDispatch(repo3.snapshot, L.ctxFor(repo3, L.makeRunner(log3, { kind: 'nocommit' }), L.makeBreaker(3, 5, 100, repo3.dir)));
+  if (r3.status !== 'held' || !r3.waves || !r3.waves[0] || r3.waves[0].violation !== 'no-commit') problems.push('partial tip adopted as landed wave: ' + JSON.stringify({ status: r3.status, violation: r3.waves && r3.waves[0] && r3.waves[0].violation }));
+  // 4. Session-authored noop still wins and keeps its own reason.
+  const repo4 = L.makeRepo(path.join(process.env.T108_DIR, 'c3c-authored'), [[{ id: 'T108a', files: ['src/a.txt'] }]]);
+  const log4 = [];
+  const r4 = await L.workers.runWaveDispatch(repo4.snapshot, L.ctxFor(repo4, L.makeRunner(log4, { kind: 'noop' }), L.makeBreaker(3, 5, 100, repo4.dir)));
+  if (!r4.ok || r4.status !== 'complete' || !r4.waves[0] || !String(r4.waves[0].noopReason || '').startsWith('already landed upstream')) problems.push('session-authored noop reason not preserved: ' + JSON.stringify(r4.waves && r4.waves[0] && { status: r4.waves[0].status, noopReason: r4.waves[0].noopReason }));
+  console.log(problems.length ? 'C3C-BAD ' + problems.join('; ') : 'C3C-OK');
+})().catch((e) => { console.log('C3C-BAD ' + e.message); process.exitCode = 1; });
+EOF
+C3C_OUT="$(node "$T108_DIR/c3c.cjs" 2>&1)"; RC=$?
+t108_exit "runner-reconciled noop probe runs clean" "0" "$RC"
+t108_contains "a wave a prior run landed releases as runner-reconciled noop; foreign/partial tips still hold; authored noop keeps its reason" "C3C-OK" "$C3C_OUT"
 
 # ---------------------------------------------------------------- C4 + C5 --
 echo "C4: silence-hold (rc0, no commit, no no-op evidence — never rc0-no-advance)"

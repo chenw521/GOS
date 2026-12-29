@@ -1185,6 +1185,35 @@ function declaredFileMatch(declaredSet, filePath) {
   return false;
 }
 
+// Does the commit at preHead land exactly this wave's declared files? Used
+// by the release check to reconcile a wave a prior run already landed: the
+// tip commit's changed paths must all fall inside the declared set (nothing
+// foreign), every non-directory declaration must be among them (nothing
+// missing), and every directory/glob declaration must cover at least one of
+// them (the entry did real work). A tip that does not fit is reported with
+// the first reason so the hold detail can say why it was not adopted.
+function preHeadLandsWave(a) {
+  const git = gitRunnerOf({ gitRunner: a.gitRunner }, a.rootDir);
+  let show;
+  try { show = git(['show', '--name-only', '--format=', a.preHead], a.rootDir); }
+  catch (e) { return { ok: false, detail: `preHead unreadable: ${e.message}` }; }
+  if (!show || show.status !== 0) return { ok: false, detail: 'preHead commit unreadable' };
+  const touched = String(show.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!touched.length) return { ok: false, detail: 'preHead commit touches no files' };
+  const declared = [...a.declaredSet];
+  const foreign = touched.filter((p) => !declaredFileMatch(a.declaredSet, p));
+  if (foreign.length) return { ok: false, detail: `preHead commit touches paths outside the wave: ${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? '…' : ''}` };
+  // A literal declaration must appear verbatim among the touched paths; a
+  // directory (trailing /) or glob declaration must cover at least one of
+  // them — it names a shape, not a file.
+  const isPattern = (d) => /[*?[{]/.test(String(d)) || String(d).endsWith('/');
+  const missing = declared.filter((d) => !isPattern(d) && !touched.includes(d));
+  if (missing.length) return { ok: false, detail: `preHead commit lacks declared files: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` };
+  const emptyPatterns = declared.filter((d) => isPattern(d) && !touched.some((p) => declaredFileMatch(new Set([d]), p)));
+  if (emptyPatterns.length) return { ok: false, detail: `declared directories/globs untouched by preHead commit: ${emptyPatterns.join(', ')}` };
+  return { ok: true, reason: `runner-reconciled: ${a.preHead.slice(0, 12)} already lands wave ${a.wave} (${touched.length} declared file${touched.length === 1 ? '' : 's'})` };
+}
+
 // Judge one wave's output contract against the pre/post evidence. Returns
 //   { action: 'release', head, rolledTable }        — the wave may be recorded
 //   { action: 'release-noop', noopReason }          — evidenced no-op
@@ -1202,17 +1231,36 @@ async function evaluateWaveOutput(a) {
   if (!rl || rl.status !== 0) return gitFail('rev-list', rl);
   const commits = String(rl.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
   const noopReason = readNoopSignal(a.scratch);
-  if (noopReason != null && commits.length === 0) {
-    // Evidenced no-op: no ref may move at all (not even the tip) and no
-    // drift may appear beyond machine-local paths.
+  // No-op evidence comes from one of two sources, both held to the same
+  // invariants (no ref moved, no dirty drift):
+  //   1. the session authored the scratch noop file (the prompt contract);
+  //   2. the runner reconciles a wave a PRIOR run already landed: the tip
+  //      commit at preHead touches exactly this wave's declared files.
+  // Source 2 exists because re-dispatched sessions (after a disposition,
+  // a breaker retry or a crash) reliably VERIFY the landed work and then
+  // end with a prose report instead of authoring the noop — the commit at
+  // the tip is the evidence; "silence is never no-op" guards against NO
+  // evidence, not against evidence the runner can read for itself.
+  const noopInvariants = () => {
     const moved = refsDrift(a.preRefsMap, a.postRefs.map, null);
     if (moved.length) return hold('ref-move', `no-op wave moved refs: ${moved.join('; ')}`);
     const drift = dirtyDriftPaths(a.preDirtySet, a.postDirtySet);
     if (drift.length) return hold('dirty-drift', drift.join(', '));
+    return null;
+  };
+  if (noopReason != null && commits.length === 0) {
+    const bad = noopInvariants();
+    if (bad) return bad;
     return { action: 'release-noop', noopReason };
   }
   if (commits.length === 0) {
-    return hold('no-commit', 'the wave spawn exited without a commit and without no-op evidence — silence is never no-op');
+    const reconciled = preHeadLandsWave(a);
+    if (reconciled.ok) {
+      const bad = noopInvariants();
+      if (bad) return bad;
+      return { action: 'release-noop', noopReason: reconciled.reason, reconciled: true };
+    }
+    return hold('no-commit', `the wave spawn exited without a commit and without no-op evidence — silence is never no-op${reconciled.detail ? ` (${reconciled.detail})` : ''}`);
   }
   if (commits.length > 1) {
     return hold('second-commit', `${commits.length} commits in the wave range (${commits.join(', ')})`);
