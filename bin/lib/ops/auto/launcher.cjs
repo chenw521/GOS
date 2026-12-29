@@ -21,7 +21,6 @@ const path = require('path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('child_process');
 const hostresources = require('./hostresources.cjs');
-const { DOCKER_SOCKET_DEST } = hostresources;
 
 const PROFILE_DIR = path.join(core.GOS_SELF_ROOT, 'templates', 'auto-profiles');
 const KNOWN_PROFILES = Object.freeze(['restricted', 'workspace', 'full']);
@@ -337,24 +336,34 @@ function composeArgv(ctx) {
     argv.push('--ro-bind', ctx.ackBind.src, ctx.ackBind.dest);
   }
   // Declared host resources (compose-resolved grants from
-  // ops/auto/hostresources): each grant binds its host socket rw at its
-  // canonical in-sandbox path after every mask mount — the same
-  // later-mount-wins carve-out the scratch uses. Only grants the runner
-  // resolved from an explicit user declaration ever reach this list. The
-  // canonical docker path lives under /run, which the sandbox does not
-  // inherit: the parent dir must already be mounted (a --dir here would
-  // shadow an earlier bind, so the same runMounted check as above orders
-  // it) before a single-file bind can land where the spawn can see it.
+  // ops/auto/hostresources): each grant binds its host socket rw AT ITS
+  // HOST PATH after every mask mount — the same later-mount-wins carve-out
+  // the scratch uses, so a spawned client's own endpoint configuration
+  // (docker context, DOCKER_HOST, default path) resolves exactly as on the
+  // host. Only grants the runner resolved from an explicit user declaration
+  // ever reach this list. The sandbox binds no root filesystem: an ancestor
+  // of the socket path that nothing else mounts (/run, /run/user/<uid>)
+  // must exist before the bind lands, and that --dir has to lead the whole
+  // argv — placed here it would shadow every earlier bind underneath it
+  // (e.g. a workspace living under the same top-level dir). The dirs are
+  // returned as lead-in ops for the caller to prepend.
   const hostResourceBinds = Array.isArray(ctx.hostResourceBinds) ? ctx.hostResourceBinds : [];
+  const hostResourceLeadDirs = [];
   if (hostResourceBinds.length) {
-    const runMounted = parseArgvOps(argv).some((o) => o.dest === '/run' && o.op !== '--dir');
-    if (!runMounted) argv.push('--dir', '/run');
+    const mounted = [...new Set(parseArgvOps(argv).filter((o) => o.dest).map((o) => o.dest))];
     for (const g of hostResourceBinds) {
+      for (const dir of hostresources.socketParentDirs(g.dest)) {
+        if (!mounted.some((m) => isAncestorPath(m, dir))) {
+          if (!hostResourceLeadDirs.includes(dir)) hostResourceLeadDirs.push(dir);
+          mounted.push(dir);
+        }
+      }
       argv.push('--bind', g.src, g.dest);
+      mounted.push(g.dest);
       postMaskBinds.push({ op: '--bind', src: g.src, dest: g.dest });
     }
   }
-  return { argv, seeds, seedsSkipped, postMaskBinds };
+  return { argv, seeds, seedsSkipped, postMaskBinds, hostResourceLeadDirs };
 }
 
 // maskOverBindHolds(spec) — ordering invariant checker. Accepts a compose()
@@ -981,7 +990,7 @@ function compose(profileName, opts) {
     }
     hostResourceBinds.push({ kind, src, dest });
   }
-  const { argv, seeds, seedsSkipped, postMaskBinds } = composeArgv({
+  const { argv, seeds, seedsSkipped, postMaskBinds, hostResourceLeadDirs } = composeArgv({
     home: env.HOME || os.homedir(),
     workspace: o.workspace ? path.resolve(String(o.workspace)) : null,
     writableRoots,
@@ -997,6 +1006,20 @@ function compose(profileName, opts) {
     ackBind,
     hostResourceBinds,
   });
+  // Lead-in dirs for host-resource socket ancestors go right after the
+  // liveness flag and before every bind: created empty first, they can
+  // never shadow a bind, and every later mount (workspace, home, masks,
+  // the socket bind itself) lands on top in its own right.
+  if (hostResourceLeadDirs.length) {
+    const lead = [];
+    for (const d of hostResourceLeadDirs) lead.push('--dir', d);
+    // after --die-with-parent (always argv[0] from composeArgv) — before
+    // any bind, so an ancestor dir can never shadow a later mount
+    if (argv[0] !== '--die-with-parent') {
+      return { ok: false, code: 'auto.launcher.host-resource-lead-order', profile: name, ...base, detail: 'unexpected argv head; refusing to place host-resource lead-in dirs' };
+    }
+    argv.splice(1, 0, ...lead);
+  }
   const injected = injectPermissionConfig(readResolvedPermissionConfig(o), load.profile.deny);
   const envOut = {
     ...(o.envPassthrough && typeof o.envPassthrough === 'object' ? o.envPassthrough : {}),
@@ -1006,9 +1029,12 @@ function compose(profileName, opts) {
   if (testBase) envOut[TESTBASE_ENV] = testBase;
   if (grantManifest) envOut[GRANT_MANIFEST_ENV] = GRANT_MANIFEST_DEST;
   if (ackBind) envOut[ACK_DIR_ENV] = ACK_DIR_DEST;
-  // A granted docker socket is only reachable if the spawned side's docker
-  // clients know where it landed: point DOCKER_HOST at the canonical bind.
-  if (hostResourceBinds.some((b) => b.kind === 'docker')) envOut.DOCKER_HOST = `unix://${DOCKER_SOCKET_DEST}`;
+  // A granted docker socket is bound at its host path, so a spawned client
+  // resolves it through its own configuration chain exactly as on the host
+  // (a currentContext in ~/.docker/config.json outranks DOCKER_HOST). The
+  // env var is still pointed at the bound path for clients that consult it.
+  const dockerBind = hostResourceBinds.find((b) => b.kind === 'docker');
+  if (dockerBind) envOut.DOCKER_HOST = `unix://${dockerBind.dest}`;
   // Runner-held git identity for every BUILD spawn: the mandatory masks
   // empty ~/.gitconfig, so a spawn without injected identity vars cannot
   // commit at all. Workspace profiles carry BUILD semantics by default;
@@ -1062,6 +1088,7 @@ function compose(profileName, opts) {
       ...(grantManifest ? { grantManifest } : {}),
       ...(ackBind ? { ackBind } : {}),
       ...(hostResourceBinds.length ? { hostResourceBinds } : {}),
+      ...(hostResourceLeadDirs.length ? { hostResourceLeadDirs } : {}),
       ...(tmpfsSize != null ? { tmpfsSize } : {}),
       ...(postMaskBinds.length ? { postMaskBinds } : {}),
     },

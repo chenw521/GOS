@@ -517,7 +517,7 @@ function autoStatus(mods, ui) {
   } else {
     for (const kind of declaredResources) {
       const p = mods.hostresources.probe(kind, process.env);
-      console.log(`${core.t('auto.cli.status.hostResources')}: ${kind} — ${p.ok ? `${core.t('auto.cli.status.resourceAvailable')} ${p.socketPath} → ${mods.hostresources.DOCKER_SOCKET_DEST}` : `${core.t('auto.cli.status.resourceUnavailable')} (${p.detail})`}`);
+      console.log(`${core.t('auto.cli.status.hostResources')}: ${kind} — ${p.ok ? `${core.t('auto.cli.status.resourceAvailable')} ${p.socketPath} (bound in place for wave spawns)` : `${core.t('auto.cli.status.resourceUnavailable')} (${p.detail})`}`);
     }
   }
 

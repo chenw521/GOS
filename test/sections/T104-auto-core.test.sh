@@ -1278,21 +1278,27 @@ T26C_COMPOSE="$(SOCK="$T26C_SOCK" node -e "
 const path=require('path');
 const l=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/launcher.cjs'));
 const hr=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/hostresources.cjs'));
-const grants={ docker:{ kind:'docker', socketPath:process.env.SOCK, dest:hr.DOCKER_SOCKET_DEST } };
+const grants={ docker:{ kind:'docker', socketPath:process.env.SOCK, dest:process.env.SOCK } };
 const none=l.compose('restricted',{workspace:process.cwd()});
 const some=l.compose('restricted',{workspace:process.cwd(),hostGrants:grants});
-const hasBind=(r)=>r.argv.some((a,i)=>a===hr.DOCKER_SOCKET_DEST&&r.argv[i-2]==='--bind'&&r.argv[i-1]===process.env.SOCK);
+// The bind lands at the host path (a spawned client's own context config
+// resolves it) and DOCKER_HOST points at the same path. Ancestors of the
+// socket path that nothing else mounts are created as lead-in --dir ops at
+// the very head of argv (after the liveness flag, before any bind), so an
+// ancestor can never shadow a workspace or home bind underneath it.
+const hasBind=(r)=>r.argv.some((a,i)=>a===process.env.SOCK&&r.argv[i-2]==='--bind'&&r.argv[i-1]===process.env.SOCK);
+const leadDirsLead=(r)=>{const firstBind=r.argv.findIndex((a)=>a==='--bind'||a==='--ro-bind'||a==='--ro-bind-try');const leads=(r.meta.hostResourceLeadDirs||[]);return leads.every((d)=>{const k=r.argv.findIndex((a,i)=>a===d&&r.argv[i-1]==='--dir');return k>=0&&k<firstBind;});};
 console.log([
   none.ok && !hasBind(none) && none.env.DOCKER_HOST===undefined,
-  some.ok && hasBind(some) && some.env.DOCKER_HOST==='unix://'+hr.DOCKER_SOCKET_DEST && some.meta.hostResourceBinds.length===1,
+  some.ok && hasBind(some) && some.env.DOCKER_HOST==='unix://'+process.env.SOCK && some.meta.hostResourceBinds.length===1,
   l.maskOverBindHolds(some)===true,
+  leadDirsLead(some),
   (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{x:{kind:'nope',socketPath:'/tmp/x',dest:'/y'}}});return r.ok===false&&r.code==='auto.launcher.host-resource-invalid';})(),
-  (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{d:{kind:'docker',socketPath:'/nonexistent/docker.sock',dest:hr.DOCKER_SOCKET_DEST}}});return r.ok===false&&r.code==='auto.launcher.host-resource-unavailable';})(),
-  (()=>{const r=hr.resolve(['docker'],{DOCKER_HOST:'unix://'+process.env.SOCK,XDG_RUNTIME_DIR:'/nonexistent'});return r.ok&&r.grants.docker.socketPath===process.env.SOCK;})(),
+  (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{d:{kind:'docker',socketPath:'/nonexistent/docker.sock',dest:'/nonexistent/docker.sock'}}});return r.ok===false&&r.code==='auto.launcher.host-resource-unavailable';})(),
+  (()=>{const r=hr.resolve(['docker'],{DOCKER_HOST:'unix://'+process.env.SOCK,XDG_RUNTIME_DIR:'/nonexistent'});return r.ok&&r.grants.docker.socketPath===process.env.SOCK&&r.grants.docker.dest===process.env.SOCK;})(),
   hr.resolve(['podman'],{}).ok===false,
-  (()=>{const i=some.argv.findIndex((a,k)=>a===hr.DOCKER_SOCKET_DEST&&some.argv[k-2]==='--bind');const d=some.argv.findIndex((a,k)=>a==='/run'&&some.argv[k-1]==='--dir');return i>=0&&d>=0&&d<i;})(),
 ].join(' '));")"
-t104_eq "C26: compose binds only resolved grants; malformed/vanished refuse; resolver honors DOCKER_HOST; /run mounted before the socket bind" "true true true true true true true true" "$T26C_COMPOSE"
+t104_eq "C26: compose binds resolved grants in place with ancestors mounted first; malformed/vanished refuse; resolver honors DOCKER_HOST" "true true true true true true true true" "$T26C_COMPOSE"
 rm -rf "$(dirname "$T26C_SOCK")"
 
 t104_case c26d

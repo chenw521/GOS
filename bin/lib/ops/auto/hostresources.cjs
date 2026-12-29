@@ -9,19 +9,11 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
 
 // Closed vocabulary. A name outside this set refuses at the CLI, at the
 // store boundary and at resolve time — never silently ignored.
 const KNOWN_RESOURCES = Object.freeze(['docker']);
-
-// Canonical in-sandbox path every resource binds at, so a spawned session
-// never needs to learn host-specific socket locations. The docker path is
-// /run, not the conventional /var/run: on every modern Linux /var/run is a
-// symlink to /run, and bwrap resolves a single-file bind mountpoint
-// literally — binding at /var/run/docker.sock lands nowhere the spawn can
-// see. The host side still advertises the conventional location; the
-// canonical path is what the bind and DOCKER_HOST use.
-const DOCKER_SOCKET_DEST = '/run/docker.sock';
 
 // Docker: on rootless hosts the daemon socket lives under the caller's
 // XDG runtime dir and is owned by the same uid the sandbox runs as, so the
@@ -39,6 +31,21 @@ function dockerSocketCandidates(env) {
   else if (uid != null) out.push(`/run/user/${uid}/docker.sock`);
   out.push('/var/run/docker.sock');
   return [...new Set(out)];
+}
+
+// Host resource grants bind their socket AT ITS HOST PATH (dest === src):
+// a host docker client resolves its endpoint from its own configuration
+// chain — `~/.docker/config.json` currentContext wins over DOCKER_HOST in
+// every CLI since 19.03 — so the only bind a spawned client can be
+// guaranteed to reach is the one at the path the host itself uses. No
+// canonical in-sandbox path is imposed; compose creates the parent
+// directory chain inside the sandbox.
+function socketParentDirs(p) {
+  const out = [];
+  const parts = path.parse(p).dir.split('/').filter(Boolean);
+  let cur = '';
+  for (const seg of parts) { cur += '/' + seg; out.push(cur); }
+  return out;
 }
 
 // Probe one resource kind. Returns { ok, kind, socketPath } when the
@@ -83,7 +90,7 @@ function resolve(declared, env) {
     if (!p.ok) {
       return { ok: false, reason: 'resource-unavailable', kind, detail: p.detail, probes };
     }
-    grants[kind] = { kind, socketPath: p.socketPath, dest: DOCKER_SOCKET_DEST };
+    grants[kind] = { kind, socketPath: p.socketPath, dest: p.socketPath };
   }
   return { ok: true, grants, probes };
 }
@@ -105,8 +112,8 @@ function parseFlagValue(raw) {
 
 module.exports = {
   KNOWN_RESOURCES,
-  DOCKER_SOCKET_DEST,
   dockerSocketCandidates,
+  socketParentDirs,
   probe,
   resolve,
   parseFlagValue,
