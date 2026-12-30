@@ -1607,7 +1607,7 @@ const COMMANDS = {
     next: ['gos branch reap --dry-run --base origin/main', 'gos branch close --dry-run --base main'],
     contractKeys: [],
   },
-  // [P4 T7a/T7b D-15] tracked-flip transaction gate: validated atomic surgery
+  // tracked-flip transaction gate: validated atomic surgery
   // flipping an ignored .gos file to tracked (pre-scan + .gos/.gitignore
   // negation + census-if-present + flip manifest + git add; rename-style
   // backups roll everything back on mid-transaction failure; already-tracked

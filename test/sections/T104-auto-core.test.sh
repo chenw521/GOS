@@ -1286,8 +1286,9 @@ const some=l.compose('restricted',{workspace:process.cwd(),hostGrants:grants});
 // socket path that nothing else mounts are created as lead-in --dir ops at
 // the very head of argv (after the liveness flag, before any bind), so an
 // ancestor can never shadow a workspace or home bind underneath it.
-const hasBind=(r)=>r.argv.some((a,i)=>a===process.env.SOCK&&r.argv[i-2]==='--bind'&&r.argv[i-1]===process.env.SOCK);
-const leadDirsLead=(r)=>{const firstBind=r.argv.findIndex((a)=>a==='--bind'||a==='--ro-bind'||a==='--ro-bind-try');const leads=(r.meta.hostResourceLeadDirs||[]);return leads.every((d)=>{const k=r.argv.findIndex((a,i)=>a===d&&r.argv[i-1]==='--dir');return k>=0&&k<firstBind;});};
+const at=(r,i)=>r.argv[i];
+const hasBind=(r)=>r.argv.some((a,i)=>i>1&&a===process.env.SOCK&&at(r,i-2)==='--bind'&&at(r,i-1)===process.env.SOCK);
+const leadDirsLead=(r)=>{const firstBind=r.argv.findIndex((a)=>a==='--bind'||a==='--ro-bind'||a==='--ro-bind-try');const leads=(r.meta.hostResourceLeadDirs||[]);return leads.every((d)=>{const k=r.argv.findIndex((a,i)=>a===d&&at(r,i-1)==='--dir');return k>=0&&k<firstBind;});};
 console.log([
   none.ok && !hasBind(none) && none.env.DOCKER_HOST===undefined,
   some.ok && hasBind(some) && some.env.DOCKER_HOST==='unix://'+process.env.SOCK && some.meta.hostResourceBinds.length===1,
