@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add declared host-resource grants for auto BUILD waves so wave spawns bind declared sockets such as the docker daemon for testcontainers through the wave dispatch compose (TopicWell field run) [2026-12-29]
+- Fix the wave release check to honor directory and glob plan entries and to reconcile a landed wave whose tip already covers the declared scope, labelling runner-reconciled releases so re-dispatched waves stop holding as no-commit on evidence at the tip (TopicWell field run) [2026-12-29]
+- Fix BUILD spawn env to point GIT_CONFIG_GLOBAL at /dev/null and to name the scratch path in the wave prompt noop line so noop evidence goes through the shell redirect instead of an authored scratch file (TopicWell field run) [2026-12-28]
+
 - Drop the planned macOS port and the dormant benchmark track from the roadmap and docs (D-166/D-167) [2026-12-09]
 - Fix Replace the racy exact-three-acks assertion in the T106 req/ack case with the stable ack invariants so the section stops racing on CI (R-01) [2026-12-09]
 - Fix Skip the changelog task-refs filter when the task state is DONE so docs-only batches pass the obligation gate, and guard the T106 req/ack probe against truncated request files (R-01) [2026-12-09]
