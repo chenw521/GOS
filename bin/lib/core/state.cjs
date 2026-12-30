@@ -1456,7 +1456,7 @@ const COMMANDS = {
     desc: 'full-auto runner: on | off | status | run | disposition (machine-local store; breaker-guarded fresh-session loop ending at SHIP)',
     class: 'write', aliases: [], core: false,
     subs: [
-      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] [--base <branch>]',
+      'on [--profile restricted|workspace|full] [--max-retries N] [--max-visits K] [--max-sessions B] [--timeout-wall sec] [--timeout-idle sec] [--host-resource <name>] [--base <branch>]',
       'off [--purge]',
       'status',
       'run [--detach]',
@@ -1469,6 +1469,7 @@ const COMMANDS = {
       { name: '--max-sessions', scope: 'on', effect: 'breaker spawn-budget layer B (integer >= 1)', risk: 'mutating' },
       { name: '--timeout-wall', scope: 'on', effect: 'per-spawn wall-clock timeout in seconds (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_WALL_SEC)', risk: 'mutating' },
       { name: '--timeout-idle', scope: 'on', effect: 'per-spawn idle timeout in seconds measured from the last stream event (fail-closed validation; runtime channel GOS_AUTO_TIMEOUT_IDLE_SEC)', risk: 'mutating' },
+      { name: '--host-resource', scope: 'on', effect: 'declare a host facility spawned BUILD waves may use (repeatable; known: docker — binds the daemon socket rw into wave sandboxes only, recorded in the grant manifest; probed before any spawn)', risk: 'mutating' },
       { name: '--base', scope: 'on', effect: 'pull-request base branch for the delivery publish leg (defaults to the first trunk branch name)', risk: 'mutating' },
       { name: '--purge', scope: 'off', effect: 'remove this repository machine-local auto store entirely (counters, breaker history, dispositions)', risk: 'destructive' },
       { name: '--detach', scope: 'run', effect: 'spawn the runner as a detached child instead of running in-process', risk: 'mutating' },
@@ -1606,7 +1607,7 @@ const COMMANDS = {
     next: ['gos branch reap --dry-run --base origin/main', 'gos branch close --dry-run --base main'],
     contractKeys: [],
   },
-  // [P4 T7a/T7b D-15] tracked-flip transaction gate: validated atomic surgery
+  // tracked-flip transaction gate: validated atomic surgery
   // flipping an ignored .gos file to tracked (pre-scan + .gos/.gitignore
   // negation + census-if-present + flip manifest + git add; rename-style
   // backups roll everything back on mid-transaction failure; already-tracked

@@ -46,6 +46,7 @@ const limits = require('./limits.cjs');
 const launcher = require('./launcher.cjs');
 const registry = require('./adapters/registry.cjs');
 const spawnreg = require('../../core/spawnreg.cjs');
+const core = require('../../core/index.cjs');
 
 const DISPATCH_TABLE_NAME = 'auto-dispatch.json';
 const DISPATCH_SCHEMA_VERSION = 1;
@@ -870,6 +871,7 @@ const WAVE_PROMPT_TEMPLATE = [
   'Commit the wave as soon as its declared changes are complete and their checks pass; run exploratory or discriminating probes only after the commit — if a post-commit probe then fails, stepFail with a clear error instead of continuing.',
   'Never touch the dispatch table, runner-critical paths, the plan snapshot, the spec, or any ref besides the work branch tip.',
   'When the wave genuinely needs no change, write a file named "noop" holding one reason line into your scratch directory, then exit.',
+  'For that noop file: read the scratch path from the environment variable GOS_AUTO_SPAWN_SCRATCH (echo "$GOS_AUTO_SPAWN_SCRATCH") and create the file with a shell redirect — printf \'%s\' "<reason>" > "$GOS_AUTO_SPAWN_SCRATCH/noop". Do NOT use the file-write tool for it: the scratch sits outside the workspace and the write tool refuses such paths.',
   'This session is one-shot: finish the wave or stepFail with a clear error; never loop.',
 ].join('\n');
 const WAVE_PROMPT_TOKENS = Object.freeze(['wave', 'taskIds']);
@@ -1163,6 +1165,55 @@ async function redteamWaveRound({ ctx, spawnId, wave }) {
   });
 }
 
+// Declared-file matching for the wave release check — the SAME matcher the
+// commit gate uses (core.globToRegex), so a plan entry means one thing in
+// both gates. A plan may declare a directory (`path/`) or a glob; a plain
+// `Set.has` treated every file under a declared directory as undeclared and
+// held the wave after the work had already landed.
+const _declaredMatchers = new Map();
+function declaredFileMatch(declaredSet, filePath) {
+  const p = String(filePath);
+  if (declaredSet.has(p)) return true;
+  for (const decl of declaredSet) {
+    let m = _declaredMatchers.get(decl);
+    if (!m) {
+      try { m = core.globToRegex(decl); } catch { m = null; }
+      _declaredMatchers.set(decl, m);
+    }
+    if (m && m.test(p)) return true;
+  }
+  return false;
+}
+
+// Does the commit at preHead land exactly this wave's declared files? Used
+// by the release check to reconcile a wave a prior run already landed: the
+// tip commit's changed paths must all fall inside the declared set (nothing
+// foreign), every non-directory declaration must be among them (nothing
+// missing), and every directory/glob declaration must cover at least one of
+// them (the entry did real work). A tip that does not fit is reported with
+// the first reason so the hold detail can say why it was not adopted.
+function preHeadLandsWave(a) {
+  const git = gitRunnerOf({ gitRunner: a.gitRunner }, a.rootDir);
+  let show;
+  try { show = git(['show', '--name-only', '--format=', a.preHead], a.rootDir); }
+  catch (e) { return { ok: false, detail: `preHead unreadable: ${e.message}` }; }
+  if (!show || show.status !== 0) return { ok: false, detail: 'preHead commit unreadable' };
+  const touched = String(show.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!touched.length) return { ok: false, detail: 'preHead commit touches no files' };
+  const declared = [...a.declaredSet];
+  const foreign = touched.filter((p) => !declaredFileMatch(a.declaredSet, p));
+  if (foreign.length) return { ok: false, detail: `preHead commit touches paths outside the wave: ${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? '…' : ''}` };
+  // A literal declaration must appear verbatim among the touched paths; a
+  // directory (trailing /) or glob declaration must cover at least one of
+  // them — it names a shape, not a file.
+  const isPattern = (d) => /[*?[{]/.test(String(d)) || String(d).endsWith('/');
+  const missing = declared.filter((d) => !isPattern(d) && !touched.includes(d));
+  if (missing.length) return { ok: false, detail: `preHead commit lacks declared files: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` };
+  const emptyPatterns = declared.filter((d) => isPattern(d) && !touched.some((p) => declaredFileMatch(new Set([d]), p)));
+  if (emptyPatterns.length) return { ok: false, detail: `declared directories/globs untouched by preHead commit: ${emptyPatterns.join(', ')}` };
+  return { ok: true, reason: `runner-reconciled: ${a.preHead.slice(0, 12)} already lands wave ${a.wave} (${touched.length} declared file${touched.length === 1 ? '' : 's'})` };
+}
+
 // Judge one wave's output contract against the pre/post evidence. Returns
 //   { action: 'release', head, rolledTable }        — the wave may be recorded
 //   { action: 'release-noop', noopReason }          — evidenced no-op
@@ -1180,17 +1231,36 @@ async function evaluateWaveOutput(a) {
   if (!rl || rl.status !== 0) return gitFail('rev-list', rl);
   const commits = String(rl.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
   const noopReason = readNoopSignal(a.scratch);
-  if (noopReason != null && commits.length === 0) {
-    // Evidenced no-op: no ref may move at all (not even the tip) and no
-    // drift may appear beyond machine-local paths.
+  // No-op evidence comes from one of two sources, both held to the same
+  // invariants (no ref moved, no dirty drift):
+  //   1. the session authored the scratch noop file (the prompt contract);
+  //   2. the runner reconciles a wave a PRIOR run already landed: the tip
+  //      commit at preHead touches exactly this wave's declared files.
+  // Source 2 exists because re-dispatched sessions (after a disposition,
+  // a breaker retry or a crash) reliably VERIFY the landed work and then
+  // end with a prose report instead of authoring the noop — the commit at
+  // the tip is the evidence; "silence is never no-op" guards against NO
+  // evidence, not against evidence the runner can read for itself.
+  const noopInvariants = () => {
     const moved = refsDrift(a.preRefsMap, a.postRefs.map, null);
     if (moved.length) return hold('ref-move', `no-op wave moved refs: ${moved.join('; ')}`);
     const drift = dirtyDriftPaths(a.preDirtySet, a.postDirtySet);
     if (drift.length) return hold('dirty-drift', drift.join(', '));
+    return null;
+  };
+  if (noopReason != null && commits.length === 0) {
+    const bad = noopInvariants();
+    if (bad) return bad;
     return { action: 'release-noop', noopReason };
   }
   if (commits.length === 0) {
-    return hold('no-commit', 'the wave spawn exited without a commit and without no-op evidence — silence is never no-op');
+    const reconciled = preHeadLandsWave(a);
+    if (reconciled.ok) {
+      const bad = noopInvariants();
+      if (bad) return bad;
+      return { action: 'release-noop', noopReason: reconciled.reason, reconciled: true };
+    }
+    return hold('no-commit', `the wave spawn exited without a commit and without no-op evidence — silence is never no-op${reconciled.detail ? ` (${reconciled.detail})` : ''}`);
   }
   if (commits.length > 1) {
     return hold('second-commit', `${commits.length} commits in the wave range (${commits.join(', ')})`);
@@ -1201,7 +1271,7 @@ async function evaluateWaveOutput(a) {
   catch (e) { return { action: 'pause', reason: 'git-failed', detail: e.message }; }
   if (!df || df.status !== 0) return gitFail('diff --name-only', df);
   const changed = String(df.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
-  const undeclared = changed.filter((p) => !a.declaredSet.has(p));
+  const undeclared = changed.filter((p) => !declaredFileMatch(a.declaredSet, p));
   if (undeclared.length) {
     return hold('undeclared-path', `changed paths outside the wave's declared files: ${undeclared.join(', ')}`);
   }
@@ -1339,7 +1409,7 @@ function completedWaveProblem(rec, declaredSet, git, rootDir) {
     const df = git(['diff', '--name-only', `${rec.head}^`, rec.head], rootDir);
     if (!df || df.status !== 0) return `recorded head ${rec.head} diff unreadable`;
     const changed = String(df.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
-    const undeclared = changed.filter((p) => !declaredSet.has(p));
+    const undeclared = changed.filter((p) => !declaredFileMatch(declaredSet, p));
     if (undeclared.length) return `recorded head touches undeclared paths: ${undeclared.join(', ')}`;
     return null;
   } catch (e) { return e.message; }
@@ -1463,7 +1533,11 @@ async function runWaveDispatch(snapshot, ctx = {}) {
       return endWith({ ok: false, status: 'held', reason: violation, wave: g.wave, waves: results });
     };
 
-    const manifest = store.writeGrantManifest(rootDir, spawnId);
+    // Declared host resources (compose-resolved grants from the loop):
+    // recorded in the grant manifest so the spawned side and later audits
+    // see exactly which host facilities the wave frame could reach.
+    const waveHostGrants = ctx.hostGrants && typeof ctx.hostGrants === 'object' ? ctx.hostGrants : {};
+    const manifest = store.writeGrantManifest(rootDir, spawnId, { hostResources: Object.values(waveHostGrants) });
     if (!manifest.ok) {
       teardown();
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'grant-manifest-failed', detail: manifest.detail, wave: g.wave, waves: results });
@@ -1483,12 +1557,19 @@ async function runWaveDispatch(snapshot, ctx = {}) {
       ackDir: reg.acksDir,
       testBase: true,
       grantManifestPath: manifest.path,
+      hostGrants: waveHostGrants,
     });
     if (!composed.ok) {
       teardown();
       const res = breaker.recordOutcome(WAVE_STAGE, 'spawn-error', `launcher ${composed.code}`);
       if (res.tripped) return endWith({ ok: false, status: 'paused', paused: true, reason: 'breaker-tripped', trip: breaker.tripped(), wave: g.wave, waves: results });
       return endWith({ ok: false, status: 'paused', paused: true, reason: 'compose-failed', code: composed.code, wave: g.wave, waves: results });
+    }
+    // Declared host resources bound into the wave frame are operator-
+    // visible: a wave that needs the facility, and any later audit of what
+    // a session could reach, reads it here instead of reconstructing argv.
+    if (Array.isArray(composed.meta.hostResourceBinds) && composed.meta.hostResourceBinds.length) {
+      console.log(`ℹ host resources bound for wave ${g.wave} spawn ${spawnId}: ${composed.meta.hostResourceBinds.map((x) => `${x.kind}@${x.dest}`).join(', ')}`);
     }
     const adapter = registry.requireAdapter(typeof ctx.host === 'string' && ctx.host ? ctx.host : 'opencode');
     if (!adapter || typeof adapter.buildSpawnSpec !== 'function') {

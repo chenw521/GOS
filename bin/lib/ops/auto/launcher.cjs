@@ -20,6 +20,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('child_process');
+const hostresources = require('./hostresources.cjs');
 
 const PROFILE_DIR = path.join(core.GOS_SELF_ROOT, 'templates', 'auto-profiles');
 const KNOWN_PROFILES = Object.freeze(['restricted', 'workspace', 'full']);
@@ -334,7 +335,35 @@ function composeArgv(ctx) {
     if (!runMounted) argv.push('--dir', '/run');
     argv.push('--ro-bind', ctx.ackBind.src, ctx.ackBind.dest);
   }
-  return { argv, seeds, seedsSkipped, postMaskBinds };
+  // Declared host resources (compose-resolved grants from
+  // ops/auto/hostresources): each grant binds its host socket rw AT ITS
+  // HOST PATH after every mask mount — the same later-mount-wins carve-out
+  // the scratch uses, so a spawned client's own endpoint configuration
+  // (docker context, DOCKER_HOST, default path) resolves exactly as on the
+  // host. Only grants the runner resolved from an explicit user declaration
+  // ever reach this list. The sandbox binds no root filesystem: an ancestor
+  // of the socket path that nothing else mounts (/run, /run/user/<uid>)
+  // must exist before the bind lands, and that --dir has to lead the whole
+  // argv — placed here it would shadow every earlier bind underneath it
+  // (e.g. a workspace living under the same top-level dir). The dirs are
+  // returned as lead-in ops for the caller to prepend.
+  const hostResourceBinds = Array.isArray(ctx.hostResourceBinds) ? ctx.hostResourceBinds : [];
+  const hostResourceLeadDirs = [];
+  if (hostResourceBinds.length) {
+    const mounted = [...new Set(parseArgvOps(argv).filter((o) => o.dest).map((o) => o.dest))];
+    for (const g of hostResourceBinds) {
+      for (const dir of hostresources.socketParentDirs(g.dest)) {
+        if (!mounted.some((m) => isAncestorPath(m, dir))) {
+          if (!hostResourceLeadDirs.includes(dir)) hostResourceLeadDirs.push(dir);
+          mounted.push(dir);
+        }
+      }
+      argv.push('--bind', g.src, g.dest);
+      mounted.push(g.dest);
+      postMaskBinds.push({ op: '--bind', src: g.src, dest: g.dest });
+    }
+  }
+  return { argv, seeds, seedsSkipped, postMaskBinds, hostResourceLeadDirs };
 }
 
 // maskOverBindHolds(spec) — ordering invariant checker. Accepts a compose()
@@ -940,7 +969,28 @@ function compose(profileName, opts) {
     }
     ackBind = { src: abs, dest: ACK_DIR_DEST };
   }
-  const { argv, seeds, seedsSkipped, postMaskBinds } = composeArgv({
+  // Host resource grants: accept only well-formed {kind, socketPath, dest}
+  // records whose socket exists right now — compose is the boundary that
+  // turns a declaration into a bind, so it re-verifies instead of trusting
+  // the caller's earlier probe. A malformed or vanished grant refuses the
+  // compose rather than silently dropping the resource.
+  const hostResourceBinds = [];
+  const hg = o.hostGrants && typeof o.hostGrants === 'object' ? o.hostGrants : {};
+  for (const g of Object.values(hg)) {
+    const kind = g && typeof g.kind === 'string' ? g.kind : '';
+    const src = g && typeof g.socketPath === 'string' && path.isAbsolute(g.socketPath) ? g.socketPath : null;
+    const dest = g && typeof g.dest === 'string' && path.isAbsolute(g.dest) ? g.dest : null;
+    if (!hostresources.KNOWN_RESOURCES.includes(kind) || !src || !dest) {
+      return { ok: false, code: 'auto.launcher.host-resource-invalid', profile: name, ...base, detail: `malformed host resource grant ${JSON.stringify(kind || g)}` };
+    }
+    let st = null;
+    try { st = fs.statSync(src); } catch { st = null; }
+    if (!st || !st.isSocket()) {
+      return { ok: false, code: 'auto.launcher.host-resource-unavailable', profile: name, ...base, kind, path: src, detail: `declared host resource socket missing: ${src}` };
+    }
+    hostResourceBinds.push({ kind, src, dest });
+  }
+  const { argv, seeds, seedsSkipped, postMaskBinds, hostResourceLeadDirs } = composeArgv({
     home: env.HOME || os.homedir(),
     workspace: o.workspace ? path.resolve(String(o.workspace)) : null,
     writableRoots,
@@ -954,7 +1004,22 @@ function compose(profileName, opts) {
     testBase,
     grantManifest,
     ackBind,
+    hostResourceBinds,
   });
+  // Lead-in dirs for host-resource socket ancestors go right after the
+  // liveness flag and before every bind: created empty first, they can
+  // never shadow a bind, and every later mount (workspace, home, masks,
+  // the socket bind itself) lands on top in its own right.
+  if (hostResourceLeadDirs.length) {
+    const lead = [];
+    for (const d of hostResourceLeadDirs) lead.push('--dir', d);
+    // after --die-with-parent (always argv[0] from composeArgv) — before
+    // any bind, so an ancestor dir can never shadow a later mount
+    if (argv[0] !== '--die-with-parent') {
+      return { ok: false, code: 'auto.launcher.host-resource-lead-order', profile: name, ...base, detail: 'unexpected argv head; refusing to place host-resource lead-in dirs' };
+    }
+    argv.splice(1, 0, ...lead);
+  }
   const injected = injectPermissionConfig(readResolvedPermissionConfig(o), load.profile.deny);
   const envOut = {
     ...(o.envPassthrough && typeof o.envPassthrough === 'object' ? o.envPassthrough : {}),
@@ -964,6 +1029,12 @@ function compose(profileName, opts) {
   if (testBase) envOut[TESTBASE_ENV] = testBase;
   if (grantManifest) envOut[GRANT_MANIFEST_ENV] = GRANT_MANIFEST_DEST;
   if (ackBind) envOut[ACK_DIR_ENV] = ACK_DIR_DEST;
+  // A granted docker socket is bound at its host path, so a spawned client
+  // resolves it through its own configuration chain exactly as on the host
+  // (a currentContext in ~/.docker/config.json outranks DOCKER_HOST). The
+  // env var is still pointed at the bound path for clients that consult it.
+  const dockerBind = hostResourceBinds.find((b) => b.kind === 'docker');
+  if (dockerBind) envOut.DOCKER_HOST = `unix://${dockerBind.dest}`;
   // Runner-held git identity for every BUILD spawn: the mandatory masks
   // empty ~/.gitconfig, so a spawn without injected identity vars cannot
   // commit at all. Workspace profiles carry BUILD semantics by default;
@@ -973,6 +1044,11 @@ function compose(profileName, opts) {
     envOut.GIT_AUTHOR_EMAIL = GIT_IDENTITY.email;
     envOut.GIT_COMMITTER_NAME = GIT_IDENTITY.name;
     envOut.GIT_COMMITTER_EMAIL = GIT_IDENTITY.email;
+    // The mandatory mask turns ~/.gitconfig into an unreadable device node;
+    // identity env vars alone do not stop git from dying while reading it.
+    // Point the global config at /dev/null (empty) — repo config, hooks and
+    // the injected identity vars then govern commits without touching home.
+    envOut.GIT_CONFIG_GLOBAL = '/dev/null';
   }
   const writableShadowed = writableRoots.filter((w) => masks.some((m) => isAncestorPath(m.dest, w)));
   // Fail closed under the writable policy: a writable root covered by a
@@ -1011,6 +1087,8 @@ function compose(profileName, opts) {
       ...(testBase ? { testBase: { src: testBase, dest: testBase } } : {}),
       ...(grantManifest ? { grantManifest } : {}),
       ...(ackBind ? { ackBind } : {}),
+      ...(hostResourceBinds.length ? { hostResourceBinds } : {}),
+      ...(hostResourceLeadDirs.length ? { hostResourceLeadDirs } : {}),
       ...(tmpfsSize != null ? { tmpfsSize } : {}),
       ...(postMaskBinds.length ? { postMaskBinds } : {}),
     },

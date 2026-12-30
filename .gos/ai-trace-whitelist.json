@@ -282,10 +282,6 @@
       {
         "line": 948,
         "sha256": "f844494e3ebcc483d9e03525c5fa7e75397862b27fbed6f89e9a0c93541333ce"
-      },
-      {
-        "line": 1609,
-        "sha256": "bdc502fca27a64bba42503b69d9518aa43d98cb47c79a1e9d71c515488c395f5"
       }
     ]
   },
@@ -622,7 +618,7 @@
     "reason": "Contract strings, regex character classes and prompt text quote anchor-shaped tokens by design; pinned as frozen product surface.",
     "lines": [
       {
-        "line": 975,
+        "line": 977,
         "sha256": "c1284330bed5caf6c0af581322351e1163ef3ad4b434708a2baadf163bc23db2"
       }
     ]

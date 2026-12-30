@@ -35,6 +35,14 @@
 #           releases a stale lock and refuses a live holder; unknown
 #           subcommands exit non-zero; --timeout-* flags persist into the
 #           store and the loop resolves them as defaults (env still wins)
+#   C26 host resources: --host-resource <name> is the only way a host
+#           facility (docker daemon socket) reaches a spawned session —
+#           declaration round-trips through the store with replace-on-enable
+#           semantics, unknown names refuse at the CLI and the store
+#           boundary, compose binds only resolved grants (rw at the canonical
+#           path, DOCKER_HOST pointed there, recorded in meta) and refuses
+#           malformed or vanished grants, and a declared-but-unavailable
+#           resource pauses the run with guidance before any spawn
 #   runner-legs case (extends the ratification + red-team truths): in-spawn
 #           PENDING -> red-team double-zero (two findings=0) -> ratification
 #           -> advance proceeds; a lone zero or findings>0 holds the gate
@@ -1219,6 +1227,107 @@ delete baseEnv.GOS_AUTO_TIMEOUT_IDLE_SEC;
 EOF
 T16E_LOOP="$(node run-c16e.cjs 2>&1 | grep '^WALL ' | cut -d' ' -f2-)"
 t104_eq "C16: loop resolves store timeouts as defaults; the env override still wins" "120000,5000" "$T16E_LOOP"
+
+# ------------------------------------------- host resources (C26) -----------
+# Declared host-resource grants: `auto on --host-resource <name>` is the
+# only way a real host facility (today: the docker daemon socket) reaches a
+# spawned session. The declaration persists in the store with replace-on-
+# enable semantics, unknown names refuse at the CLI and at the store
+# boundary, compose binds only resolved grants (rw at the canonical path,
+# DOCKER_HOST pointed there, recorded in meta), a malformed or vanished grant
+# refuses the compose, and a declared-but-unavailable resource pauses the
+# run before any spawn budget is spent.
+t104_case c26a
+t104_state THINK > .gos/state.json
+node "$GOS" auto on --host-resource docker,docker > t26a-on.txt 2>&1; C26A_ONRC=$?
+t104_exit "C26: auto on --host-resource docker,docker succeeds" 0 "$C26A_ONRC"
+T26A_STORE="$(node -e "
+const path=require('path');
+const s=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/store.cjs'));
+const r=s.load(process.cwd());
+console.log(r.ok ? JSON.stringify(r.store.hostResources) : 'load-failed');")"
+t104_eq "C26: declared host resources round-trip through the store (de-duplicated)" '["docker"]' "$T26A_STORE"
+t104_contains "C26: status reports the declared resource" "host resources: docker —" "$(node "$GOS" auto status 2>&1)"
+node "$GOS" auto on > /dev/null 2>&1
+T26A_CLEARED="$(node -e "
+const path=require('path');
+const s=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/store.cjs'));
+const r=s.load(process.cwd());
+console.log(r.ok ? (r.store.hostResources === undefined ? 'cleared' : JSON.stringify(r.store.hostResources)) : 'load-failed');")"
+t104_eq "C26: an auto on without the flag clears earlier declarations" "cleared" "$T26A_CLEARED"
+
+t104_case c26b
+node "$GOS" auto on --host-resource podman > t26b-on.txt 2>&1; C26B_RC=$?
+t104_exit "C26: an unknown host resource name is refused" 1 "$C26B_RC"
+t104_contains "C26: the refusal names the known vocabulary" "known: docker" "$(cat t26b-on.txt)"
+T26B_BADSTORE="$(node -e "
+const path=require('path');
+const s=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/store.cjs'));
+const r=s.create({ mode:'on', profile:'restricted', hostResources:['podman'] });
+console.log(r.ok, r.reason);")"
+t104_eq "C26: the store boundary refuses an unknown resource name too" "false invalid-host-resources" "$T26B_BADSTORE"
+
+t104_case c26c
+# A real unix socket on disk (so isSocket() is true) stands in for the
+# daemon socket; nothing here talks to docker.
+T26C_SOCK="$(node -e "
+const net=require('net');const fs=require('fs');const os=require('os');const path=require('path');
+const p=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'gos-hr-')),'docker.sock');
+const srv=net.createServer(()=>{});srv.listen(p,()=>{console.log(p);process.exit(0);});")"
+T26C_COMPOSE="$(SOCK="$T26C_SOCK" node -e "
+const path=require('path');
+const l=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/launcher.cjs'));
+const hr=require(path.join(process.env.GOS_ROOT,'bin/lib/ops/auto/hostresources.cjs'));
+const grants={ docker:{ kind:'docker', socketPath:process.env.SOCK, dest:process.env.SOCK } };
+const none=l.compose('restricted',{workspace:process.cwd()});
+const some=l.compose('restricted',{workspace:process.cwd(),hostGrants:grants});
+// The bind lands at the host path (a spawned client's own context config
+// resolves it) and DOCKER_HOST points at the same path. Ancestors of the
+// socket path that nothing else mounts are created as lead-in --dir ops at
+// the very head of argv (after the liveness flag, before any bind), so an
+// ancestor can never shadow a workspace or home bind underneath it.
+const at=(r,i)=>r.argv[i];
+const hasBind=(r)=>r.argv.some((a,i)=>i>1&&a===process.env.SOCK&&at(r,i-2)==='--bind'&&at(r,i-1)===process.env.SOCK);
+const leadDirsLead=(r)=>{const firstBind=r.argv.findIndex((a)=>a==='--bind'||a==='--ro-bind'||a==='--ro-bind-try');const leads=(r.meta.hostResourceLeadDirs||[]);return leads.every((d)=>{const k=r.argv.findIndex((a,i)=>a===d&&at(r,i-1)==='--dir');return k>=0&&k<firstBind;});};
+console.log([
+  none.ok && !hasBind(none) && none.env.DOCKER_HOST===undefined,
+  some.ok && hasBind(some) && some.env.DOCKER_HOST==='unix://'+process.env.SOCK && some.meta.hostResourceBinds.length===1,
+  l.maskOverBindHolds(some)===true,
+  leadDirsLead(some),
+  (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{x:{kind:'nope',socketPath:'/tmp/x',dest:'/y'}}});return r.ok===false&&r.code==='auto.launcher.host-resource-invalid';})(),
+  (()=>{const r=l.compose('restricted',{workspace:process.cwd(),hostGrants:{d:{kind:'docker',socketPath:'/nonexistent/docker.sock',dest:'/nonexistent/docker.sock'}}});return r.ok===false&&r.code==='auto.launcher.host-resource-unavailable';})(),
+  (()=>{const r=hr.resolve(['docker'],{DOCKER_HOST:'unix://'+process.env.SOCK,XDG_RUNTIME_DIR:'/nonexistent'});return r.ok&&r.grants.docker.socketPath===process.env.SOCK&&r.grants.docker.dest===process.env.SOCK;})(),
+  hr.resolve(['podman'],{}).ok===false,
+].join(' '));")"
+t104_eq "C26: compose binds resolved grants in place with ancestors mounted first; malformed/vanished refuse; resolver honors DOCKER_HOST" "true true true true true true true true" "$T26C_COMPOSE"
+rm -rf "$(dirname "$T26C_SOCK")"
+
+t104_case c26d
+# A declared grant the host cannot honor pauses the run before any spawn:
+# the resolver is injected to pin the unavailable verdict regardless of the
+# test machine's real docker state.
+t104_state THINK > .gos/state.json
+node "$GOS" auto on --host-resource docker > /dev/null 2>&1
+cat > run-c26d.cjs <<'EOF'
+const path = require('path');
+const GR = process.env.GOS_ROOT;
+const loop = require(path.join(GR, 'bin/lib/ops/auto/loop.cjs'));
+const rootDir = process.cwd();
+let spawned = 0;
+const spawnRunner = () => { spawned++; return { status: 0, stdout: '', stderr: '' }; };
+const baseEnv = { ...process.env, GOS_AUTO_TEST_FIXTURE: '1' };
+const unavailable = () => ({ ok: false, reason: 'resource-unavailable', detail: 'no docker socket among /fixture/docker.sock' });
+const available = () => ({ ok: true, grants: {}, probes: [] });
+(async () => {
+  const r1 = await loop.createLoop({ rootDir, host: 'gos-fixture-host', env: baseEnv, limits: { N: 1, K: 9, B: 9 }, spawnRunner, hostResourceResolver: unavailable }).loop.run();
+  const spawnedAfterUnavailable = spawned;
+  const r2 = await loop.createLoop({ rootDir, host: 'gos-fixture-host', env: baseEnv, limits: { N: 1, K: 9, B: 9 }, spawnRunner, hostResourceResolver: available }).loop.run();
+  console.log('HR ' + [r1.status, r1.reason, r1.guidance && r1.guidance.what ? 'guided' : 'unguided', spawnedAfterUnavailable === 0 ? 'nospawn' : 'spawned', r2.status !== 'paused' || r2.reason !== 'resource-unavailable' ? 'proceeds' : 'paused'].join(' '));
+})().catch((e) => { console.error(e); process.exit(1); });
+EOF
+T26D_LOOP="$(node run-c26d.cjs 2>&1 | grep '^HR ' | cut -d' ' -f2-)"
+t104_eq "C26: an unavailable declared resource pauses the run with guidance and no spawn; a resolved one proceeds" "paused resource-unavailable guided nospawn proceeds" "$T26D_LOOP"
+node "$GOS" auto on > /dev/null 2>&1
 
 # A spawn-attributed advance may settle in the state file one read after
 # its git commit: the post-spawn snapshot still shows the old stage while

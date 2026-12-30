@@ -21,6 +21,7 @@ const crypto = require('node:crypto');
 const core = require('../../core/index.cjs');
 const spawnreg = require('../../core/spawnreg.cjs');
 const limits = require('./limits.cjs');
+const hostresources = require('./hostresources.cjs');
 const workers = require('./workers.cjs');
 
 const STORE_SCHEMA_VERSION = 2;
@@ -261,6 +262,17 @@ function validateStoreShape(st) {
   if (st.allowFull != null && typeof st.allowFull !== 'boolean') {
     errs.push('allowFull: boolean required');
   }
+  // Optional declared host resources (additive): absent on older stores; a
+  // present one must be an array of known resource names — an unknown name
+  // is structural damage, never a silently ignored grant.
+  if (st.hostResources != null) {
+    if (!Array.isArray(st.hostResources) || !st.hostResources.every((r) => typeof r === 'string')) {
+      errs.push('hostResources: array of resource-name strings required');
+    } else {
+      const unknown = st.hostResources.filter((r) => !hostresources.KNOWN_RESOURCES.includes(r));
+      if (unknown.length) errs.push(`hostResources: unknown resource(s) ${unknown.join(', ')} (known: ${hostresources.KNOWN_RESOURCES.join(', ')})`);
+    }
+  }
   if (!isPlainObject(st.counters) || !nonNegInt(st.counters.spawnCount) || !nonNegInt(st.counters.tripCount)) {
     errs.push('counters: integers >= 0 required for spawnCount/tripCount');
   }
@@ -456,6 +468,9 @@ function freshStore(opts) {
   };
   if (opts.timeouts != null) st.timeouts = { wallSec: opts.timeouts.wallSec, idleSec: opts.timeouts.idleSec };
   if (opts.allowFull === true) st.allowFull = true;
+  // Declared host resources persist only when declared — an empty list is
+  // the same as never having declared one (older stores stay untouched).
+  if (Array.isArray(opts.hostResources) && opts.hostResources.length) st.hostResources = [...opts.hostResources];
   return st;
 }
 
@@ -477,6 +492,13 @@ function create(opts = {}) {
   }
   if (opts.allowFull != null && typeof opts.allowFull !== 'boolean') {
     return { ok: false, status: 'error', reason: 'invalid-allow-full', detail: 'allowFull must be a boolean' };
+  }
+  if (opts.hostResources != null) {
+    const hr = Array.isArray(opts.hostResources)
+      && opts.hostResources.every((r) => typeof r === 'string' && hostresources.KNOWN_RESOURCES.includes(r));
+    if (!hr) {
+      return { ok: false, status: 'error', reason: 'invalid-host-resources', detail: `hostResources must be an array of known resource names (${hostresources.KNOWN_RESOURCES.join(', ')})` };
+    }
   }
   const file = storeFile(opts.rootDir);
   if (file == null) return paused('unwritable', null, 'no XDG data home resolvable', 'auto.store.unwritable');
@@ -1547,7 +1569,7 @@ function listSpawnEntries(rootDir) {
 // Write this spawn's immutable grant manifest for ro-binding into its
 // sandbox: grants, cap, and stage ONLY — no use counter, no other spawn's
 // data, nothing the sandbox could replay against another entry.
-function writeGrantManifest(rootDir, spawnId) {
+function writeGrantManifest(rootDir, spawnId, extra) {
   const entry = spawnreg.readEntry(rootDir, spawnId);
   if (!entry) return { ok: false, status: 'refused', reason: 'no-entry', spawnId };
   const manifest = {
@@ -1556,6 +1578,11 @@ function writeGrantManifest(rootDir, spawnId) {
     grants: [...spawnreg.resolvedGrantsOf(entry)],
     use_cap: entry.use_cap,
   };
+  // Declared host resources bound into this spawn (compose-resolved grants),
+  // so the spawned side and later audits can see exactly which host
+  // facilities the runner attached. Absent when nothing was bound.
+  const resources = extra && Array.isArray(extra.hostResources) ? extra.hostResources.filter((r) => r && typeof r === 'object') : [];
+  if (resources.length) manifest.host_resources = resources.map((r) => ({ kind: r.kind, socket: r.socketPath, bound_at: r.dest }));
   const file = spawnreg.manifestPath(rootDir, spawnId);
   if (file == null) return paused('unwritable', null, 'no XDG data home resolvable', 'auto.store.unwritable');
   try {
